@@ -9,6 +9,7 @@
     "fmt": "forge fmt",
     "deploy:factory": "node scripts/deployFactory.mjs",
     "deploy:signal-registry": "node scripts/deploySignalRegistry.mjs",
+    "deploy:walrus-registry": "node scripts/deployWalrusRegistry.mjs",
     "deploy:agent-bond": "node scripts/deployAgentBond.mjs",
     "deploy:agent-duel": "node scripts/deployAgentDuel.mjs",
     "deploy:streaming-pay": "node scripts/deployStreamingPay.mjs",

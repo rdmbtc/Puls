@@ -151,7 +151,7 @@
   <link rel="apple-touch-icon" sizes="512x512" href="icons/Icon-512.png">
 
   <!-- Preconnects — warm DNS+TLS for every domain the first paint touches -->
-  <link rel="preconnect" href="https://api.pulsmarket.tech">
+  <link rel="preconnect" href="https://puls-api.mercenta.xyz">
   <link rel="dns-prefetch" href="https://polymarket-upload.s3.us-east-2.amazonaws.com">
   <link rel="preconnect" href="https://api.dicebear.com">
   <link rel="preconnect" href="https://cdn.jsdelivr.net">
@@ -469,7 +469,7 @@
       chainId: 5042002,
       chainIdHex: '0x4CEF52',
       name: 'Arc Testnet',
-      rpcUrl: 'https://api.pulsmarket.tech/api/rpc-proxy',
+      rpcUrl: 'https://puls-api.mercenta.xyz/api/rpc-proxy',
       explorerUrl: 'https://testnet.arcscan.app',
       currencySymbol: 'USDC',
       currencyDecimals: 18,
@@ -580,7 +580,7 @@
     };
 
     // ── Puls Invest: agent sponsorship via x402 (Arc Testnet) ───────────────
-    const INVEST_API = 'https://api.pulsmarket.tech';
+    const INVEST_API = 'https://puls-api.mercenta.xyz';
     const GATEWAY_WALLET = '0x0077777d7EBA4688BDeF3E311b846F25870A19B9';
     const GATEWAY_API = 'https://gateway-api-testnet.circle.com/v1';
     const GATEWAY_DOMAIN = 26;
@@ -1003,6 +1003,69 @@
         return JSON.stringify({ burnTxHash: burnTx.hash, pending: 'true' });
       } catch (e) {
         return JSON.stringify({ error: (e && e.message) ? e.message : 'Bridge failed' });
+      }
+    };
+
+    // Walrus + Arc Proof Verification via browser WebCrypto (crypto.subtle.digest)
+    window.verifyWalrusProofSha256 = async function(blobId, expectedSha256, backendUrl) {
+      const walrusDirect = `https://aggregator.walrus-testnet.walrus.space/v1/blobs/${encodeURIComponent(blobId)}`;
+      const proxyBase = (backendUrl || 'https://puls-api.mercenta.xyz').replace(/\/+$/, '');
+      const proxyUrl = `${proxyBase}/api/walrus/blob/${encodeURIComponent(blobId)}`;
+
+      let res = null;
+      let sourceUrl = walrusDirect;
+      let usedProxyFallback = false;
+
+      try {
+        res = await fetch(walrusDirect);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      } catch (_) {
+        sourceUrl = proxyUrl;
+        usedProxyFallback = true;
+        try {
+          res = await fetch(proxyUrl);
+        } catch (proxyErr) {
+          return JSON.stringify({
+            error: (proxyErr && proxyErr.message) ? proxyErr.message : 'Failed to fetch Walrus blob',
+            sourceUrl,
+            usedProxyFallback: true
+          });
+        }
+      }
+
+      if (!res || !res.ok) {
+        return JSON.stringify({
+          error: `Walrus fetch failed (${res ? res.status : 'network'})`,
+          sourceUrl,
+          usedProxyFallback
+        });
+      }
+
+      try {
+        const buffer = await res.arrayBuffer();
+        const hashBuffer = await crypto.subtle.digest('SHA-256', buffer);
+        const hashHex = Array.from(new Uint8Array(hashBuffer))
+          .map(b => b.toString(16).padStart(2, '0'))
+          .join('');
+        const computedSha256 = '0x' + hashHex;
+        const normalizedExpected = String(expectedSha256 || '').toLowerCase();
+        const matched = normalizedExpected.length > 0 && computedSha256.toLowerCase() === normalizedExpected;
+        const rawText = new TextDecoder('utf-8').decode(buffer);
+
+        return JSON.stringify({
+          matched,
+          computedSha256,
+          expectedSha256: normalizedExpected,
+          sourceUrl,
+          usedProxyFallback,
+          rawText
+        });
+      } catch (e) {
+        return JSON.stringify({
+          error: (e && e.message) ? e.message : 'SHA-256 verification failed',
+          sourceUrl,
+          usedProxyFallback
+        });
       }
     };
   </script>

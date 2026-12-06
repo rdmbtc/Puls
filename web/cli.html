@@ -490,7 +490,7 @@
     play();
 
     // live metrics
-    fetch('https://api.pulsmarket.tech/api/stats').then(r=>r.json()).then(s=>{
+    fetch('https://puls-api.mercenta.xyz/api/stats').then(r=>r.json()).then(s=>{
       const f=n=>Number(n||0).toLocaleString('en-US');
       if(s.agentTrades) document.getElementById('mTrades').textContent=f(s.agentTrades)+'+';
       const np=s.nanopayments&&typeof s.nanopayments==='object'?s.nanopayments.count:s.nanopayments;

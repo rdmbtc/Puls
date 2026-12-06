@@ -6,7 +6,7 @@
 // Zero dependencies — runs on the default Vercel Node runtime.
 
 const SITE = 'https://app.pulsmarket.tech';
-const BACKEND = 'https://api.pulsmarket.tech';
+const BACKEND = 'https://puls-api.mercenta.xyz';
 const PAGE = 100;
 const MAX_URLS = 2000;
 

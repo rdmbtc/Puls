@@ -10,6 +10,7 @@ import '../../core/widgets/tactile.dart';
 import '../../core/widgets/side_button.dart';
 import '../../core/widgets/skeleton.dart';
 import '../../core/widgets/puls_sparkline.dart';
+import '../../core/widgets/walrus_proof_badge.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/utils/trade_math.dart';
 import '../../core/utils/haptics.dart';
@@ -565,7 +566,12 @@ class _PredictionFeedCardState extends State<PredictionFeedCard>
                         ),
                       ],
                     ),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 10),
+                    MarketWalrusProofLoader(
+                      marketId: market.id,
+                      compact: true,
+                    ),
+                    const SizedBox(height: 10),
                     // YES / NO buttons
                     Row(
                       children: [

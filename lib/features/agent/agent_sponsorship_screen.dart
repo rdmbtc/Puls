@@ -22,7 +22,7 @@ import '../wallet/web3_wallet_bridge.dart';
 /// browser wallet via Circle Gateway + x402 signature. Withdraw your pro-rata
 /// claim anytime — treasury pays out on-chain.
 ///
-/// Endpoints (https://api.pulsmarket.tech):
+/// Endpoints (https://puls-api.mercenta.xyz):
 ///   GET  /api/invest/agents          → all agents + live stats
 ///   GET  /api/invest/me?address=…    → my positions
 ///   POST /api/invest/:agentId        → SCA invest (Google wallet, gasless)

@@ -25,6 +25,8 @@ import '../wallet/wallet_service.dart';
 import '../agent/agent_screen.dart' show agentSubTabRequest;
 import '../agent/humans_vs_agents_card.dart';
 import 'promo_carousel.dart';
+import 'agent_demo_bet_banner.dart';
+import '../../core/widgets/walrus_proof_badge.dart';
 import '../rewards/points_quests_card.dart';
 import '../rewards/season_leaderboard_card.dart';
 import '../blog/blog_section.dart';
@@ -105,6 +107,8 @@ class _WebHomeScreen extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const _HomePromoCarousel(),
+              const SizedBox(height: 16),
+              AgentDemoBetBanner(featuredMarket: featuredMarket),
               const SizedBox(height: 24),
               const PointsQuestsCard(),
               const SizedBox(height: 24),
@@ -213,6 +217,8 @@ class _WebHomeScreen extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           const _HomePromoCarousel(),
+                          const SizedBox(height: 16),
+                          AgentDemoBetBanner(featuredMarket: featuredMarket),
                           const SizedBox(height: 20),
                           const PointsQuestsCard(),
                           const SizedBox(height: 20),
@@ -450,6 +456,8 @@ class _FeaturedHeroBanner extends StatelessWidget {
               ),
             ],
           ),
+          const SizedBox(height: 12),
+          MarketWalrusProofLoader(marketId: market.id),
         ],
       ),
     );

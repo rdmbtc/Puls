@@ -5,7 +5,7 @@
 // Zero dependencies — runs on the default Vercel Node runtime.
 
 const SITE = 'https://app.pulsmarket.tech';
-const BACKEND = 'https://api.pulsmarket.tech';
+const BACKEND = 'https://puls-api.mercenta.xyz';
 const FALLBACK_IMAGE = `${SITE}/og-image.png`;
 
 function esc(s) {

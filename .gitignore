@@ -29,6 +29,9 @@ VPS.txt
 .agents/
 docs/
 backend/
+puls_backend/
+server/
+server-rust/
 
 node_modules/
 

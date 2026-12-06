@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../core/services/walrus_proof_service.dart';
+import '../../core/widgets/walrus_proof_badge.dart';
 
 /// One row in a trade history list (own profile + trader profiles).
 ///
@@ -44,6 +46,16 @@ class TradeHistoryRow extends StatelessWidget {
     final formattedDate =
         '${date.day}/${date.month}/${date.year} ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
 
+    final blobId =
+        (trade['walrus_blob_id'] ?? trade['walrusBlobId'] ?? '').toString();
+    final morseId =
+        (trade['morse_entry_id'] ?? trade['morseEntryId'] ?? '').toString();
+    final sha256Hash =
+        (trade['sha256_hash'] ?? trade['sha256Hash'] ?? '').toString();
+    final marketId =
+        (trade['market_id'] ?? trade['marketId'] ?? '').toString();
+    final hasInlineProof = blobId.isNotEmpty && morseId.isNotEmpty;
+
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -51,8 +63,12 @@ class TradeHistoryRow extends StatelessWidget {
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: t.border),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         children: [
+          Row(
+            children: [
           Container(
             width: 32,
             height: 32,
@@ -138,6 +154,27 @@ class TradeHistoryRow extends StatelessWidget {
                 ),
             ],
           ),
+        ],
+      ),
+      if (hasInlineProof) ...[
+        const SizedBox(height: 10),
+        WalrusProofBadge(
+          compact: true,
+          proof: WalrusProofRecord(
+            marketId: marketId,
+            sha256Hash: sha256Hash,
+            morseEntryId: morseId,
+            walrusBlobId: blobId,
+            proofType: 1,
+            anchorTxHash: (trade['anchor_tx_hash'] ?? trade['anchorTxHash'])
+                ?.toString(),
+            betTxHash: trade['tx_hash']?.toString(),
+          ),
+        ),
+      ] else if (marketId.isNotEmpty) ...[
+        const SizedBox(height: 8),
+        MarketWalrusProofLoader(marketId: marketId, compact: true),
+      ],
         ],
       ),
     );

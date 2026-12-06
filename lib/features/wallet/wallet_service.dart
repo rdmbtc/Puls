@@ -203,7 +203,7 @@ class WalletService extends ChangeNotifier {
     try {
       if (kIsWeb) {
         // Direct backend Google OAuth flow (bypasses Supabase egress restrictions)
-        redirectToWebUrl('https://api.pulsmarket.tech/api/auth/google');
+        redirectToWebUrl('https://puls-api.mercenta.xyz/api/auth/google');
       } else {
         await _supabase.auth.signInWithOAuth(
           OAuthProvider.google,

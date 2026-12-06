@@ -4,7 +4,7 @@ import 'package:puls/core/config.dart';
 void main() {
   group('config constants', () {
     test('constants are defined correctly', () {
-      expect(backendUrl, 'https://api.pulsmarket.tech');
+      expect(backendUrl, 'https://puls-api.mercenta.xyz');
       expect(factoryAddress, '0x92c2fd35c0f1a501993be8e0fdae7caa34a8b80b');
       expect(appBaseUrl, 'https://pulsmarket.tech');
       expect(appUrl, 'https://app.pulsmarket.tech');
@@ -18,12 +18,12 @@ void main() {
 
     test('returns backend URLs unchanged', () {
       expect(
-        proxifyImageUrl('https://api.pulsmarket.tech/images/avatar.png'),
-        'https://api.pulsmarket.tech/images/avatar.png',
+        proxifyImageUrl('https://puls-api.mercenta.xyz/images/avatar.png'),
+        'https://puls-api.mercenta.xyz/images/avatar.png',
       );
       expect(
-        proxifyImageUrl('https://api.pulsmarket.tech'),
-        'https://api.pulsmarket.tech',
+        proxifyImageUrl('https://puls-api.mercenta.xyz'),
+        'https://puls-api.mercenta.xyz',
       );
     });
 
@@ -53,7 +53,7 @@ void main() {
       const externalUrl = 'https://example.com/image.png';
       expect(
         proxifyImageUrl(externalUrl),
-        'https://api.pulsmarket.tech/api/image-proxy?url=https%3A%2F%2Fexample.com%2Fimage.png',
+        'https://puls-api.mercenta.xyz/api/image-proxy?url=https%3A%2F%2Fexample.com%2Fimage.png',
       );
     });
 
@@ -63,11 +63,11 @@ void main() {
       final expectedEncoded = Uri.encodeComponent(externalUrlWithQuery);
       expect(
         proxifyImageUrl(externalUrlWithQuery),
-        'https://api.pulsmarket.tech/api/image-proxy?url=$expectedEncoded',
+        'https://puls-api.mercenta.xyz/api/image-proxy?url=$expectedEncoded',
       );
       expect(
         proxifyImageUrl(externalUrlWithQuery),
-        'https://api.pulsmarket.tech/api/image-proxy?url=https%3A%2F%2Fexample.com%2Fpath%3Ffoo%3Dbar%26baz%3D123%23header',
+        'https://puls-api.mercenta.xyz/api/image-proxy?url=https%3A%2F%2Fexample.com%2Fpath%3Ffoo%3Dbar%26baz%3D123%23header',
       );
     });
   });
