@@ -106,6 +106,35 @@ class WalletService extends ChangeNotifier {
           } catch (_) {}
           return;
         }
+
+        // 1a. Handle Google OAuth authorization code redirect back to
+        // https://app.pulsmarket.tech/?code=...&state=puls_google
+        final oauthError = uri.queryParameters['error'];
+        final oauthCode = uri.queryParameters['code'];
+        final oauthState = uri.queryParameters['state'];
+        final oauthIss = uri.queryParameters['iss'] ?? '';
+        if (oauthError != null && oauthError.isNotEmpty) {
+          _setState(_state.copyWith(
+            isLoading: false,
+            error: 'Google sign-in failed: $oauthError',
+          ));
+          try {
+            replaceUrl(uri.path.isEmpty ? '/' : uri.path);
+          } catch (_) {}
+          return;
+        }
+        if (oauthCode != null &&
+            oauthCode.isNotEmpty &&
+            (oauthState == 'puls_google' ||
+                oauthIss.contains('accounts.google.com'))) {
+          final cleanRedirectUri = '${uri.scheme}://${uri.host}';
+          try {
+            replaceUrl(uri.path.isEmpty ? '/' : uri.path);
+          } catch (_) {}
+          _setState(_state.copyWith(isLoading: true, error: null));
+          await _exchangeGoogleOAuthCode(oauthCode, cleanRedirectUri);
+          return;
+        }
       } catch (e) {
         debugPrint('[WalletService] OAuth URL parse error: $e');
       }
@@ -192,6 +221,44 @@ class WalletService extends ChangeNotifier {
   }
 
   // ── Auth ──────────────────────────────────────────────────────────────────
+
+  Future<void> _exchangeGoogleOAuthCode(String code, String redirectUri) async {
+    try {
+      final res = await _client
+          .post(
+            Uri.parse('$_backendUrl/api/auth/google/exchange'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'code': code,
+              'redirectUri': redirectUri,
+            }),
+          )
+          .timeout(const Duration(seconds: 20));
+      final decoded = jsonDecode(res.body);
+      if (res.statusCode != 200 || decoded is! Map) {
+        final msg = (decoded is Map ? decoded['error'] : null)?.toString() ??
+            'Google sign-in exchange failed (HTTP ${res.statusCode})';
+        _setState(_state.copyWith(isLoading: false, error: msg));
+        return;
+      }
+      final userId = decoded['userId']?.toString() ?? '';
+      final token = decoded['token']?.toString() ?? '';
+      if (userId.isEmpty || token.isEmpty) {
+        _setState(_state.copyWith(
+          isLoading: false,
+          error: 'Google sign-in returned incomplete session.',
+        ));
+        return;
+      }
+      kvSet('direct_auth', jsonEncode({'userId': userId, 'token': token}));
+      _setState(_state.copyWith(userId: userId, isLoading: true));
+      trackEvent('signed_in', {'method': 'google'});
+      await _getOrCreateWallet(userId);
+    } catch (e) {
+      debugPrint('[WalletService] Google OAuth code exchange failed: $e');
+      _setState(_state.copyWith(isLoading: false, error: e.toString()));
+    }
+  }
 
   Future<void> signInWithGoogle() async {
     _setState(_state.copyWith(isLoading: true, error: null));
