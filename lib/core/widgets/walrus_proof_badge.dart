@@ -237,7 +237,7 @@ class _MonoChip extends StatelessWidget {
       child: Text(
         '$label: $value',
         style: TextStyle(
-          color: t.textSecondary,
+          color: t.textMuted,
           fontSize: 9.5,
           fontFamily: PulsColors.fontMono,
           fontWeight: FontWeight.w600,
@@ -507,7 +507,7 @@ class _WalrusVerifyDialogState extends State<_WalrusVerifyDialog> {
                           Text(
                             'Immutable AI Agent / Oracle JSON Payload',
                             style: TextStyle(
-                              color: t.textSecondary,
+                              color: t.textMuted,
                               fontSize: 11,
                               fontWeight: FontWeight.w700,
                             ),

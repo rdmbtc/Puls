@@ -189,7 +189,7 @@ class _AgentDemoBetBannerState extends State<AgentDemoBetBanner> {
                           ? 'Step 1/3: Settling USDC on Arc Testnet → Uploading AI receipt to Walrus via Morse → Anchoring SHA-256 on Arc (~25-40s)…'
                           : 'Execute a live autonomous USDC bet on Arc Testnet, upload AI reasoning to Walrus via Morse, and verify SHA-256 on-chain — zero wallet setup.',
                       style: TextStyle(
-                        color: t.textSecondary,
+                        color: t.textMuted,
                         fontSize: 12.5,
                         height: 1.4,
                       ),
@@ -344,7 +344,7 @@ class _AgentDemoBetBannerState extends State<AgentDemoBetBanner> {
                           style: TextStyle(
                             color: _proof?.sha256Hash == item.sha256Hash
                                 ? t.brand
-                                : t.textSecondary,
+                                : t.textMuted,
                             fontSize: 9.5,
                             fontFamily: PulsColors.fontMono,
                             fontWeight: FontWeight.w700,
