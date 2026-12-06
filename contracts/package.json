@@ -29,6 +29,6 @@
   "license": "MIT",
   "dependencies": {
     "dotenv": "^16.4.5",
-    "viem": "^2.19.8"
+    "viem": "^2.58.10"
   }
 }
