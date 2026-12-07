@@ -290,7 +290,7 @@ class _SignalCard extends StatelessWidget {
 
           // Body: thesis reader button (if unlocked/owner) or teaser
           const SizedBox(height: 12),
-          if (signal.hasThesis) ...[
+          if (signal.canReadThesis) ...[
             // Long-form thesis lives in the bottom-sheet reader, not inline.
             InkWell(
               onTap: () => SignalThesisSheet.show(
@@ -311,7 +311,7 @@ class _SignalCard extends StatelessWidget {
                   Icon(Icons.menu_book_rounded, size: 16, color: t.brand),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: Text('Read full thesis',
+                    child: Text('Read Full Thesis · Walrus Verified',
                         style: TextStyle(color: t.brand, fontSize: 13, fontWeight: FontWeight.w800)),
                   ),
                   Icon(Icons.arrow_forward_rounded, size: 14, color: t.brand.withValues(alpha: 0.7)),
@@ -319,13 +319,14 @@ class _SignalCard extends StatelessWidget {
               ),
             ),
           ] else ...[
-            Text(signal.teaser ?? 'Premium analysis — unlock to read the full thesis.',
+            Text(signal.teaser ?? 'Encrypted on Walrus — pay via x402 USDC to decrypt the full thesis.',
                 style: TextStyle(color: t.textMuted, fontSize: 13, height: 1.4)),
             const SizedBox(height: 6),
             Row(children: [
               Icon(Icons.lock_outline_rounded, size: 13, color: t.textSubtle),
               const SizedBox(width: 4),
-              Text('Locked', style: TextStyle(color: t.textSubtle, fontSize: 11, fontWeight: FontWeight.w600)),
+              Text('Walrus AES-256 Sealed · Unlock via x402',
+                  style: TextStyle(color: t.textSubtle, fontSize: 11, fontWeight: FontWeight.w600)),
             ]),
           ],
 

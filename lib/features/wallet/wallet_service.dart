@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -876,12 +877,26 @@ class WalletService extends ChangeNotifier {
 
   // ── Creator Signals (full creator-economy content layer) ─────────────────
 
+  /// Persistent viewer id for anonymous/judge x402 Signal unlocks (so paying
+  /// unlocks only the bought signal while other signals remain sealed).
+  String get guestViewerId {
+    const key = 'puls_guest_viewer_id';
+    final existing = kvGet(key);
+    if (existing != null && existing.length >= 10) return existing;
+    final rng = math.Random.secure();
+    final suffix = List.generate(12, (_) => rng.nextInt(36).toRadixString(36)).join();
+    final created = 'guest_$suffix';
+    kvSet(key, created);
+    return created;
+  }
+
   /// List signals. Pass [creatorUserId] for a creator's signals (your own =
   /// drafts + analytics + thesis; others = published teasers). Returns the raw
   /// { signals: [...], live } map.
   Future<Map<String, dynamic>> getSignals({String? creatorUserId}) async {
     return _get('/api/signals', {
       if (_state.userId != null) 'userId': _state.userId!,
+      'guestViewerId': guestViewerId,
       if (creatorUserId != null) 'creatorUserId': creatorUserId,
     });
   }
@@ -1020,6 +1035,7 @@ class WalletService extends ChangeNotifier {
     if (session != null) headers['Authorization'] = 'Bearer ${session.accessToken}';
     final uri = Uri.parse('$_backendUrl/api/signals/$id').replace(queryParameters: {
       if (_state.userId != null) 'userId': _state.userId!,
+      'guestViewerId': guestViewerId,
     });
     final res = await _client.get(uri, headers: headers).timeout(const Duration(seconds: 10));
     return jsonDecode(res.body) as Map<String, dynamic>;
@@ -1072,11 +1088,17 @@ class WalletService extends ChangeNotifier {
     return _post('/api/signals/$id/archive', {'userId': _state.userId!});
   }
 
-  /// Unlock a signal — pays the creator a per-read USDC micro-fee.
-  /// Returns { ok, live?, alreadyUnlocked?, signal, receipt? }.
+  /// Unlock a signal via x402 + Walrus — settles USDC on Arc & decrypts the
+  /// AES-256-GCM vault. Works for both signed-in users and guest/judge trials.
   Future<Map<String, dynamic>> unlockSignal(String id) async {
-    if (_state.userId == null) throw Exception('Not signed in');
-    return _post('/api/signals/$id/unlock', {'userId': _state.userId!}, timeout: const Duration(seconds: 30));
+    return _post(
+      '/api/signals/$id/unlock',
+      {
+        if (_state.userId != null) 'userId': _state.userId!,
+        'guestViewerId': guestViewerId,
+      },
+      timeout: const Duration(seconds: 100),
+    );
   }
 
   /// Owner-only per-signal analytics. Returns { analytics, onchain }.

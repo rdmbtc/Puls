@@ -352,12 +352,16 @@ class _AlphaCard extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
-                  color: (isYes ? t.yes : t.no).withValues(alpha: 0.15),
+                  color: unlocked
+                      ? (isYes ? t.yes : t.no).withValues(alpha: 0.15)
+                      : t.surfaceRaised,
                   borderRadius: BorderRadius.circular(8),
                 ),
-                child: Text(stance,
+                child: Text(unlocked && stance.isNotEmpty ? stance : '🔒 SEALED',
                     style: TextStyle(
-                        color: isYes ? t.yes : t.no,
+                        color: unlocked
+                            ? (isYes ? t.yes : t.no)
+                            : t.textMuted,
                         fontSize: 11,
                         fontWeight: FontWeight.w900)),
               ),

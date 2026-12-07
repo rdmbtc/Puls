@@ -1,10 +1,88 @@
-/// A premium creator forecast ("signal") — drafted, published with an on-chain
-/// attestation on Arc, and sold per-read via x402 USDC nanopayments.
+import '../../core/services/walrus_proof_service.dart';
+
+/// Cryptographic pre-reveal seal stored publicly on Walrus (`AES-256-GCM`).
+class WalrusSignalSeal {
+  const WalrusSignalSeal({
+    this.sealed = true,
+    this.alg = 'AES-256-GCM',
+    this.plaintextSha256,
+    this.ciphertextPreview,
+    this.marketId,
+    this.sha256Hash,
+    this.morseEntryId,
+    this.walrusBlobId,
+    this.walrusViewUrl,
+    this.suiTxDigest,
+    this.anchorTxHash,
+  });
+
+  final bool sealed;
+  final String alg;
+  final String? plaintextSha256;
+  final String? ciphertextPreview;
+  final String? marketId;
+  final String? sha256Hash;
+  final String? morseEntryId;
+  final String? walrusBlobId;
+  final String? walrusViewUrl;
+  final String? suiTxDigest;
+  final String? anchorTxHash;
+
+  bool get isAnchoredOnWalrus =>
+      walrusBlobId != null && walrusBlobId!.isNotEmpty;
+
+  String? get resolvedBlobUrl {
+    if (walrusViewUrl != null && walrusViewUrl!.isNotEmpty) {
+      return walrusViewUrl;
+    }
+    if (isAnchoredOnWalrus) {
+      return 'https://aggregator.walrus-testnet.walrus.space/v1/blobs/$walrusBlobId';
+    }
+    return null;
+  }
+
+  WalrusProofRecord? toProofRecord() {
+    final hash = (sha256Hash != null && sha256Hash!.isNotEmpty)
+        ? sha256Hash
+        : plaintextSha256;
+    if (!isAnchoredOnWalrus || hash == null || hash.isEmpty) {
+      return null;
+    }
+    return WalrusProofRecord(
+      marketId: marketId ?? '1',
+      sha256Hash: hash,
+      morseEntryId: morseEntryId ?? '',
+      walrusBlobId: walrusBlobId!,
+      proofType: 1,
+      anchorTxHash: anchorTxHash,
+      suiTxDigest: suiTxDigest,
+      walrusViewUrl: resolvedBlobUrl,
+    );
+  }
+
+  factory WalrusSignalSeal.fromJson(Map<String, dynamic> j) => WalrusSignalSeal(
+        sealed: j['sealed'] != false,
+        alg: j['alg']?.toString() ?? 'AES-256-GCM',
+        plaintextSha256: j['plaintextSha256']?.toString(),
+        ciphertextPreview: j['ciphertextPreview']?.toString(),
+        marketId: j['marketId']?.toString(),
+        sha256Hash: j['sha256Hash']?.toString(),
+        morseEntryId: j['morseEntryId']?.toString(),
+        walrusBlobId: j['walrusBlobId']?.toString(),
+        walrusViewUrl: j['walrusViewUrl']?.toString(),
+        suiTxDigest: j['suiTxDigest']?.toString(),
+        anchorTxHash: j['anchorTxHash']?.toString(),
+      );
+}
+
+/// A premium creator forecast ("signal") — drafted, sealed via AES-256-GCM on
+/// Walrus & attested on Arc, and sold per-read via x402 USDC nanopayments.
 class CreatorSignal {
   CreatorSignal({
     required this.id,
     required this.creatorUserId,
     required this.title,
+    this.creatorName,
     this.stance,
     required this.priceUsdc,
     required this.status,
@@ -21,16 +99,22 @@ class CreatorSignal {
     this.thesis,
     this.unlocked = false,
     this.isOwner = false,
+    this.vaultLocked = false,
     this.onchain,
     this.analytics,
     this.publishedAt,
     this.bond,
     this.marketResolved = false,
     this.marketOutcome,
+    this.walrusSeal,
+    this.walrusUnlock,
+    this.plaintextSha256,
+    this.decryptionKeyHex,
   });
 
   final String id;
   final String creatorUserId;
+  final String? creatorName;
   final String title;
   final String? stance; // 'YES' | 'NO' — null until unlocked (paid alpha)
   final double priceUsdc;
@@ -48,16 +132,22 @@ class CreatorSignal {
   final String? thesis; // present only when unlocked or owner
   final bool unlocked;
   final bool isOwner;
+  final bool vaultLocked;
   final SignalOnchain? onchain;
   final SignalAnalytics? analytics;
   final DateTime? publishedAt;
   final SignalBond? bond;
   final bool marketResolved; // linked market resolved on-chain → signal finished
   final bool? marketOutcome; // resolved outcome (YES = true) when known
+  final WalrusSignalSeal? walrusSeal;
+  final WalrusProofRecord? walrusUnlock;
+  final String? plaintextSha256;
+  final String? decryptionKeyHex;
 
   bool get isPublished => status == 'published';
   bool get isDraft => status == 'draft';
   bool get hasThesis => thesis != null && thesis!.isNotEmpty;
+  bool get canReadThesis => (unlocked || isOwner) && hasThesis;
   bool get hasMarketLink => (marketSlug != null && marketSlug!.isNotEmpty);
   bool get hasSources => sources.isNotEmpty;
 
@@ -92,45 +182,70 @@ class CreatorSignal {
   /// gate on [stanceVisible], not this, so paid alpha can't leak pre-payment.
   bool get stanceRevealed => stance != null && stance!.isNotEmpty;
 
+  static double? _num(dynamic v) {
+    if (v is num) return v.toDouble();
+    if (v is String) return double.tryParse(v.trim());
+    return null;
+  }
+
+  static int? _int(dynamic v) {
+    if (v is int) return v;
+    if (v is num) return v.round();
+    if (v is String) return int.tryParse(v.trim());
+    return null;
+  }
+
   factory CreatorSignal.fromJson(Map<String, dynamic> j) {
+    final sealRaw = j['walrusSeal'];
+    final unlockRaw = j['walrusUnlock'];
     return CreatorSignal(
       id: '${j['id']}',
-      creatorUserId: j['creatorUserId'] as String? ?? '',
-      title: j['title'] as String? ?? '',
+      creatorUserId: (j['creatorUserId'] ?? j['creator_user_id'] ?? '').toString(),
+      creatorName: (j['creatorName'] ?? j['creator_name'])?.toString(),
+      title: (j['title'] ?? '').toString(),
       stance: (j['stance'] as String?)?.toUpperCase(),
-      priceUsdc: (j['priceUsdc'] as num?)?.toDouble() ?? 0,
-      status: j['status'] as String? ?? 'draft',
-      marketQuestion: j['marketQuestion'] as String?,
-      marketSlug: j['marketSlug'] as String?,
+      priceUsdc: _num(j['priceUsdc'] ?? j['price_usdc']) ?? 0,
+      status: (j['status'] ?? 'draft').toString(),
+      marketQuestion: (j['marketQuestion'] ?? j['market_question'])?.toString(),
+      marketSlug: (j['marketSlug'] ?? j['market_slug'])?.toString(),
       marketLink: j['marketLink'] as String?,
       sources: (j['sources'] as List?)
-              ?.whereType<Map<String, dynamic>>()
-              .map(SignalSource.fromJson)
+              ?.whereType<Map>()
+              .map((m) => SignalSource.fromJson(Map<String, dynamic>.from(m)))
               .toList() ??
           const [],
-      sourcesCount: (j['sourcesCount'] as num?)?.toInt() ?? 0,
-      trackRecord: j['creatorTrackRecord'] is Map<String, dynamic>
-          ? CreatorTrackRecord.fromJson(j['creatorTrackRecord'] as Map<String, dynamic>)
+      sourcesCount: _int(j['sourcesCount']) ?? 0,
+      trackRecord: j['creatorTrackRecord'] is Map
+          ? CreatorTrackRecord.fromJson(Map<String, dynamic>.from(j['creatorTrackRecord'] as Map))
           : null,
-      confidence: (j['confidence'] as num?)?.toDouble(),
-      edgeBps: (j['edgeBps'] as num?)?.toInt(),
+      confidence: _num(j['confidence']),
+      edgeBps: _int(j['edgeBps'] ?? j['edge_bps']),
       horizon: j['horizon'] as String?,
       teaser: j['teaser'] as String?,
       thesis: j['thesis'] as String?,
       unlocked: j['unlocked'] == true,
       isOwner: j['isOwner'] == true,
-      onchain: j['onchain'] is Map<String, dynamic>
-          ? SignalOnchain.fromJson(j['onchain'] as Map<String, dynamic>)
+      vaultLocked: j['vaultLocked'] == true,
+      onchain: j['onchain'] is Map
+          ? SignalOnchain.fromJson(Map<String, dynamic>.from(j['onchain'] as Map))
           : null,
-      analytics: j['analytics'] is Map<String, dynamic>
-          ? SignalAnalytics.fromJson(j['analytics'] as Map<String, dynamic>)
+      analytics: j['analytics'] is Map
+          ? SignalAnalytics.fromJson(Map<String, dynamic>.from(j['analytics'] as Map))
           : null,
-      publishedAt: DateTime.tryParse(j['publishedAt'] as String? ?? ''),
-      bond: j['bond'] is Map<String, dynamic>
-          ? SignalBond.fromJson(j['bond'] as Map<String, dynamic>)
+      publishedAt: DateTime.tryParse((j['publishedAt'] ?? j['published_at'] ?? '').toString()),
+      bond: j['bond'] is Map
+          ? SignalBond.fromJson(Map<String, dynamic>.from(j['bond'] as Map))
           : null,
       marketResolved: j['marketResolved'] == true,
       marketOutcome: j['marketOutcome'] is bool ? j['marketOutcome'] as bool : null,
+      walrusSeal: sealRaw is Map
+          ? WalrusSignalSeal.fromJson(Map<String, dynamic>.from(sealRaw))
+          : null,
+      walrusUnlock: unlockRaw is Map
+          ? WalrusProofRecord.fromJson(Map<String, dynamic>.from(unlockRaw))
+          : null,
+      plaintextSha256: j['plaintextSha256']?.toString(),
+      decryptionKeyHex: j['decryptionKeyHex']?.toString(),
     );
   }
 }

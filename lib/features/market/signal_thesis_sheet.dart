@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/puls_sheet.dart';
 import '../../core/widgets/signal_markdown.dart';
+import '../../core/widgets/walrus_proof_badge.dart';
 import '../../data/models/creator_signal.dart';
 import 'researched_sources.dart';
 import 'signal_extras.dart' show SignalBondBadge;
@@ -176,7 +177,7 @@ class _SignalThesisSheetState extends State<SignalThesisSheet> {
           ),
           Divider(height: 1, thickness: 1, color: t.border),
 
-          // ── Body — scrollable markdown thesis + sources + on-chain + tip
+          // ── Body — scrollable cryptographic proof + markdown thesis + sources
           Expanded(
             child: SingleChildScrollView(
               controller: _scroll,
@@ -184,12 +185,35 @@ class _SignalThesisSheetState extends State<SignalThesisSheet> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (sig.hasThesis)
+                  if (sig.walrusSeal != null || sig.walrusUnlock != null) ...[
+                    _CommitRevealAuditPanel(sig: sig, t: t),
+                    const SizedBox(height: 16),
+                  ],
+                  if (sig.canReadThesis)
                     SignalMarkdown(data: sig.thesis!)
                   else
-                    Text(
-                      sig.teaser ?? 'Premium analysis — unlock to read the full thesis.',
-                      style: TextStyle(color: t.textMuted, fontSize: 13.5, height: 1.55),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: t.surfaceRaised,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: t.border),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(Icons.lock_rounded, size: 16, color: t.brand),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              sig.teaser ??
+                                  'This thesis is encrypted on Walrus (AES-256-GCM). Unlock with x402 USDC on Arc to decrypt.',
+                              style: TextStyle(
+                                  color: t.textMuted, fontSize: 13.5, height: 1.5),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   const SizedBox(height: 20),
                   if (sig.hasSources) ...[
@@ -270,6 +294,88 @@ class _SignalThesisSheetState extends State<SignalThesisSheet> {
         Text('$pct% · ${tr.correct}/${tr.resolved}',
             style: TextStyle(color: c, fontSize: 9.5, fontWeight: FontWeight.w800)),
       ]),
+    );
+  }
+}
+
+class _CommitRevealAuditPanel extends StatelessWidget {
+  const _CommitRevealAuditPanel({required this.sig, required this.t});
+
+  final CreatorSignal sig;
+  final PulsThemeColors t;
+
+  String _short(String v) =>
+      v.length > 18 ? '${v.substring(0, 10)}…${v.substring(v.length - 6)}' : v;
+
+  @override
+  Widget build(BuildContext context) {
+    final seal = sig.walrusSeal;
+    final sealProof = seal?.toProofRecord();
+    final unlockProof = sig.walrusUnlock;
+    final commitHash = seal?.plaintextSha256 ?? sig.plaintextSha256;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: t.yesBg.withValues(alpha: 0.35),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: t.yes.withValues(alpha: 0.3)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.verified_user_rounded, size: 15, color: t.yes),
+              const SizedBox(width: 6),
+              Text(
+                'CRYPTOGRAPHIC COMMIT-REVEAL · WALRUS + ARC',
+                style: TextStyle(
+                  color: t.yes,
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 0.6,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Thesis encrypted (AES-256-GCM) & committed onto Walrus prior to reveal. Decryption key unlocked via x402 USDC on Arc.',
+            style: TextStyle(color: t.textSubtle, fontSize: 11.5, height: 1.35),
+          ),
+          if (commitHash != null && commitHash.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(
+              'Plaintext SHA-256 Commit: ${_short(commitHash)}',
+              style: TextStyle(
+                color: t.textMuted,
+                fontSize: 11,
+                fontFamily: 'monospace',
+              ),
+            ),
+          ],
+          if (sig.decryptionKeyHex != null && sig.decryptionKeyHex!.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              'AES-256 Decrypt Key (Released Post-x402): ${_short(sig.decryptionKeyHex!)}',
+              style: TextStyle(
+                color: t.yes,
+                fontSize: 10.5,
+                fontFamily: 'monospace',
+              ),
+            ),
+          ],
+          if (unlockProof != null) ...[
+            const SizedBox(height: 10),
+            WalrusProofBadge(proof: unlockProof),
+          ] else if (sealProof != null) ...[
+            const SizedBox(height: 10),
+            WalrusProofBadge(proof: sealProof),
+          ],
+        ],
+      ),
     );
   }
 }

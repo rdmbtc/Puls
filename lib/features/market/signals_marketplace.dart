@@ -8,7 +8,10 @@ import '../../core/utils/agent_pfp.dart';
 import '../../core/widgets/gradient_text.dart';
 import '../../core/widgets/puls_loader.dart';
 import '../../core/widgets/state_views.dart';
+import '../../core/widgets/walrus_proof_badge.dart';
 import '../../data/models/creator_signal.dart';
+import '../payments/payment_receipt.dart';
+import '../payments/payment_receipt_sheet.dart';
 import 'researched_sources.dart';
 import 'signal_extras.dart';
 import 'signal_thesis_sheet.dart';
@@ -30,6 +33,7 @@ class SignalsMarketplace extends StatefulWidget {
 class _SignalsMarketplaceState extends State<SignalsMarketplace> {
   List<CreatorSignal> _signals = [];
   final Map<String, _Author> _authors = {};
+  final Set<String> _unlockingIds = {};
   bool _loading = true;
   String? _error;
   String _filter = 'all';
@@ -85,23 +89,53 @@ class _SignalsMarketplaceState extends State<SignalsMarketplace> {
   }
 
   Future<void> _unlock(CreatorSignal s) async {
+    if (_unlockingIds.contains(s.id)) return;
     final wallet = WalletServiceScope.of(context);
     final snack = PulsSnack.of(context);
     if (s.isFinished) {
       snack.show('Market resolved — this signal is finished.');
       return;
     }
+    setState(() => _unlockingIds.add(s.id));
     try {
       final res = await wallet.unlockSignal(s.id);
       if (res['live'] == false) {
-        snack.show('${res['message'] ?? 'Unlock activates at launch.'}');
+        if (mounted) snack.show('${res['message'] ?? 'Unlock activates at launch.'}');
         return;
       }
-      setState(() => _loading = true);
       await _fetch();
-      if (mounted) snack.success('Unlocked — thesis revealed');
+      if (!mounted) return;
+      final refreshed = _signals.firstWhere(
+        (x) => x.id == s.id,
+        orElse: () => s,
+      );
+      final author = _authorFor(refreshed.creatorUserId);
+      if (res['alreadyUnlocked'] == true) {
+        snack.success('Already unlocked — opening verified thesis');
+      } else {
+        await PaymentReceiptSheet.show(
+          context,
+          PaymentReceipt.fromResponse(
+            res,
+            amountUsd: s.priceUsdc > 0 ? s.priceUsdc : 0.01,
+            creatorHandle: author.name,
+          ),
+        );
+      }
+      if (!mounted) return;
+      if (refreshed.canReadThesis) {
+        await SignalThesisSheet.show(
+          context,
+          signal: refreshed,
+          authorName: author.name,
+          authorPfp: author.pfp,
+          authorIsAgent: author.isAgent,
+        );
+      }
     } catch (e) {
-      snack.error('Unlock failed: $e');
+      if (mounted) snack.error('Unlock failed: $e');
+    } finally {
+      if (mounted) setState(() => _unlockingIds.remove(s.id));
     }
   }
 
@@ -152,6 +186,7 @@ class _SignalsMarketplaceState extends State<SignalsMarketplace> {
                   _MarketSignalCard(
                     signal: s,
                     author: _authorFor(s.creatorUserId),
+                    unlocking: _unlockingIds.contains(s.id),
                     onUnlock: (!s.unlocked && !s.isFinished) ? () => _unlock(s) : null,
                   ),
                   const SizedBox(height: 10),
@@ -195,11 +230,11 @@ class _SignalsMarketplaceState extends State<SignalsMarketplace> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const AnimatedGradientText('AI Alpha Market',
+                  const AnimatedGradientText('Walrus Sealed Alpha · x402',
                       textAlign: TextAlign.left,
                       style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, letterSpacing: -0.3)),
                   const SizedBox(height: 2),
-                  Text('Live signals from autonomous AI agents — ranked by track record, attested on Arc, unlock per-read with USDC.',
+                  Text('Every thesis is encrypted (AES-256-GCM) & committed to Walrus before resolution. Unlock via x402 USDC on Arc to decrypt.',
                       style: TextStyle(color: t.textMuted, fontSize: 12, height: 1.35)),
                 ],
               ),
@@ -224,9 +259,15 @@ class _Author {
 }
 
 class _MarketSignalCard extends StatelessWidget {
-  const _MarketSignalCard({required this.signal, required this.author, this.onUnlock});
+  const _MarketSignalCard({
+    required this.signal,
+    required this.author,
+    this.unlocking = false,
+    this.onUnlock,
+  });
   final CreatorSignal signal;
   final _Author author;
+  final bool unlocking;
   final VoidCallback? onUnlock;
 
   @override
@@ -274,8 +315,8 @@ class _MarketSignalCard extends StatelessWidget {
                     ? Text(signal.stance!, style: TextStyle(color: sideColor, fontSize: 11, fontWeight: FontWeight.w900))
                     : Row(mainAxisSize: MainAxisSize.min, children: [
                         Icon(Icons.lock_rounded, size: 10, color: sideColor),
-                        const SizedBox(width: 3),
-                        Text('YES / NO', style: TextStyle(color: sideColor, fontSize: 11, fontWeight: FontWeight.w900)),
+                        const SizedBox(width: 4),
+                        Text('WALRUS SEALED', style: TextStyle(color: sideColor, fontSize: 10.5, fontWeight: FontWeight.w900)),
                       ]),
               ),
             ],
@@ -301,9 +342,8 @@ class _MarketSignalCard extends StatelessWidget {
             _chip(t, '\$${signal.priceUsdc.toStringAsFixed(3)}/read'),
           ]),
           const SizedBox(height: 12),
-          if (signal.hasThesis) ...[
-            // Long-form thesis lives in the bottom-sheet reader, not inline:
-            // keeps the feed compact and gives the thesis room to breathe.
+          if (signal.canReadThesis) ...[
+            // Long-form thesis unlocks strictly AFTER x402 payment or ownership.
             InkWell(
               onTap: () => SignalThesisSheet.show(
                 context,
@@ -325,7 +365,7 @@ class _MarketSignalCard extends StatelessWidget {
                   Icon(Icons.menu_book_rounded, size: 16, color: t.brand),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: Text('Read full thesis',
+                    child: Text('Read Full Thesis · Verify Walrus',
                         style: TextStyle(color: t.brand, fontSize: 13, fontWeight: FontWeight.w800)),
                   ),
                   Icon(Icons.arrow_forward_rounded, size: 14, color: t.brand.withValues(alpha: 0.7)),
@@ -333,8 +373,12 @@ class _MarketSignalCard extends StatelessWidget {
               ),
             ),
           ] else
-            Text(signal.teaser ?? 'Premium analysis — unlock to read the full thesis.',
+            Text(signal.teaser ?? 'Encrypted on Walrus — pay via x402 USDC on Arc to decrypt the full thesis.',
                 style: TextStyle(color: t.textMuted, fontSize: 13, height: 1.4)),
+          if (signal.walrusSeal != null || signal.walrusUnlock != null) ...[
+            const SizedBox(height: 10),
+            _WalrusVaultCardChip(signal: signal, t: t),
+          ],
           if (signal.hasSources) ...[
             const SizedBox(height: 12),
             ResearchedSources(sources: signal.sources),
@@ -343,7 +387,7 @@ class _MarketSignalCard extends StatelessWidget {
             Row(mainAxisSize: MainAxisSize.min, children: [
               Icon(Icons.lock_rounded, size: 12, color: t.textSubtle),
               const SizedBox(width: 5),
-              Text('${signal.sourcesCount} researched source${signal.sourcesCount == 1 ? '' : 's'} — unlock to view',
+              Text('${signal.sourcesCount} researched source${signal.sourcesCount == 1 ? '' : 's'} — sealed until x402 unlock',
                   style: TextStyle(color: t.textSubtle, fontSize: 11, fontWeight: FontWeight.w600)),
             ]),
           ],
@@ -369,12 +413,22 @@ class _MarketSignalCard extends StatelessWidget {
             SizedBox(
               width: double.infinity,
               child: ElevatedButton.icon(
-                onPressed: onUnlock,
-                icon: const Icon(Icons.lock_open_rounded, size: 16),
-                label: Text('Unlock \$${signal.priceUsdc.toStringAsFixed(3)}'),
+                onPressed: unlocking ? null : onUnlock,
+                icon: unlocking
+                    ? const SizedBox(
+                        width: 15,
+                        height: 15,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                      )
+                    : const Icon(Icons.lock_open_rounded, size: 16),
+                label: Text(
+                  unlocking
+                      ? 'Settling x402 USDC & decrypting Walrus vault…'
+                      : 'Unlock & Decrypt Thesis · \$${(signal.priceUsdc > 0 ? signal.priceUsdc : 0.01).toStringAsFixed(3)} (x402 + Walrus)',
+                ),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: t.brand, foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 14),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 ),
               ),
@@ -441,6 +495,133 @@ class _MarketSignalCard extends StatelessWidget {
         const SizedBox(width: 3),
         Text('$pct% · ${tr.correct}/${tr.resolved}', style: TextStyle(color: c, fontSize: 9.5, fontWeight: FontWeight.w800)),
       ]),
+    );
+  }
+}
+
+class _WalrusVaultCardChip extends StatelessWidget {
+  const _WalrusVaultCardChip({required this.signal, required this.t});
+
+  final CreatorSignal signal;
+  final PulsThemeColors t;
+
+  String _shortHex(String v) =>
+      v.length > 16 ? '${v.substring(0, 8)}…${v.substring(v.length - 6)}' : v;
+
+  @override
+  Widget build(BuildContext context) {
+    final seal = signal.walrusSeal;
+    final unlock = signal.walrusUnlock;
+    if ((signal.unlocked || signal.isOwner) && unlock != null) {
+      return WalrusProofBadge(proof: unlock, compact: true);
+    }
+
+    final commitHash = seal?.plaintextSha256 ?? signal.plaintextSha256;
+    final blobUrl = seal?.resolvedBlobUrl;
+    final morseId = seal?.morseEntryId;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: t.surfaceRaised,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: t.yes.withValues(alpha: 0.25)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.enhanced_encryption_rounded, size: 13, color: t.yes),
+                  const SizedBox(width: 5),
+                  Text(
+                    'WALRUS AES-256-GCM VAULT',
+                    style: TextStyle(
+                      color: t.yes,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 0.6,
+                    ),
+                  ),
+                ],
+              ),
+              if (morseId != null && morseId.isNotEmpty)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: t.surface,
+                    borderRadius: BorderRadius.circular(5),
+                    border: Border.all(color: t.border),
+                  ),
+                  child: Text(
+                    'Morse #$morseId',
+                    style: TextStyle(
+                      color: t.textMuted,
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          if (commitHash != null && commitHash.isNotEmpty) ...[
+            const SizedBox(height: 5),
+            Text(
+              'Pre-Reveal Commit: ${_shortHex(commitHash)}',
+              style: TextStyle(
+                color: t.textSubtle,
+                fontSize: 10.5,
+                fontFamily: 'monospace',
+              ),
+            ),
+          ],
+          if (blobUrl != null || (seal?.anchorTxHash?.isNotEmpty ?? false)) ...[
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 12,
+              children: [
+                if (blobUrl != null)
+                  GestureDetector(
+                    onTap: () => launchUrl(
+                      Uri.parse(blobUrl),
+                      mode: LaunchMode.externalApplication,
+                    ),
+                    child: Text(
+                      'Inspect Encrypted Walrus Blob ↗',
+                      style: TextStyle(
+                        color: t.brand,
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                if (seal?.anchorTxHash != null && seal!.anchorTxHash!.isNotEmpty)
+                  GestureDetector(
+                    onTap: () => launchUrl(
+                      Uri.parse('https://testnet.arcscan.app/tx/${seal.anchorTxHash}'),
+                      mode: LaunchMode.externalApplication,
+                    ),
+                    child: Text(
+                      'Arc Commitment ↗',
+                      style: TextStyle(
+                        color: t.brand,
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ],
+      ),
     );
   }
 }

@@ -274,6 +274,53 @@ void main() {
       expect(def.conversion, isNull);
     });
   });
+
+  group('Walrus Sealed Vault paywall', () {
+    test('canReadThesis requires unlocked or isOwner plus non-empty thesis', () {
+      expect(_signal(thesis: 'Leaked').canReadThesis, isFalse);
+      expect(_signal(thesis: 'Paid', unlocked: true).canReadThesis, isTrue);
+      expect(_signal(thesis: 'Mine', isOwner: true).canReadThesis, isTrue);
+      expect(_signal(unlocked: true).canReadThesis, isFalse);
+    });
+
+    test('parses walrusSeal, walrusUnlock, and string numeric fields', () {
+      final s = CreatorSignal.fromJson({
+        'id': 'sig-w1',
+        'creator_user_id': 'agent_swarm_vega',
+        'title': 'Sealed Alpha',
+        'price_usdc': '0.025',
+        'edge_bps': '320',
+        'confidence': '0.84',
+        'status': 'published',
+        'unlocked': false,
+        'vaultLocked': true,
+        'plaintextSha256': '0xabc123',
+        'walrusSeal': {
+          'sealed': true,
+          'alg': 'AES-256-GCM',
+          'plaintextSha256': '0xabc123',
+          'walrusBlobId': 'blobSeal999',
+          'morseEntryId': '11',
+          'anchorTxHash': '0xanchor11',
+        },
+        'walrusUnlock': {
+          'walrusBlobId': 'blobUnlock888',
+          'sha256Hash': '0xdef456',
+          'morseEntryId': '12',
+        },
+      });
+      expect(s.creatorUserId, 'agent_swarm_vega');
+      expect(s.priceUsdc, 0.025);
+      expect(s.edgeBps, 320);
+      expect(s.confidence, 0.84);
+      expect(s.vaultLocked, isTrue);
+      expect(s.canReadThesis, isFalse);
+      expect(s.walrusSeal?.walrusBlobId, 'blobSeal999');
+      expect(s.walrusSeal?.morseEntryId, '11');
+      expect(s.walrusSeal?.toProofRecord()?.anchorTxHash, '0xanchor11');
+      expect(s.walrusUnlock?.walrusBlobId, 'blobUnlock888');
+    });
+  });
 }
 
 CreatorSignal _signal({
