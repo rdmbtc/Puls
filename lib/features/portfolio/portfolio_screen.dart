@@ -258,22 +258,24 @@ class _PortfolioScreenState extends State<PortfolioScreen> {
       if (token != null) {
         headers['Authorization'] = 'Bearer $token';
       }
-      final res = await _client.get(
-        Uri.parse('$_backendUrl/api/portfolio?userId=${ws.userId}'),
-        headers: headers,
-      );
+      final portfolioFuture = _client
+          .get(
+            Uri.parse('$_backendUrl/api/portfolio?userId=${ws.userId}'),
+            headers: headers,
+          )
+          .timeout(const Duration(seconds: 25));
+      final ordersFuture = wallet.getLimitOrders().catchError((Object e) {
+        debugPrint('Failed to load limit orders: $e');
+        return <dynamic>[];
+      });
+      final results = await Future.wait<dynamic>([portfolioFuture, ordersFuture]);
+      final res = results[0] as http.Response;
       final data = jsonDecode(res.body) as Map<String, dynamic>;
       if (res.statusCode != 200) throw Exception(data['error']);
       final positions =
           (data['positions'] as List).cast<Map<String, dynamic>>();
-
-      List<Map<String, dynamic>> limitOrders = [];
-      try {
-        final ordersData = await wallet.getLimitOrders();
-        limitOrders = ordersData.cast<Map<String, dynamic>>();
-      } catch (e) {
-        debugPrint('Failed to load limit orders: $e');
-      }
+      final limitOrders =
+          (results[1] as List).cast<Map<String, dynamic>>();
 
       if (!mounted) return;
       setState(() {
@@ -982,6 +984,12 @@ class _PositionCardState extends State<_PositionCard> {
     final resolved = position['resolved'] as bool? ?? false;
     final outcome = position['outcome'] as bool? ?? false;
     final claimed = position['claimed'] as bool? ?? false;
+    final isExpired = position['isExpired'] as bool? ?? false;
+    final sellable = position['sellable'] as bool?;
+    final rawDeadlineSec = (position['deadline'] as num?)?.toInt();
+    final deadlineDt = rawDeadlineSec != null && rawDeadlineSec > 0
+        ? DateTime.fromMillisecondsSinceEpoch(rawDeadlineSec * 1000)
+        : DateTime.now().add(const Duration(days: 30));
     final userWon = resolved && (outcome == isYes);
 
     double? pnl;
@@ -1021,7 +1029,7 @@ class _PositionCardState extends State<_PositionCard> {
       noPrice: 0.5,
       volume: '\$20',
       liquidity: '\$20',
-      deadline: DateTime.now().add(const Duration(days: 30)),
+      deadline: deadlineDt,
       trend: 0.0,
       isFeatured: false,
       tags: const [],
@@ -1042,6 +1050,8 @@ class _PositionCardState extends State<_PositionCard> {
     // buttons visible (disabled, with an honest label) instead of hiding them.
     final canSell = hasValidContract &&
         !resolved &&
+        !isExpired &&
+        (sellable ?? true) &&
         shares > 0 &&
         !isFailed &&
         !isCancelled;
@@ -1289,9 +1299,11 @@ class _PositionCardState extends State<_PositionCard> {
                                 ? 'Order Cancelled'
                                 : resolved
                                     ? 'Market Resolved'
-                                    : isConfirmed
-                                        ? 'Sell Position'
-                                        : 'Pending…',
+                                    : isExpired
+                                        ? 'Closed · Awaiting Resolve'
+                                        : isConfirmed
+                                            ? 'Sell Position'
+                                            : 'Pending…',
                         style: const TextStyle(
                             fontSize: 12, fontWeight: FontWeight.bold)),
                     style: OutlinedButton.styleFrom(

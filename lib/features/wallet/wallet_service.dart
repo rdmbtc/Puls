@@ -636,6 +636,9 @@ class WalletService extends ChangeNotifier {
     _setState(_state.copyWith(usdcBalance: newVal.toStringAsFixed(2)));
 
     try {
+      final safeShares = (shares * 1000000).floor() / 1000000.0;
+      final sendShares = safeShares > 0 ? safeShares : shares;
+
       if (_state.isExternalWallet && !isAgentPosition) {
         String addr = contractAddress ?? '';
         if (addr.isEmpty) {
@@ -646,11 +649,11 @@ class WalletService extends ChangeNotifier {
           addr = activateRes['contractAddress'] as String? ?? '';
           if (addr.isEmpty) throw Exception('Failed to retrieve contract address for selling');
         }
-        final web3Res = await web3.sellPositionOnChain(isYes, shares, addr);
+        final web3Res = await web3.sellPositionOnChain(isYes, sendShares, addr);
         if (web3Res.error != null) throw Exception(web3Res.error!);
         
         final txHash = web3Res.txHash!;
-        final estimatedPayout = shares * entryPrice;
+        final estimatedPayout = sendShares * entryPrice;
         await _post('/api/trade/save-external', {
           'userId': _state.userId!,
           'side': isYes ? 'YES' : 'NO',
@@ -668,14 +671,14 @@ class WalletService extends ChangeNotifier {
       final res = await _post('/api/trade/sell', {
         'userId': _state.userId!,
         'side': isYes ? 'YES' : 'NO',
-        'shares': shares.toStringAsFixed(6),
+        'shares': sendShares.toStringAsFixed(6),
         'question': question,
         'entryPrice': entryPrice.toStringAsFixed(4),
         'slug': slug,
         'deadline': deadline,
         'owner': owner,
         if (contractAddress != null && contractAddress.isNotEmpty) 'contractAddress': contractAddress,
-      }, timeout: const Duration(seconds: 30));
+      }, timeout: const Duration(seconds: 40));
 
       // Trigger a sync in the background immediately
       refreshBalance();
@@ -684,6 +687,47 @@ class WalletService extends ChangeNotifier {
       // Revert optimistic update on failure by fetching real balance
       refreshBalance();
       rethrow;
+    }
+  }
+
+  /// Resolve the caller's currently held open shares on a market (for Sell preview when opened from Feed/Detail).
+  Future<double?> getHeldSharesForMarket({
+    required String slug,
+    String? contractAddress,
+    required bool isYes,
+    String owner = 'user',
+  }) async {
+    final uid = _state.userId;
+    if (uid == null || !_state.hasWallet) return null;
+    try {
+      final data = await _get('/api/portfolio', {'userId': uid});
+      final positions = (data['positions'] as List?) ?? const [];
+      final targetSide = isYes ? 'YES' : 'NO';
+      final caLow = contractAddress?.trim().toLowerCase();
+      double total = 0.0;
+      for (final raw in positions) {
+        if (raw is! Map) continue;
+        if ((raw['resolved'] as bool? ?? false) || (raw['isExpired'] as bool? ?? false)) {
+          continue;
+        }
+        final posSide = (raw['side'] as String? ?? '').toUpperCase();
+        if (posSide != targetSide) continue;
+        final posOwner = (raw['owner'] as String? ?? 'user');
+        if (posOwner != owner) continue;
+        final st = (raw['state'] as String? ?? '');
+        if (st == 'FAILED' || st == 'DENIED' || st == 'CANCELLED') continue;
+        final posSlug = raw['slug'] as String? ?? '';
+        final posAddr = ((raw['contractAddress'] ?? raw['marketId']) as String? ?? '')
+            .trim()
+            .toLowerCase();
+        final matches = (caLow != null && caLow.isNotEmpty && posAddr == caLow) ||
+            (slug.isNotEmpty && posSlug == slug);
+        if (!matches) continue;
+        total += (raw['shares'] as num?)?.toDouble() ?? 0.0;
+      }
+      return total;
+    } catch (_) {
+      return null;
     }
   }
 

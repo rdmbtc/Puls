@@ -67,8 +67,41 @@ class _TradePreviewSheetState extends State<TradePreviewSheet> {
   late final TextEditingController _ctrl;
   late bool _isBuy;
   double _amount = 50;
+  double? _resolvedMaxShares;
+  bool _loadingHeldShares = false;
   bool _isExecuting = false;
   String _loadingQuote = 'Processing...';
+
+  double? get _effectiveMaxShares => widget.maxShares ?? _resolvedMaxShares;
+
+  Future<void> _fetchHeldSharesIfNeeded() async {
+    if (_isBuy ||
+        widget.maxShares != null ||
+        _resolvedMaxShares != null ||
+        _loadingHeldShares) {
+      return;
+    }
+    final walletService = WalletServiceScope.of(context);
+    if (!walletService.state.hasWallet || walletService.state.userId == null) {
+      return;
+    }
+    setState(() => _loadingHeldShares = true);
+    final held = await walletService.getHeldSharesForMarket(
+      slug: widget.market.slug,
+      contractAddress: widget.market.contractAddress,
+      isYes: widget.side == MarketSide.yes,
+      owner: widget.owner,
+    );
+    if (!mounted) return;
+    setState(() {
+      _loadingHeldShares = false;
+      _resolvedMaxShares = held ?? 0.0;
+      if (!_isBuy) {
+        _amount = _resolvedMaxShares!;
+        _ctrl.text = _amount > 0 ? _formatShares(_amount) : '';
+      }
+    });
+  }
 
   static const _propheticQuotes = [
     'Consulting the digital oracle...',
@@ -96,9 +129,12 @@ class _TradePreviewSheetState extends State<TradePreviewSheet> {
   void initState() {
     super.initState();
     _isBuy = widget.initialIsBuy;
-    _amount = _isBuy ? 50.0 : (widget.maxShares ?? 10.0);
+    _amount = _isBuy ? 50.0 : (widget.maxShares ?? 0.0);
     _ctrl = TextEditingController(
-        text: _isBuy ? _amount.toStringAsFixed(0) : _formatShares(_amount));
+      text: _isBuy
+          ? _amount.toStringAsFixed(0)
+          : (_amount > 0 ? _formatShares(_amount) : ''),
+    );
 
     final initialPrice = widget.side == MarketSide.yes
         ? widget.market.yesPrice
@@ -106,6 +142,10 @@ class _TradePreviewSheetState extends State<TradePreviewSheet> {
     _limitPrice = initialPrice;
     _limitPriceCtrl =
         TextEditingController(text: _limitPrice.toStringAsFixed(2));
+    if (!_isBuy && widget.maxShares == null) {
+      WidgetsBinding.instance
+          .addPostFrameCallback((_) => _fetchHeldSharesIfNeeded());
+    }
   }
 
   @override
@@ -189,11 +229,15 @@ class _TradePreviewSheetState extends State<TradePreviewSheet> {
                 ),
                 Expanded(
                   child: GestureDetector(
-                    onTap: () => setState(() {
-                      _isBuy = false;
-                      _amount = widget.maxShares ?? 10.0;
-                      _ctrl.text = _formatShares(_amount);
-                    }),
+                    onTap: () {
+                      setState(() {
+                        _isBuy = false;
+                        final max = _effectiveMaxShares;
+                        _amount = max ?? (hasRealWallet ? 0.0 : 10.0);
+                        _ctrl.text = _amount > 0 ? _formatShares(_amount) : '';
+                      });
+                      _fetchHeldSharesIfNeeded();
+                    },
                     child: Container(
                       padding: const EdgeInsets.symmetric(vertical: 8),
                       decoration: BoxDecoration(
@@ -331,15 +375,31 @@ class _TradePreviewSheetState extends State<TradePreviewSheet> {
           const SizedBox(height: 18),
           TextField(
             controller: _ctrl,
-            keyboardType: TextInputType.number,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
             style: TextStyle(color: t.text),
             decoration: InputDecoration(
               labelText: _isBuy ? 'Amount (USDC)' : 'Shares to Sell',
               labelStyle: TextStyle(color: t.textMuted),
               prefixText: _isBuy ? '\$' : '',
               prefixStyle: TextStyle(color: t.text),
+              helperText: !_isBuy && hasRealWallet
+                  ? (_loadingHeldShares
+                      ? 'Checking your held $sideLabel shares...'
+                      : _effectiveMaxShares != null
+                          ? (_effectiveMaxShares! > 0
+                              ? 'Available: ${_formatShares(_effectiveMaxShares!)} $sideLabel shares'
+                              : 'No open $sideLabel shares held on this market')
+                          : null)
+                  : null,
+              helperStyle: TextStyle(
+                color: (_effectiveMaxShares != null && _effectiveMaxShares! <= 0)
+                    ? t.no
+                    : t.textMuted,
+                fontSize: 12,
+              ),
             ),
-            onChanged: (v) => setState(() => _amount = double.tryParse(v) ?? 0),
+            onChanged: (v) => setState(() =>
+                _amount = double.tryParse(v.trim().replaceAll(',', '.')) ?? 0),
           ),
           if (_isLimit) ...[
             const SizedBox(height: 12),
@@ -392,17 +452,17 @@ class _TradePreviewSheetState extends State<TradePreviewSheet> {
                     );
                   }).toList()
                 : [
-                    if (widget.maxShares != null)
+                    if ((_effectiveMaxShares ?? 0) > 0)
                       ...[
-                        widget.maxShares! * 0.25,
-                        widget.maxShares! * 0.5,
-                        widget.maxShares! * 0.75,
-                        widget.maxShares!,
+                        _effectiveMaxShares! * 0.25,
+                        _effectiveMaxShares! * 0.5,
+                        _effectiveMaxShares! * 0.75,
+                        _effectiveMaxShares!,
                       ].map((amt) {
                         final sel = _amount == amt;
-                        final label = amt == widget.maxShares
+                        final label = amt == _effectiveMaxShares
                             ? 'MAX'
-                            : '${(amt / widget.maxShares! * 100).toStringAsFixed(0)}%';
+                            : '${(amt / _effectiveMaxShares! * 100).toStringAsFixed(0)}%';
                         return Padding(
                           padding: const EdgeInsets.only(right: 8),
                           child: GestureDetector(
@@ -469,7 +529,7 @@ class _TradePreviewSheetState extends State<TradePreviewSheet> {
                   _PreviewRow(
                       label: 'Shares Owned',
                       value:
-                          '${widget.maxShares != null ? _formatShares(widget.maxShares!) : "0"} $sideLabel',
+                          '${_effectiveMaxShares != null ? _formatShares(_effectiveMaxShares!) : "0"} $sideLabel',
                       t: t,
                       isLast: true),
                 ]
@@ -521,7 +581,13 @@ class _TradePreviewSheetState extends State<TradePreviewSheet> {
               // amount, so screen-reader users can confirm what they're
               // committing to before double-tapping.
               button: true,
-              enabled: _amount > 0 && !_isExecuting,
+              enabled: _amount > 0 &&
+                  !_isExecuting &&
+                  (_isBuy ||
+                      !hasRealWallet ||
+                      _effectiveMaxShares == null ||
+                      (_effectiveMaxShares! > 0 &&
+                          _amount <= _effectiveMaxShares! + 0.002)),
               label: _isBuy
                   ? 'Buy ${widget.side == MarketSide.yes ? 'YES' : 'NO'} for \$${_amount.toStringAsFixed(2)} USDC'
                   : 'Sell ${_amount.toStringAsFixed(2)} ${widget.side == MarketSide.yes ? 'YES' : 'NO'} shares for USDC',
@@ -530,7 +596,13 @@ class _TradePreviewSheetState extends State<TradePreviewSheet> {
                   : 'Sells shares from your portfolio for USDC.',
               excludeSemantics: true,
               child: TextButton(
-                onPressed: (_amount > 0 && !_isExecuting)
+                onPressed: (_amount > 0 &&
+                        !_isExecuting &&
+                        (_isBuy ||
+                            !hasRealWallet ||
+                            _effectiveMaxShares == null ||
+                            (_effectiveMaxShares! > 0 &&
+                                _amount <= _effectiveMaxShares! + 0.002)))
                     ? () async {
                         final snack = PulsSnack.of(context);
                         setState(() {
@@ -645,12 +717,12 @@ class _TradePreviewSheetState extends State<TradePreviewSheet> {
                           }
                         } catch (e) {
                           if (context.mounted) {
+                            final cleaned = e
+                                .toString()
+                                .replaceFirst('Exception: ', '')
+                                .trim();
                             snack.error(
-                                e.toString().contains('Insufficient')
-                                    ? e
-                                        .toString()
-                                        .replaceFirst('Exception: ', '')
-                                    : 'Trade failed: $e',
+                                cleaned.isEmpty ? 'Trade failed' : cleaned,
                                 duration: const Duration(seconds: 5));
                           }
                         } finally {
@@ -663,8 +735,15 @@ class _TradePreviewSheetState extends State<TradePreviewSheet> {
                       }
                     : null,
                 style: TextButton.styleFrom(
-                  backgroundColor:
-                      (_amount > 0 && !_isExecuting) ? sideFg : t.border,
+                  backgroundColor: (_amount > 0 &&
+                          !_isExecuting &&
+                          (_isBuy ||
+                              !hasRealWallet ||
+                              _effectiveMaxShares == null ||
+                              (_effectiveMaxShares! > 0 &&
+                                  _amount <= _effectiveMaxShares! + 0.002)))
+                      ? sideFg
+                      : t.border,
                   foregroundColor: Colors.white,
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(14)),

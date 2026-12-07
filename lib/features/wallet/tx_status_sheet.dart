@@ -62,6 +62,7 @@ class TxStatusSheet extends StatefulWidget {
 class _TxStatusSheetState extends State<TxStatusSheet> {
   TxStatus _status = TxStatus.pending;
   String? _txHash;
+  String? _errorDetail;
   Timer? _timer;
   late final DateTime _startTime;
   double? _elapsedSeconds;
@@ -120,7 +121,18 @@ class _TxStatusSheetState extends State<TxStatusSheet> {
         } else if (state == 'FAILED' ||
             state == 'DENIED' ||
             state == 'CANCELLED') {
-          if (mounted) setState(() => _status = TxStatus.failed);
+          final reason = (data['errorDetails'] ??
+                  data['errorReason'] ??
+                  data['error'])
+              ?.toString()
+              .trim();
+          if (mounted) {
+            setState(() {
+              _status = TxStatus.failed;
+              _errorDetail =
+                  (reason != null && reason.isNotEmpty) ? reason : null;
+            });
+          }
           hapticError();
           _timer?.cancel();
           return;
@@ -238,7 +250,7 @@ class _TxStatusSheetState extends State<TxStatusSheet> {
                   ? (widget.isBuy
                       ? 'You bought \$${widget.amount.toStringAsFixed(2)} ${widget.side} on Arc'
                       : 'You sold ${_formatShares(widget.amount)} ${widget.side} shares on Arc')
-                  : 'Transaction was not completed',
+                  : (_errorDetail ?? 'Transaction was not completed'),
           style: Theme.of(context).textTheme.bodyMedium,
           textAlign: TextAlign.center,
         ),

@@ -810,9 +810,8 @@
         const signer = await getSigner();
         const userAddr = await signer.getAddress();
 
-        // Convert amount to micro USDC (6 decimals)
-        const amountMicro = Math.round(parseFloat(amountUsdc) * 1000000);
-        const amountBigInt = BigInt(amountMicro);
+        // Convert amount to micro USDC (6 decimals) cleanly without float drift
+        const amountBigInt = ethers.parseUnits(Number(amountUsdc).toFixed(6), 6);
 
         // Check allowance
         const usdc = new ethers.Contract(USDC_ADDRESS, USDC_ABI, signer);
@@ -830,7 +829,7 @@
         await tx.wait(); // revert here instead of recording a phantom trade
         return JSON.stringify({ txHash: tx.hash });
       } catch (e) {
-        return JSON.stringify({ error: e.message || 'Transaction failed' });
+        return JSON.stringify({ error: e.shortMessage || e.reason || e.message || 'Transaction failed' });
       }
     };
 
@@ -838,8 +837,10 @@
       try {
         const signer = await getSigner();
 
-        const sharesMicro = Math.round(parseFloat(shares) * 1000000);
-        const sharesBigInt = BigInt(sharesMicro);
+        const sharesBigInt = ethers.parseUnits(Number(shares).toFixed(6), 6);
+        if (sharesBigInt <= 0n) {
+          throw new Error('Share amount must be greater than zero');
+        }
 
         const market = new ethers.Contract(contractAddress, MARKET_ABI, signer);
         const method = isYes ? 'sellYes' : 'sellNo';
@@ -847,7 +848,7 @@
         await tx.wait(); // revert here instead of recording a phantom trade
         return JSON.stringify({ txHash: tx.hash });
       } catch (e) {
-        return JSON.stringify({ error: e.message || 'Transaction failed' });
+        return JSON.stringify({ error: e.shortMessage || e.reason || e.message || 'Transaction failed' });
       }
     };
 
