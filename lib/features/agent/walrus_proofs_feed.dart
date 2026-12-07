@@ -1,0 +1,454 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../../core/services/walrus_proof_service.dart';
+import '../../core/theme/app_theme.dart';
+import '../../core/utils/agent_pfp.dart';
+import '../../core/utils/formatters.dart';
+import '../../core/widgets/gradient_text.dart';
+import '../../core/widgets/puls_avatar.dart';
+import '../../core/widgets/puls_loader.dart';
+import '../../core/widgets/puls_snack.dart';
+import '../../core/widgets/tab_visibility.dart';
+import '../../core/widgets/walrus_proof_badge.dart';
+
+/// Verifiable Walrus + Morse Proof feed inside the Proof tab.
+///
+/// Backed by `GET /api/proofs/recent`, allowing users and judges to inspect every
+/// Walrus blob, Sui Morse publication entry, Arc `PulsWalrusRegistry` anchor tx,
+/// and run live client-side SHA-256 verification (`Walrus == Arc`).
+class WalrusProofsFeed extends StatefulWidget {
+  const WalrusProofsFeed({super.key});
+
+  @override
+  State<WalrusProofsFeed> createState() => _WalrusProofsFeedState();
+}
+
+class _WalrusProofsFeedState extends State<WalrusProofsFeed> {
+  List<WalrusProofRecord> _proofs = const [];
+  int _totalProofs = 0;
+  String? _registryAddress;
+  String? _explorerUrl;
+  bool _loading = true;
+  Timer? _refresh;
+
+  @override
+  void initState() {
+    super.initState();
+    TabVisibility.ensureListening();
+    _load();
+    _refresh = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (!TabVisibility.visible) return;
+      _load();
+    });
+  }
+
+  @override
+  void dispose() {
+    _refresh?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    final data = await WalrusProofService.fetchRecentProofs();
+    if (!mounted) return;
+    final list = (data['proofs'] as List<WalrusProofRecord>?) ?? const [];
+    setState(() {
+      if (data.isNotEmpty) {
+        _proofs = list;
+        _totalProofs = (data['totalProofs'] as int?) ?? list.length;
+        _registryAddress = data['registryAddress'] as String?;
+        _explorerUrl = data['explorerUrl'] as String?;
+      }
+      _loading = false;
+    });
+  }
+
+  void _copy(String value, String label) {
+    Clipboard.setData(ClipboardData(text: value));
+    if (!mounted) return;
+    PulsSnack.show(context, '$label copied',
+        duration: const Duration(seconds: 2));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.puls;
+    if (_loading) {
+      return const PulsLoader();
+    }
+    return RefreshIndicator(
+      color: t.brand,
+      onRefresh: _load,
+      child: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          _summaryCard(t),
+          const SizedBox(height: 14),
+          if (_registryAddress != null && _registryAddress!.isNotEmpty) ...[
+            _registryCard(t),
+            const SizedBox(height: 20),
+          ] else
+            const SizedBox(height: 6),
+          Text(
+            'Anchored Walrus proofs',
+            style: TextStyle(
+                color: t.text, fontWeight: FontWeight.w900, fontSize: 17),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'AI trade receipts & market settlements stored on Walrus, indexed on Sui via Morse, and SHA-256 anchored on Arc Testnet.',
+            style: TextStyle(color: t.textMuted, fontSize: 13),
+          ),
+          const SizedBox(height: 14),
+          if (_proofs.isEmpty)
+            _emptyCard(t)
+          else
+            ..._proofs.map((p) => _proofCard(t, p)),
+          const SizedBox(height: 8),
+          _howItWorks(t),
+        ],
+      ),
+    );
+  }
+
+  Widget _summaryCard(PulsThemeColors t) {
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [
+            t.yes.withValues(alpha: 0.14),
+            t.surface,
+          ],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: t.yes.withValues(alpha: 0.3)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 50,
+                height: 50,
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [t.yes, PulsColors.brandMint],
+                  ),
+                  borderRadius: BorderRadius.circular(15),
+                ),
+                child: const Icon(Icons.verified_user_rounded,
+                    color: Colors.white, size: 26),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const AnimatedGradientText(
+                      'Walrus Storage Proofs',
+                      textAlign: TextAlign.left,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w900,
+                        fontSize: 18,
+                        letterSpacing: -0.5,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      'Cryptographic AI auditability · Walrus + Sui Morse + Arc',
+                      style: TextStyle(color: t.textMuted, fontSize: 12.5),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 18),
+          Row(
+            children: [
+              _stat(t, '$_totalProofs', 'anchored on Arc'),
+              _statDivider(t),
+              _stat(t, '${_proofs.length}', 'recent blobs'),
+              _statDivider(t),
+              _stat(t, 'SHA-256', 'integrity check'),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _stat(PulsThemeColors t, String value, String label) {
+    return Expanded(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            value,
+            style: TextStyle(
+              color: t.text,
+              fontWeight: FontWeight.w900,
+              fontSize: 18,
+              letterSpacing: -0.4,
+              fontFeatures: PulsColors.tabularFigures,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(label, style: TextStyle(color: t.textMuted, fontSize: 11.5)),
+        ],
+      ),
+    );
+  }
+
+  Widget _statDivider(PulsThemeColors t) =>
+      Container(width: 1, height: 30, color: t.border, margin: const EdgeInsets.symmetric(horizontal: 10));
+
+  Widget _registryCard(PulsThemeColors t) {
+    final addr = _registryAddress!;
+    final short = addr.length > 12
+        ? '${addr.substring(0, 6)}…${addr.substring(addr.length - 4)}'
+        : addr;
+    final url = _explorerUrl ?? 'https://testnet.arcscan.app/address/$addr';
+    return InkWell(
+      onTap: () =>
+          launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication),
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        padding: const EdgeInsets.all(15),
+        decoration: BoxDecoration(
+          color: t.surface,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: t.border),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 38,
+              height: 38,
+              decoration:
+                  BoxDecoration(color: t.yesBg, shape: BoxShape.circle),
+              child: Icon(Icons.hub_rounded, color: t.yes, size: 19),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'PulsWalrusRegistry',
+                    style: TextStyle(
+                        color: t.text,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Arc Testnet contract $short · Inspect every anchored hash',
+                    style: TextStyle(color: t.textMuted, fontSize: 11.5),
+                  ),
+                ],
+              ),
+            ),
+            IconButton(
+              icon: Icon(Icons.copy_rounded, size: 15, color: t.textMuted),
+              tooltip: 'Copy contract address',
+              onPressed: () => _copy(addr, 'Registry address'),
+            ),
+            Icon(Icons.open_in_new_rounded, size: 16, color: t.brand),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _proofCard(PulsThemeColors t, WalrusProofRecord p) {
+    final agentRaw = p.agentId ?? '';
+    final actorName = agentDisplayName(agentRaw) ??
+        (agentRaw.isNotEmpty
+            ? agentRaw
+            : (p.proofType == 2 ? 'Market Resolution' : 'Autonomous AI Agent'));
+    final marketLabel = p.marketId.isEmpty
+        ? 'Arc Market'
+        : (RegExp(r'^\d+$').hasMatch(p.marketId)
+            ? 'Market #${p.marketId}'
+            : p.marketId.replaceAll('-', ' '));
+    final when = (p.timestamp != null && p.timestamp! > 0)
+        ? timeAgoShort(
+            DateTime.fromMillisecondsSinceEpoch(p.timestamp! * 1000, isUtc: true),
+          )
+        : '';
+    final sideUpper = p.side?.toUpperCase();
+    final isYes = sideUpper == 'YES' || sideUpper == 'SELL_YES';
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: t.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: t.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              PulsAvatar(url: null, name: actorName, size: 32),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            actorName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: t.text,
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: t.brandSubtle,
+                            borderRadius: BorderRadius.circular(5),
+                          ),
+                          child: Text(
+                            p.proofType == 2 ? 'RESOLUTION' : 'AI TRADE',
+                            style: TextStyle(
+                              color: t.brand,
+                              fontSize: 9,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      when.isEmpty ? marketLabel : '$marketLabel · $when',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: t.textMuted, fontSize: 11.5),
+                    ),
+                  ],
+                ),
+              ),
+              if (sideUpper != null && sideUpper.isNotEmpty) ...[
+                const SizedBox(width: 8),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 7, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: (isYes ? t.yes : t.no).withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(5),
+                      ),
+                      child: Text(
+                        sideUpper,
+                        style: TextStyle(
+                          color: isYes ? t.yes : t.no,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ),
+                    if (p.amountUsdc != null && p.amountUsdc!.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        '\$${p.amountUsdc} USDC',
+                        style: TextStyle(
+                          color: t.textSubtle,
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          fontFeatures: PulsColors.tabularFigures,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 10),
+          WalrusProofBadge(proof: p, compact: true),
+        ],
+      ),
+    );
+  }
+
+  Widget _emptyCard(PulsThemeColors t) {
+    return Container(
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        color: t.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: t.border),
+      ),
+      child: Column(
+        children: [
+          Icon(Icons.verified_user_outlined, size: 32, color: t.textMuted),
+          const SizedBox(height: 10),
+          Text(
+            'No anchored Walrus proofs yet',
+            style: TextStyle(
+                color: t.text, fontWeight: FontWeight.w800, fontSize: 14),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Trigger an autonomous AI agent trade or pull down to refresh once new proofs seal on Walrus & Arc.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: t.textMuted, fontSize: 12),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _howItWorks(PulsThemeColors t) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: t.surfaceRaised,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: t.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'How Walrus + Arc verification works',
+            style: TextStyle(
+                color: t.text, fontSize: 13, fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            '1. Each AI trade receipt or sealed thesis JSON is uploaded to Walrus decentralized storage.\n'
+            '2. The blob is indexed in Sui via Morse, producing an immutable entry ID.\n'
+            '3. Its SHA-256 digest is anchored on Arc Testnet inside PulsWalrusRegistry.\n'
+            '4. Tap "Verify Proof (Walrus == Arc)" on any item to fetch bytes from Walrus and recompute SHA-256 locally in your browser.',
+            style: TextStyle(color: t.textMuted, fontSize: 12, height: 1.45),
+          ),
+        ],
+      ),
+    );
+  }
+}

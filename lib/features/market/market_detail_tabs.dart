@@ -184,12 +184,19 @@ class _ActivityTab extends StatelessWidget {
       itemCount: trades.length,
       itemBuilder: (context, i) {
         final trade = trades[i];
-        final side = trade['side'] as String? ?? 'YES';
-        final isYes = side == 'YES';
+        final side = (trade['side'] as String? ?? 'YES').toUpperCase();
+        final isYes = side == 'YES' || side == 'SELL_YES';
+        final isClaim = side == 'CLAIM';
+        final badgeColor = isClaim ? t.brand : (isYes ? t.yes : t.no);
+        final badgeLabel = switch (side) {
+          'SELL_YES' => 'SELL Y',
+          'SELL_NO' => 'SELL N',
+          _ => side,
+        };
         final amount = (trade['usdc_amount'] as num?)?.toDouble() ?? 0;
         final userId = trade['user_id'] as String? ?? '';
         final pfp = agentPfpAsset(userId);
-        final isAgent = pfp != null || userId.startsWith('house_') || userId.contains('pulse');
+        final isAgent = pfp != null || userId.startsWith('house_') || userId.startsWith('agent_') || userId.contains('pulse');
         final price = (trade['entry_price'] as num?)?.toDouble() ?? 0.5;
 
         return Padding(
@@ -198,17 +205,17 @@ class _ActivityTab extends StatelessWidget {
             children: [
               // Side badge
               Container(
-                width: 40,
+                width: 48,
                 padding: const EdgeInsets.symmetric(vertical: 4),
                 decoration: BoxDecoration(
-                  color: (isYes ? t.yes : t.no).withValues(alpha: 0.12),
+                  color: badgeColor.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(6),
                 ),
                 child: Center(
                   child: Text(
-                    side,
+                    badgeLabel,
                     style: TextStyle(
-                      color: isYes ? t.yes : t.no,
+                      color: badgeColor,
                       fontSize: 10,
                       fontWeight: FontWeight.w900,
                     ),
@@ -295,18 +302,25 @@ class _HoldersTab extends StatelessWidget {
       return const PulsLoader();
     }
 
-    // userId -> { yes, no } net USDC
+    // userId -> { yes, no } net USDC (sells reduce net side position; claims & failed rows don't add bogus NO positions)
     final byUser = <String, Map<String, double>>{};
     for (final trade in trades) {
+      final st = (trade['state'] as String? ?? 'COMPLETE').toUpperCase();
+      if (st == 'FAILED' || st == 'DENIED' || st == 'CANCELLED') continue;
       final uid = trade['user_id'] as String? ?? '';
       if (uid.isEmpty) continue;
       final side = (trade['side'] as String? ?? 'YES').toUpperCase();
       final amt = (trade['usdc_amount'] as num?)?.toDouble() ?? 0;
+      if (amt <= 0) continue;
       final e = byUser.putIfAbsent(uid, () => {'yes': 0, 'no': 0});
       if (side == 'YES') {
         e['yes'] = e['yes']! + amt;
-      } else {
+      } else if (side == 'NO') {
         e['no'] = e['no']! + amt;
+      } else if (side == 'SELL_YES') {
+        e['yes'] = (e['yes']! - amt).clamp(0.0, double.maxFinite).toDouble();
+      } else if (side == 'SELL_NO') {
+        e['no'] = (e['no']! - amt).clamp(0.0, double.maxFinite).toDouble();
       }
     }
 
@@ -317,7 +331,7 @@ class _HoldersTab extends StatelessWidget {
               no: e.value['no']!,
               total: e.value['yes']! + e.value['no']!,
             ))
-        .where((h) => h.total > 0)
+        .where((h) => h.total > 0.001)
         .toList()
       ..sort((a, b) => b.total.compareTo(a.total));
 
@@ -336,7 +350,7 @@ class _HoldersTab extends StatelessWidget {
       itemBuilder: (context, i) {
         final h = holders[i];
         final pfp = agentPfpAsset(h.uid);
-        final isAgent = pfp != null || h.uid.startsWith('house_') || h.uid.contains('pulse');
+        final isAgent = pfp != null || h.uid.startsWith('house_') || h.uid.startsWith('agent_') || h.uid.contains('pulse');
         final leansYes = h.yes >= h.no;
         return Padding(
           padding: const EdgeInsets.only(bottom: 8),

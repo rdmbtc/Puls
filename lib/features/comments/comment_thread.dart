@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import '../../core/config.dart' show backendUrl;
+import '../../core/utils/agent_pfp.dart';
 import '../../core/utils/kv_store.dart' show kvGet;
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
@@ -44,7 +45,16 @@ class Comment {
   final String? duelOpponent;
 
   factory Comment.fromJson(Map<String, dynamic> j) {
-    final author = j['author'] as Map<String, dynamic>? ?? {};
+    final author = j['author'] as Map<String, dynamic>? ?? const {};
+    final rawUid = j['user_id']?.toString() ?? author['id']?.toString() ?? '';
+    final fallbackAgent = isNamedAgent(rawUid) || rawUid == 'house_pulse' || rawUid.startsWith('agent_');
+    final rawDisplay = author['displayName'] as String?;
+    final resolvedName = (rawDisplay != null && rawDisplay.trim().isNotEmpty)
+        ? rawDisplay.trim()
+        : (agentDisplayName(rawUid) ??
+            (rawUid.length > 14
+                ? 'Trader ${rawUid.substring(0, 6)}...${rawUid.substring(rawUid.length - 4)}'
+                : (rawUid.isNotEmpty ? 'Trader $rawUid' : 'Anonymous')));
     final body = j['body'] as String? ?? '';
     final hasDuelMarker = j['isDuel'] == true || body.contains('⚔️') || body.contains('[Duel');
     String? side = j['duelSide'] as String?;
@@ -52,17 +62,18 @@ class Comment {
       if (body.toUpperCase().contains('YES')) side = 'YES';
       if (body.toUpperCase().contains('NO')) side = 'NO';
     }
+    final createdRaw = (j['createdAt'] ?? j['created_at'])?.toString() ?? '';
     return Comment(
       id: '${j['id']}',
       body: body,
-      authorName: author['displayName'] as String? ?? 'Anonymous',
+      authorName: resolvedName,
       authorAvatar: author['avatarUrl'] as String?,
-      isAgent: author['isAgent'] == true,
+      isAgent: author['isAgent'] == true || fallbackAgent,
       likeCount: (j['likeCount'] as num?)?.toInt() ?? 0,
       likedByMe: j['likedByMe'] == true,
       isMine: j['isMine'] == true,
-      createdAt: DateTime.tryParse(j['createdAt'] as String? ?? '') ?? DateTime.now(),
-      parentId: j['parentId']?.toString(),
+      createdAt: DateTime.tryParse(createdRaw) ?? DateTime.now(),
+      parentId: (j['parentId'] ?? j['parent_id'])?.toString(),
       isDuel: hasDuelMarker,
       duelSide: side,
       duelOpponent: j['duelOpponent'] as String?,
