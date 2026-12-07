@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/config.dart';
+import '../../core/services/walrus_proof_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/agent_pfp.dart';
 import '../../core/widgets/puls_emoji_text.dart';
@@ -15,6 +16,7 @@ import '../../core/widgets/puls_loader.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/gradient_text.dart';
 import '../../core/widgets/tab_visibility.dart';
+import '../../core/widgets/walrus_proof_badge.dart';
 import 'agent_brain_visualizer.dart' deferred as brain;
 import '../analytics/swarm_analytics_dashboard.dart' deferred as analytics;
 import '../market/market_detail_screen.dart';
@@ -320,6 +322,7 @@ class _AgentCard extends StatelessWidget {
     final balance = (agent['balance'] as num?)?.toDouble() ?? 0;
     final erc = agent['erc8004Id']?.toString();
     final isCreator = role == 'creator';
+    final walrusCount = (agent['walrusProofCount'] as num?)?.toInt() ?? 0;
     final decisions = (agent['recentDecisions'] as List?) ?? const [];
     final last =
         decisions.isNotEmpty ? decisions.first as Map<String, dynamic> : null;
@@ -436,6 +439,22 @@ class _AgentCard extends StatelessWidget {
                       fontSize: 9.5,
                       fontWeight: FontWeight.w700)),
               const Spacer(),
+              if (walrusCount > 0) ...[
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: t.yesBg,
+                    borderRadius: BorderRadius.circular(5),
+                  ),
+                  child: Text('$walrusCount Walrus',
+                      style: TextStyle(
+                          color: t.yes,
+                          fontSize: 8.5,
+                          fontWeight: FontWeight.w800)),
+                ),
+                const SizedBox(width: 4),
+              ],
               if (erc != null && erc.isNotEmpty)
                 Container(
                   padding:
@@ -458,15 +477,55 @@ class _AgentCard extends StatelessWidget {
   }
 }
 
-class AgentDetailSheet extends StatelessWidget {
+class AgentDetailSheet extends StatefulWidget {
   final String? agentKey;
   final Map<String, dynamic>? agentMap;
   const AgentDetailSheet({super.key, this.agentKey, this.agentMap});
 
   @override
+  State<AgentDetailSheet> createState() => _AgentDetailSheetState();
+}
+
+class _AgentDetailSheetState extends State<AgentDetailSheet> {
+  bool _buyingWalrus = false;
+  String? _walrusError;
+  WalrusProofRecord? _freshProof;
+  String? _freshThesis;
+
+  Future<void> _buyViaWalrus(String key) async {
+    if (_buyingWalrus) return;
+    setState(() {
+      _buyingWalrus = true;
+      _walrusError = null;
+    });
+    try {
+      final res = await WalrusProofService.buyAgentInsightViaWalrus(key);
+      final rawProof = (res['walrusProof'] as Map?) ??
+          (res['proof'] as Map?) ??
+          const <String, dynamic>{};
+      final record = WalrusProofRecord.fromJson(
+        Map<String, dynamic>.from(rawProof),
+      );
+      final payload = (res['payload'] as Map?) ?? const {};
+      if (!mounted) return;
+      setState(() {
+        _freshProof = record;
+        _freshThesis = payload['thesis']?.toString();
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _walrusError = e.toString().replaceFirst('Exception: ', '');
+      });
+    } finally {
+      if (mounted) setState(() => _buyingWalrus = false);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final t = context.puls;
-    final agent = agentMap ?? {};
+    final agent = widget.agentMap ?? {};
     if (agent.isEmpty) {
       return Container(
         color: t.surface,
@@ -476,16 +535,31 @@ class AgentDetailSheet extends StatelessWidget {
       );
     }
 
+    final resolvedKey = (widget.agentKey ??
+            agent['key'] as String? ??
+            (agent['name'] as String? ?? 'vega').toLowerCase().split(' ').first)
+        .replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '');
     final name = agent['name'] as String? ?? 'Agent';
     final persona = agent['persona'] as String? ?? '';
     final role = agent['role'] as String? ?? 'Agent';
-    final brain = agent['brain'] as String? ?? '';
+    final brainName = agent['brain'] as String? ?? '';
     final balance = (agent['balance'] as num?)?.toDouble() ?? 0.0;
     final erc = agent['erc8004Id']?.toString();
     final address = agent['address'] as String? ?? '';
     final decisions = ((agent['recentDecisions'] as List?) ?? const [])
         .map((e) => e as Map<String, dynamic>)
         .toList();
+    final existingProofs = ((agent['walrusProofs'] as List?) ?? const [])
+        .whereType<Map>()
+        .map((m) => WalrusProofRecord.fromJson(Map<String, dynamic>.from(m)))
+        .where((p) => p.walrusBlobId.isNotEmpty)
+        .toList();
+    final walrusProofs = [
+      if (_freshProof != null && _freshProof!.walrusBlobId.isNotEmpty)
+        _freshProof!,
+      ...existingProofs.where(
+          (p) => _freshProof == null || p.sha256Hash != _freshProof!.sha256Hash),
+    ];
     final maxH = MediaQuery.sizeOf(context).height * 0.85;
 
     final currentThought = decisions.isNotEmpty
@@ -553,11 +627,13 @@ class AgentDetailSheet extends StatelessWidget {
                             color: t.textMuted, fontSize: 13, height: 1.4)),
                   const SizedBox(height: 12),
                   Wrap(spacing: 8, runSpacing: 8, children: [
-                    if (brain.isNotEmpty)
+                    if (brainName.isNotEmpty)
                       _chip(t, Icons.memory_rounded, 'AI engine'),
                     _chip(t, Icons.workspace_premium_rounded, role),
                     _chip(t, Icons.attach_money_rounded,
                         '${balance.toStringAsFixed(2)} USDC'),
+                    _chip(t, Icons.verified_user_rounded,
+                        '${walrusProofs.length} Walrus Proofs'),
                     if (address.isNotEmpty)
                       _chip(t, Icons.account_balance_wallet_rounded,
                           'Circle Wallet ${address.length > 12 ? '${address.substring(0, 6)}...${address.substring(address.length - 4)}' : address}',
@@ -647,6 +723,50 @@ class AgentDetailSheet extends StatelessWidget {
                       ),
                     ],
                   ),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: _buyingWalrus
+                          ? null
+                          : () => _buyViaWalrus(resolvedKey),
+                      icon: _buyingWalrus
+                          ? SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: t.yes,
+                              ),
+                            )
+                          : Icon(Icons.verified_user_rounded,
+                              size: 16, color: t.yes),
+                      label: Text(
+                        _buyingWalrus
+                            ? 'Settling on Arc & Archiving to Walrus (Morse)…'
+                            : 'Buy Agent Alpha via Walrus (\$0.05 USDC)',
+                        style: TextStyle(
+                          color: t.yes,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 12.5,
+                        ),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        backgroundColor: t.yesBg.withValues(alpha: 0.4),
+                        side: BorderSide(color: t.yes.withValues(alpha: 0.45)),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10)),
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                      ),
+                    ),
+                  ),
+                  if (_walrusError != null) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      _walrusError!,
+                      style: TextStyle(color: t.no, fontSize: 11),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -654,6 +774,40 @@ class AgentDetailSheet extends StatelessWidget {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
                 children: [
+                  if (walrusProofs.isNotEmpty || _freshThesis != null) ...[
+                    Text('Walrus & Morse Proof Ledger',
+                        style: TextStyle(
+                            color: t.text,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w900)),
+                    const SizedBox(height: 4),
+                    Text(
+                        'Every purchased insight and trade thesis below is stored on Walrus Testnet and anchored on Arc.',
+                        style: TextStyle(color: t.textMuted, fontSize: 12)),
+                    if (_freshThesis != null) ...[
+                      const SizedBox(height: 8),
+                      Container(
+                        padding: const EdgeInsets.all(11),
+                        decoration: BoxDecoration(
+                          color: t.yesBg.withValues(alpha: 0.35),
+                          borderRadius: BorderRadius.circular(11),
+                          border:
+                              Border.all(color: t.yes.withValues(alpha: 0.35)),
+                        ),
+                        child: Text(
+                          'Unlocked Alpha: $_freshThesis',
+                          style: TextStyle(
+                              color: t.text, fontSize: 12, height: 1.4),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 10),
+                    for (final wp in walrusProofs.take(4)) ...[
+                      WalrusProofBadge(proof: wp, compact: true),
+                      const SizedBox(height: 8),
+                    ],
+                    const SizedBox(height: 8),
+                  ],
                   Text('Full Recap (Last 24h)',
                       style: TextStyle(
                           color: t.text,
@@ -767,6 +921,15 @@ class AgentDetailSheet extends StatelessWidget {
             Text(reasoning,
                 style: TextStyle(
                     color: t.textMuted, fontSize: 12.5, height: 1.45)),
+          ],
+          if (d['walrusProof'] is Map) ...[
+            const SizedBox(height: 8),
+            WalrusProofBadge(
+              compact: true,
+              proof: WalrusProofRecord.fromJson(
+                Map<String, dynamic>.from(d['walrusProof'] as Map),
+              ),
+            ),
           ],
           const SizedBox(height: 8),
           Wrap(spacing: 12, runSpacing: 6, children: [

@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/config.dart';
+import '../../core/services/walrus_proof_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/gradient_text.dart';
 import '../../core/widgets/puls_loader.dart';
@@ -15,6 +16,7 @@ import '../../core/utils/agent_pfp.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/puls_sheet.dart';
 import '../../core/widgets/tab_visibility.dart';
+import '../../core/widgets/walrus_proof_badge.dart';
 import '../market/market_detail_screen.dart';
 import 'swarm_view.dart';
 
@@ -169,8 +171,13 @@ class _EventCard extends StatelessWidget {
     final name = event['agentName'] as String? ?? 'Agent';
     final action = event['action'] as String? ?? '';
     final isGo = action == 'go';
+    final isWalrusBuy = action == 'walrus_buy';
     final isCreate = action == 'create_market';
     final isSell = action == 'sell';
+    final rawProof = event['walrusProof'];
+    final walrusProof = rawProof is Map
+        ? WalrusProofRecord.fromJson(Map<String, dynamic>.from(rawProof))
+        : null;
     final side = event['side'] as String?;
     final amount = (event['amount'] as num?)?.toDouble();
     final question = event['question'] as String? ?? '';
@@ -272,17 +279,19 @@ class _EventCard extends StatelessWidget {
                   child: Text(
                     isCreate
                         ? 'NEW MARKET'
-                        : isSell
-                            ? 'SOLD $side'
-                            : isStream
-                                ? 'STREAMED \$${(streamed ?? 0).toStringAsFixed(4)}'
-                                : isStreamSkip
-                                    ? 'PASSED'
-                                    : isGo
-                                        ? 'BUY $side \$${amount?.toStringAsFixed(2) ?? ''}'
-                                        : 'HOLD',
+                        : isWalrusBuy
+                            ? 'WALRUS ALPHA \$${amount?.toStringAsFixed(2) ?? '0.05'}'
+                            : isSell
+                                ? 'SOLD $side'
+                                : isStream
+                                    ? 'STREAMED \$${(streamed ?? 0).toStringAsFixed(4)}'
+                                    : isStreamSkip
+                                        ? 'PASSED'
+                                        : isGo
+                                            ? 'BUY $side \$${amount?.toStringAsFixed(2) ?? ''}'
+                                            : 'HOLD',
                     style: TextStyle(
-                        color: isCreate
+                        color: isCreate || isWalrusBuy
                             ? t.brand
                             : isSell
                                 ? (side == 'NO' ? t.no : t.yes)
@@ -342,6 +351,11 @@ class _EventCard extends StatelessWidget {
                 if (brain != null && brain.isNotEmpty)
                   _step(t, '🧠', 'reasoned with AI'),
                 if (isGo) _step(t, '⚡', 'traded $side on Arc'),
+                if (isWalrusBuy)
+                  _step(t, '🦭', 'bought insight on Walrus'),
+                if (walrusProof != null && walrusProof.walrusBlobId.isNotEmpty)
+                  _step(t, '🔒',
+                      'Morse #${walrusProof.morseEntryId.isEmpty ? "?" : walrusProof.morseEntryId}'),
                 if (isStream)
                   _step(t, '⚡',
                       'streamed \$${(ratePerSec ?? 0).toStringAsFixed(4)}/s on Arc'),
@@ -355,6 +369,10 @@ class _EventCard extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                         color: t.textMuted, fontSize: 12, height: 1.4)),
+              ],
+              if (walrusProof != null && walrusProof.walrusBlobId.isNotEmpty) ...[
+                const SizedBox(height: 9),
+                WalrusProofBadge(proof: walrusProof, compact: true),
               ],
               const SizedBox(height: 9),
               Row(children: [

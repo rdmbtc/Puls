@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../motion.dart';
+import '../theme/app_theme.dart';
 
 /// Paints [text] with the brand mint→pink gradient that slowly *flows*
 /// horizontally — the signature Puls accent. Collapses to a static gradient
@@ -18,12 +19,18 @@ class AnimatedGradientText extends StatefulWidget {
     this.style,
     this.textAlign = TextAlign.center,
     this.animate = true,
+    this.gradient = false,
   });
 
   final String text;
   final TextStyle? style;
   final TextAlign textAlign;
   final bool animate;
+
+  /// The brand gradient is reserved for the logo and one hero word. Every
+  /// other call site renders solid text in the theme's text colour. Pass
+  /// `gradient: true` only for that one hero word.
+  final bool gradient;
 
   @override
   State<AnimatedGradientText> createState() => _AnimatedGradientTextState();
@@ -89,6 +96,15 @@ class _AnimatedGradientTextState extends State<AnimatedGradientText>
 
   @override
   Widget build(BuildContext context) {
+    if (!widget.gradient) {
+      if (_c.isAnimating) _c.stop();
+      return Text(
+        widget.text,
+        textAlign: widget.textAlign,
+        style: (widget.style ?? const TextStyle())
+            .copyWith(color: context.puls.text),
+      );
+    }
     final reduce = context.reduceMotion || !widget.animate;
     if (reduce) {
       if (_c.isAnimating) _c.stop();

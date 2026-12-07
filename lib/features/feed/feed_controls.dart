@@ -1,5 +1,4 @@
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/config.dart';
@@ -16,8 +15,8 @@ import '../../data/models/market.dart';
 /// Route market artwork through the resizing proxy on web — the source images
 /// are frequently 1–2 MB PNGs that would otherwise stall the first paint.
 String proxiedMarketImage(String url) {
-  if (!kIsWeb || url.isEmpty) return url;
-  return 'https://images.weserv.nl/?url=${Uri.encodeComponent(url)}&w=600&output=webp';
+  if (url.isEmpty) return url;
+  return proxifyImageUrl(url);
 }
 
 // ── Query model ───────────────────────────────────────────────────────────────
@@ -1068,16 +1067,18 @@ class _CompactThumb extends StatelessWidget {
       ),
       child: market.imageUrl.isNotEmpty
           ? CachedNetworkImage(
-              imageUrl: proxifyImageUrl(proxiedMarketImage(market.imageUrl)),
+              imageUrl: proxiedMarketImage(market.imageUrl),
               fit: BoxFit.cover,
               memCacheHeight: 160,
               placeholder: (_, __) => const Skeleton(height: 76, radius: 0),
-              errorWidget: (_, __, ___) => const DecoratedBox(
-                decoration: BoxDecoration(gradient: PulsColors.pulseGradient),
+              errorWidget: (_, __, ___) => Center(
+                child: Icon(Icons.show_chart_rounded,
+                    color: t.textMuted, size: 22),
               ),
             )
-          : const DecoratedBox(
-              decoration: BoxDecoration(gradient: PulsColors.pulseGradient),
+          : Center(
+              child:
+                  Icon(Icons.show_chart_rounded, color: t.textMuted, size: 22),
             ),
     );
   }

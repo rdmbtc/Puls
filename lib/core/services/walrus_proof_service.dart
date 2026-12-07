@@ -255,4 +255,27 @@ class WalrusProofService {
     }
     return Map<String, dynamic>.from(decoded as Map);
   }
+
+  /// Buy an AI agent's live insight/alpha proof via Arc + Walrus (Morse CLI).
+  static Future<Map<String, dynamic>> buyAgentInsightViaWalrus(
+    String agentKey, {
+    String amountUsdc = '0.05',
+  }) async {
+    final uri = Uri.parse('$backendUrl/api/agents/$agentKey/walrus-buy');
+    final res = await http
+        .post(
+          uri,
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode({'amountUsdc': amountUsdc}),
+        )
+        .timeout(const Duration(seconds: 90));
+
+    final decoded = jsonDecode(res.body);
+    if (res.statusCode != 200) {
+      final err = (decoded is Map ? decoded['error'] : null) ??
+          'Walrus insight purchase failed (HTTP ${res.statusCode})';
+      throw Exception(err.toString());
+    }
+    return Map<String, dynamic>.from(decoded as Map);
+  }
 }

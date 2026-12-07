@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:picons/picons.dart';
 import 'package:cached_network_image/cached_network_image.dart';
@@ -451,8 +450,7 @@ class _PredictionFeedCardState extends State<PredictionFeedCard>
                       ),
                       child: market.imageUrl.isNotEmpty
                           ? CachedNetworkImage(
-                              imageUrl:
-                                  proxifyImageUrl(_proxied(market.imageUrl)),
+                              imageUrl: _proxied(market.imageUrl),
                               height: 132,
                               width: double.infinity,
                               memCacheHeight: 264,
@@ -460,14 +458,16 @@ class _PredictionFeedCardState extends State<PredictionFeedCard>
                               placeholder: (context, url) =>
                                   const Skeleton(height: 132, radius: 0),
                               errorWidget: (context, url, error) =>
-                                  const DecoratedBox(
-                                decoration: BoxDecoration(
-                                    gradient: PulsColors.pulseGradient),
+                                  _MarketArtworkFallback(
+                                category: market.category,
+                                question: market.question,
+                                t: t,
                               ),
                             )
-                          : const DecoratedBox(
-                              decoration: BoxDecoration(
-                                  gradient: PulsColors.pulseGradient),
+                          : _MarketArtworkFallback(
+                              category: market.category,
+                              question: market.question,
+                              t: t,
                             ),
                     ),
                     const SizedBox(height: 10),
@@ -881,8 +881,85 @@ class _FeedCardFrame extends StatelessWidget {
 }
 
 String _proxied(String url) {
-  if (!kIsWeb || url.isEmpty) return url;
-  return 'https://images.weserv.nl/?url=${Uri.encodeComponent(url)}&w=600&output=webp';
+  if (url.isEmpty) return url;
+  return proxifyImageUrl(url);
+}
+
+class _MarketArtworkFallback extends StatelessWidget {
+  const _MarketArtworkFallback({
+    required this.category,
+    required this.question,
+    required this.t,
+  });
+
+  final String category;
+  final String question;
+  final PulsThemeColors t;
+
+  @override
+  Widget build(BuildContext context) {
+    final low = '${category.toLowerCase()} ${question.toLowerCase()}';
+    IconData icon = Icons.show_chart_rounded;
+    if (low.contains('politic') ||
+        low.contains('election') ||
+        low.contains('trump') ||
+        low.contains('president')) {
+      icon = Icons.account_balance_rounded;
+    } else if (low.contains('crypto') ||
+        low.contains('btc') ||
+        low.contains('bitcoin') ||
+        low.contains('eth') ||
+        low.contains('sol')) {
+      icon = Icons.currency_bitcoin_rounded;
+    } else if (low.contains('sport') ||
+        low.contains('nfl') ||
+        low.contains('fc') ||
+        low.contains('league') ||
+        low.contains('match')) {
+      icon = Icons.sports_soccer_rounded;
+    } else if (low.contains('music') ||
+        low.contains('taylor') ||
+        low.contains('grammy') ||
+        low.contains('album')) {
+      icon = Icons.music_note_rounded;
+    } else if (low.contains('ai') || low.contains('tech')) {
+      icon = Icons.memory_rounded;
+    }
+    return Container(
+      color: t.surfaceRaised,
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Center(
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                color: t.brandSubtle,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: t.border),
+              ),
+              child: Icon(icon, size: 19, color: t.brand),
+            ),
+            const SizedBox(width: 10),
+            Flexible(
+              child: Text(
+                category.isNotEmpty ? category.toUpperCase() : 'MARKET',
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: t.textMuted,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 1.1,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 // Note: duplicate of proxiedMarketImage in feed_controls.dart kept here

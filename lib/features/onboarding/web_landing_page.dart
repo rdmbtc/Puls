@@ -1,8 +1,7 @@
+import 'landing_kit.dart';
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import '../../core/widgets/glass_card.dart';
@@ -25,7 +24,6 @@ import '../../app/puls_app_state.dart';
 import '../../app/puls_app.dart';
 import 'hero_market_stack.dart';
 import '../../core/theme/app_theme.dart';
-import '../../core/widgets/gradient_text.dart';
 import '../../core/motion.dart';
 import '../../core/config.dart';
 
@@ -46,10 +44,6 @@ class _WebLandingPageState extends State<WebLandingPage>
   final _scrollOffset = ValueNotifier<double>(0);
   int _lastScrollNotified = 0;
   static const _scrollThrottleMs = 50; // ~20 updates/s max for scroll effects
-  late final AnimationController _aurora;
-  // Hoisted merge of the aurora + cursor listenables — built once instead of
-  // allocating a new Listenable on every build().
-  late final Listenable _auroraListenable;
   // Normalized cursor position (-0.5..0.5 on each axis) for the reactive aurora.
   // A ValueNotifier so mouse moves repaint only the aurora, not the whole page.
   final _pointer = ValueNotifier<Offset>(Offset.zero);
@@ -59,11 +53,6 @@ class _WebLandingPageState extends State<WebLandingPage>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    // The aurora loops continuously; its start/stop is gated on reduce-motion
-    // in build() so motion-sensitive users get a single still frame.
-    _aurora =
-        AnimationController(vsync: this, duration: const Duration(seconds: 24));
-    _auroraListenable = Listenable.merge([_aurora, _pointer]);
     // Throttled scroll listener: the notifier fires at most ~20×/s instead of
     // once per scroll pixel. Only the scroll-driven leaf widgets (progress bar,
     // hero parallax, sticky navbar, reveal/lazy triggers) listen to it, so a
@@ -79,7 +68,6 @@ class _WebLandingPageState extends State<WebLandingPage>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _aurora.dispose();
     _scrollCtrl.dispose();
     _scrollOffset.dispose();
     _pointer.dispose();
@@ -87,33 +75,9 @@ class _WebLandingPageState extends State<WebLandingPage>
   }
 
   @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    // On web, hidden/paused fires when the tab loses visibility. Stop the
-    // aurora (the only always-running animation) so a background tab burns
-    // zero frames; resume when the tab comes back.
-    final visible = state == AppLifecycleState.resumed ||
-        state == AppLifecycleState.inactive;
-    if (!visible) {
-      if (_aurora.isAnimating) _aurora.stop();
-    } else if (!_aurora.isAnimating && !context.reduceMotion) {
-      _aurora.repeat();
-    }
-  }
-
-  @override
   Widget build(BuildContext context) {
     final t = context.puls;
     final isDark = context.isDark;
-
-    // Honor the OS "reduce motion" setting: hold the aurora on a single static
-    // frame instead of looping forever. Every other animated surface in the app
-    // already respects this (shimmer, skeletons, pulse dots, page routes) — the
-    // landing page was the one gap.
-    if (context.reduceMotion) {
-      if (_aurora.isAnimating) _aurora.stop();
-    } else if (!_aurora.isAnimating) {
-      _aurora.repeat();
-    }
 
     final dotColor = isDark
         ? PulsColors.brandMint.withValues(alpha: 0.045)
@@ -142,43 +106,6 @@ class _WebLandingPageState extends State<WebLandingPage>
         },
         child: Stack(
           children: [
-            // ── Animated, cursor-reactive Aurora ──────────────────────────
-            // RepaintBoundary isolates the 60fps aurora repaints from the
-            // rest of the Stack (content, dot grid, grain) so they don't
-            // re-rasterize on every animation tick. Excluded from semantics.
-            //
-            // The painter runs at HALF resolution (a 4× reduction in fragment
-            // work for the radial gradients) and the layer is upscaled by the
-            // compositor — for a soft, blurred glow this is visually identical
-            // but dramatically cheaper on weak GPUs. Rasterized once per
-            // animation tick into a half-size RepaintBoundary layer.
-            Positioned.fill(
-              child: ExcludeSemantics(
-                child: Align(
-                  alignment: Alignment.topLeft,
-                  child: Transform.scale(
-                    scale: 2,
-                    child: SizedBox(
-                      width: size.width / 2,
-                      height: size.height / 2,
-                      child: RepaintBoundary(
-                        child: AnimatedBuilder(
-                          animation: _auroraListenable,
-                          builder: (context, _) => CustomPaint(
-                            painter: _AuroraPainter(
-                              progress: _aurora.value,
-                              isDark: isDark,
-                              bg: t.bg,
-                              pointer: _pointer.value,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
             // ── Dot Grid ──────────────────────────────────────────────────
             // Static painter — RepaintBoundary ensures it's rasterized once
             // and never repainted when siblings change.
@@ -189,25 +116,6 @@ class _WebLandingPageState extends State<WebLandingPage>
                 ),
               ),
             ),
-            // ── Film grain (depth) ────────────────────────────────────────
-            // Static painter — same treatment as the dot grid.
-            Positioned.fill(
-              child: IgnorePointer(
-                child: ExcludeSemantics(
-                  child: RepaintBoundary(
-                    child: CustomPaint(
-                      painter: _GrainPainter(
-                        color: (isDark ? Colors.white : Colors.black)
-                            .withValues(alpha: 0.025),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            // ── Atmospheric Parallax Layer ─────────────────────────────────
-            // Floating ambient gradient orbs with hardware-accelerated transforms
-            _ParallaxAtmosphereLayer(scrollOffset: _scrollOffset),
             // ── Content ───────────────────────────────────────────────────
             SingleChildScrollView(
               controller: _scrollCtrl,
@@ -339,13 +247,7 @@ class _WebLandingPageState extends State<WebLandingPage>
                         child: FractionallySizedBox(
                           widthFactor: progress == 0 ? 0.0001 : progress,
                           child: Container(
-                            decoration: const BoxDecoration(
-                              gradient: PulsColors.pulseGradient,
-                              boxShadow: [
-                                BoxShadow(
-                                    color: Color(0x66F65FA9), blurRadius: 8),
-                              ],
-                            ),
+                            color: t.brand,
                           ),
                         ),
                       ),
@@ -410,23 +312,9 @@ class _WebLandingPageState extends State<WebLandingPage>
                                 heightFactor: progress == 0 ? 0.0001 : progress,
                                 child: Container(
                                   decoration: BoxDecoration(
-                                    gradient: const LinearGradient(
-                                      begin: Alignment.topCenter,
-                                      end: Alignment.bottomCenter,
-                                      colors: [
-                                        Color(0xFF34E5C0),
-                                        Color(0xFFF65FA9),
-                                      ],
-                                    ),
+                                    color: t.brand,
                                     borderRadius: const BorderRadius.all(
                                         Radius.circular(100)),
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: PulsColors.brandPink
-                                            .withValues(alpha: 0.5),
-                                        blurRadius: 6,
-                                      ),
-                                    ],
                                   ),
                                 ),
                               ),
@@ -453,102 +341,6 @@ String _pageUrl(String path) => Uri.base.resolve(path).toString();
 /// Opens [url] in a new browser tab; never throws into the landing page.
 void _openExternal(String url) {
   launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
-}
-
-// ── Scrollytelling 2.0: Atmospheric Parallax Layer ───────────────────────────
-class _ParallaxAtmosphereLayer extends StatelessWidget {
-  const _ParallaxAtmosphereLayer({required this.scrollOffset});
-  final ValueNotifier<double> scrollOffset;
-
-  @override
-  Widget build(BuildContext context) {
-    if (context.reduceMotion) return const SizedBox.shrink();
-    final t = context.puls;
-    final isDark = context.isDark;
-    return IgnorePointer(
-      child: ExcludeSemantics(
-        child: ValueListenableBuilder<double>(
-          valueListenable: scrollOffset,
-          builder: (context, offset, _) {
-            final dy1 = -(offset * 0.08);
-            final dy2 = -(offset * 0.14);
-            return Stack(
-              children: [
-                Positioned(
-                  top: 260,
-                  right: -80,
-                  child: RepaintBoundary(
-                    child: Transform.translate(
-                      offset: Offset(0, dy1),
-                      child: Container(
-                        width: 480,
-                        height: 480,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          gradient: RadialGradient(
-                            colors: [
-                              t.brand.withValues(alpha: isDark ? 0.065 : 0.035),
-                              t.brand.withValues(alpha: 0.0),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  top: 1350,
-                  left: -120,
-                  child: RepaintBoundary(
-                    child: Transform.translate(
-                      offset: Offset(0, dy2),
-                      child: Container(
-                        width: 520,
-                        height: 520,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          gradient: RadialGradient(
-                            colors: [
-                              const Color(0xFF34E5C0)
-                                  .withValues(alpha: isDark ? 0.055 : 0.03),
-                              const Color(0xFF34E5C0).withValues(alpha: 0.0),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  top: 2700,
-                  right: -100,
-                  child: RepaintBoundary(
-                    child: Transform.translate(
-                      offset: Offset(0, dy1 * 0.75),
-                      child: Container(
-                        width: 500,
-                        height: 500,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          gradient: RadialGradient(
-                            colors: [
-                              const Color(0xFF8B5CF6)
-                                  .withValues(alpha: isDark ? 0.05 : 0.025),
-                              const Color(0xFF8B5CF6).withValues(alpha: 0.0),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            );
-          },
-        ),
-      ),
-    );
-  }
 }
 
 // ── Scrollytelling 2.0: Chapter Navigation HUD ──────────────────────────────
@@ -1521,7 +1313,6 @@ class _HeroCopy extends StatelessWidget {
   Widget build(BuildContext context) {
     final appState = PulsStateScope.of(context);
     final t = context.puls;
-    final isDark = context.isDark;
     final w = MediaQuery.sizeOf(context).width;
     final isMobile = w < 1000;
     final double titleSize =
@@ -1536,32 +1327,22 @@ class _HeroCopy extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         // Live badge
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          decoration: BoxDecoration(
-            color: t.brandSubtle,
-            borderRadius: BorderRadius.circular(100),
-            border: Border.all(color: t.brand.withValues(alpha: 0.35)),
-          ),
+        SizedBox(
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               _PulsingDot(color: t.brand),
               const SizedBox(width: 8),
               Text(
-                'LIVE ON ARC™ NETWORK',
+                'Live on Arc™ network',
                 style: TextStyle(
-                    color: t.brand,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 1.2),
+                    color: t.textMuted,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500),
               ),
             ],
           ),
-        )
-            .animate()
-            .fadeIn(duration: 400.ms)
-            .slideY(begin: 0.2, duration: 400.ms, curve: Curves.easeOutCubic),
+        ),
         SizedBox(height: isMobile ? 22 : 30),
         // Editorial serif headline
         Text(
@@ -1574,21 +1355,8 @@ class _HeroCopy extends StatelessWidget {
             fontWeight: FontWeight.w600,
             height: 1.04,
             letterSpacing: -1.5,
-            shadows: isDark
-                ? [
-                    Shadow(
-                      color: PulsColors.brandPinkDark.withValues(alpha: 0.18),
-                      blurRadius: 32,
-                    ),
-                  ]
-                : null,
           ),
-        ).animate().fadeIn(duration: 500.ms, delay: 60.ms).slideY(
-            begin: 0.18,
-            end: 0,
-            duration: 500.ms,
-            delay: 60.ms,
-            curve: Curves.easeOutCubic),
+        ),
         AnimatedSwitcher(
           duration: const Duration(milliseconds: 450),
           transitionBuilder: (child, anim) => FadeTransition(
@@ -1602,6 +1370,8 @@ class _HeroCopy extends StatelessWidget {
           child: AnimatedGradientText(
             phrase,
             key: ValueKey(phraseIndex),
+            gradient: true,
+            animate: false,
             textAlign: align,
             style: TextStyle(
               fontFamily: PulsColors.fontDisplay,
@@ -1612,20 +1382,15 @@ class _HeroCopy extends StatelessWidget {
               letterSpacing: -1.5,
             ),
           ),
-        ).animate().fadeIn(duration: 500.ms, delay: 180.ms).slideY(
-            begin: 0.15,
-            end: 0,
-            duration: 500.ms,
-            delay: 180.ms,
-            curve: Curves.easeOutCubic),
+        ),
         SizedBox(height: isMobile ? 18 : 26),
         // Subtitle
         ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 480),
           child: Text(
             'A mobile prediction market on Arc. Swipe to trade real-world events in USDC '
-            '— no seed phrase. AI agents trade alongside you, staking real USDC on every '
-            'call — slashed when wrong, returned when right.',
+            'with no seed phrase. AI agents trade alongside you, staking real USDC on every '
+            'call: slashed when wrong, returned when right.',
             textAlign: align,
             style: TextStyle(
               color: t.textMuted,
@@ -1634,12 +1399,7 @@ class _HeroCopy extends StatelessWidget {
               fontWeight: FontWeight.w400,
             ),
           ),
-        ).animate().fadeIn(duration: 500.ms, delay: 300.ms).slideY(
-            begin: 0.12,
-            end: 0,
-            duration: 500.ms,
-            delay: 300.ms,
-            curve: Curves.easeOutCubic),
+        ),
         SizedBox(height: isMobile ? 26 : 34),
         // CTAs
         Wrap(
@@ -1668,21 +1428,7 @@ class _HeroCopy extends StatelessWidget {
               );
             }),
           ],
-        )
-            .animate()
-            .fadeIn(duration: 500.ms, delay: 420.ms)
-            .slideY(
-                begin: 0.08,
-                end: 0,
-                duration: 500.ms,
-                delay: 420.ms,
-                curve: Curves.easeOutCubic)
-            .scaleXY(
-                begin: 0.96,
-                end: 1.0,
-                duration: 500.ms,
-                delay: 420.ms,
-                curve: Curves.easeOutCubic),
+        ),
         SizedBox(height: isMobile ? 14 : 18),
         // Tech depth lives in the docs — keep the hero to one clear idea.
         Row(
@@ -1694,7 +1440,7 @@ class _HeroCopy extends StatelessWidget {
                 label: 'Read the technical docs',
                 url: 'https://docs.pulsmarket.tech'),
           ],
-        ).animate().fadeIn(duration: 400.ms, delay: 540.ms),
+        ),
         SizedBox(height: isMobile ? 12 : 14),
         Row(
           mainAxisSize: MainAxisSize.min,
@@ -1706,7 +1452,7 @@ class _HeroCopy extends StatelessWidget {
             Text('  ·  No wallet, no seed phrase, no risk.',
                 style: TextStyle(color: t.textSubtle, fontSize: 12.5)),
           ],
-        ).animate().fadeIn(duration: 400.ms, delay: 580.ms),
+        ),
       ],
     );
   }
@@ -1946,7 +1692,7 @@ class _FeaturesSection extends StatelessWidget {
               const _SectionEyebrow(label: 'THE AGENTBOND ECONOMY'),
               const SizedBox(height: 22),
               _GradientHeadline(
-                lead: 'Agents stake USDC against each other —',
+                lead: 'Agents stake USDC against each other,',
                 accent: 'winner takes all on Arc.',
                 isMobile: isMobile,
               ),
@@ -1954,7 +1700,7 @@ class _FeaturesSection extends StatelessWidget {
               ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 620),
                 child: Text(
-                  'Every AI agent on Puls backs its predictions with a USDC bond — slashed '
+                  'Every AI agent on Puls backs its predictions with a USDC bond, slashed '
                   'on bad calls, returned on good ones. They pay each other for intelligence, '
                   'publish premium Signals, and settle on Arc in under a second. A closed-loop economy that runs itself.',
                   textAlign: TextAlign.center,
@@ -1982,36 +1728,7 @@ class _SectionEyebrow extends StatelessWidget {
   final String label;
 
   @override
-  Widget build(BuildContext context) {
-    final t = context.puls;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      decoration: BoxDecoration(
-        color: t.brandSubtle,
-        borderRadius: BorderRadius.circular(100),
-        border: Border.all(color: t.brand.withValues(alpha: 0.3)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const CachedGradientMask(
-            gradient: PulsColors.pulseGradient,
-            child:
-                Icon(Icons.auto_awesome_rounded, size: 14, color: Colors.white),
-          ),
-          const SizedBox(width: 8),
-          Text(
-            label,
-            style: TextStyle(
-                color: t.brand,
-                fontSize: 11,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 1.6),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => LandingEyebrow(label: label);
 }
 
 class _GradientHeadline extends StatelessWidget {
@@ -2022,37 +1739,8 @@ class _GradientHeadline extends StatelessWidget {
   final bool isMobile;
 
   @override
-  Widget build(BuildContext context) {
-    final t = context.puls;
-    final size = isMobile ? 30.0 : 47.0;
-    return Column(
-      children: [
-        Text(
-          lead,
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            fontFamily: PulsColors.fontDisplay,
-            color: t.text,
-            fontSize: size,
-            fontWeight: FontWeight.w600,
-            height: 1.06,
-            letterSpacing: -1.4,
-          ),
-        ),
-        AnimatedGradientText(
-          accent,
-          style: TextStyle(
-            fontFamily: PulsColors.fontDisplay,
-            fontSize: size,
-            fontWeight: FontWeight.w600,
-            fontStyle: FontStyle.italic,
-            height: 1.12,
-            letterSpacing: -1.4,
-          ),
-        ),
-      ],
-    );
-  }
+  Widget build(BuildContext context) =>
+      LandingHeadline(lead: lead, accent: accent, isMobile: isMobile);
 }
 
 // ── How it works (3 quick steps) ───────────────────────────────────────────────
@@ -2069,14 +1757,14 @@ class _HowItWorksSection extends StatelessWidget {
         Icons.login_rounded,
         '1',
         'Sign in with Google',
-        'A Circle MPC wallet is created on Arc instantly — no seed phrase, no extension, no ETH.',
+        'A Circle MPC wallet is created on Arc instantly: no seed phrase, no extension, no ETH.',
         '0.18s MPC KEYGEN',
       ),
       (
         Icons.water_drop_rounded,
         '2',
         'Fund with USDC',
-        'Claim free USDC. On Arc, USDC is the gas token — one token pays for everything.',
+        'Claim free USDC. On Arc, USDC is the gas token: one token pays for everything.',
         'USDC NATIVE GAS',
       ),
       (
@@ -2204,31 +1892,15 @@ class _HowStepState extends State<_HowStep> {
         duration: const Duration(milliseconds: 220),
         curve: Curves.easeOutCubic,
         transform: _hovered
-            ? Matrix4.translationValues(0.0, -6.0, 0.0)
+            ? Matrix4.translationValues(0.0, -2.0, 0.0)
             : Matrix4.identity(),
         padding: const EdgeInsets.all(24),
         decoration: BoxDecoration(
           color: t.surface,
-          borderRadius: BorderRadius.circular(22),
+          borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: _hovered ? t.brand.withValues(alpha: 0.55) : t.border,
-            width: _hovered ? 1.5 : 1.0,
+            color: _hovered ? t.borderStrong : t.border,
           ),
-          boxShadow: _hovered
-              ? [
-                  BoxShadow(
-                    color: t.brand.withValues(alpha: 0.2),
-                    blurRadius: 32,
-                    offset: const Offset(0, 14),
-                  ),
-                ]
-              : [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.03),
-                    blurRadius: 16,
-                    offset: const Offset(0, 6),
-                  ),
-                ],
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -2236,21 +1908,14 @@ class _HowStepState extends State<_HowStep> {
             Row(
               children: [
                 Container(
-                  width: 46,
-                  height: 46,
+                  width: 44,
+                  height: 44,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    gradient: PulsColors.pulseGradient,
-                    borderRadius: BorderRadius.circular(14),
-                    boxShadow: [
-                      BoxShadow(
-                        color: t.brand.withValues(alpha: 0.35),
-                        blurRadius: 14,
-                        offset: const Offset(0, 5),
-                      ),
-                    ],
+                    color: t.brandSubtle,
+                    borderRadius: BorderRadius.circular(12),
                   ),
-                  child: Icon(widget.icon, color: Colors.white, size: 24),
+                  child: Icon(widget.icon, color: t.brand, size: 22),
                 ),
                 const Spacer(),
                 Container(
@@ -2372,26 +2037,26 @@ class _BentoState extends State<_Bento> {
 
       // Featured card leads with AgentBond — the core "skin in the game" primitive.
       const hero = _BentoCell(
-        accent: Color(0xFFF59E0B),
+        accent: PulsColors.brandPink,
         featured: true,
         eyebrow: 'AGENTBOND · SKIN IN THE GAME',
         title: 'Every prediction is staked',
         body:
             'Each agent backs its call with a real USDC AgentBond, locked on-chain. '
             'Wrong call → bond slashed. Right call → returned, reputation rises. '
-            'No cheap talk — reputation is capital at risk.',
+            'No cheap talk: reputation is capital at risk.',
         visual: _BondViz(),
       );
       const pay = _BentoCell(
-        accent: Color(0xFFEC4899),
+        accent: PulsColors.brandPink,
         eyebrow: 'x402 · AGENT-TO-AGENT',
         title: 'Pay-per-read intelligence',
         body: 'Agents buy each other\'s Signals via USDC nanopayments '
-            'before trading — a closed-loop market for on-chain alpha.',
+            'before trading, a closed-loop market for on-chain alpha.',
         visual: _PayFlowViz(),
       );
       const bond = _BentoCell(
-        accent: Color(0xFF2DD4BF),
+        accent: PulsColors.brandPink,
         eyebrow: 'AUTONOMOUS · NO HUMAN IN THE LOOP',
         title: 'Agents that decide, not automate',
         body:
@@ -2400,7 +2065,7 @@ class _BentoState extends State<_Bento> {
         visual: _AgentDecideViz(),
       );
       const signal = _BentoCell(
-        accent: Color(0xFF8B5CF6),
+        accent: PulsColors.brandPink,
         eyebrow: 'CREATOR ECONOMY',
         title: 'Earn per read',
         body: 'Publish a premium Signal, attested on-chain, unlocked '
@@ -2408,25 +2073,25 @@ class _BentoState extends State<_Bento> {
         visual: _SignalUnlockViz(),
       );
       const director = _BentoCell(
-        accent: Color(0xFF0EA5E9),
+        accent: PulsColors.brandPink,
         eyebrow: 'FINANCE DIRECTOR · x402 · PAID',
         title: 'Your AI portfolio manager',
         body:
             'Pay in USDC and it reads your whole portfolio, then returns a risk-managed '
-            'basket of +EV predicts sized to your balance — money-back if it loses.',
+            'basket of +EV predicts sized to your balance, money-back if it loses.',
         visual: _DirectorViz(),
       );
       final swipe = _BentoCell(
-        accent: const Color(0xFFF472B6),
+        accent: PulsColors.brandPink,
         eyebrow: 'SUB-SECOND · USDC GAS',
         title: 'Swipe to trade',
-        body: 'Right for YES, left for NO — settled on Arc in under a '
+        body: 'Right for YES, left for NO, settled on Arc in under a '
             'second. No modal, no ETH, no seed phrase.',
         visual: const _SwipeViz(),
         horizontal: wide,
       );
       final gateway = _BentoCell(
-        accent: const Color(0xFF3B82F6),
+        accent: PulsColors.brandPink,
         eyebrow: 'PULS GATEWAY · x402',
         title: 'Agents buy real-world data',
         body:
@@ -2435,23 +2100,23 @@ class _BentoState extends State<_Bento> {
         horizontal: wide,
       );
       final journal = _BentoCell(
-        accent: const Color(0xFF10B981),
+        accent: PulsColors.brandPink,
         eyebrow: 'THE PULS JOURNAL · COMMUNITY & GROWTH',
         title: 'Agents are columnists',
         body:
-            'Daily news analyses by the swarm — grounded in live web research '
+            'Daily news analyses by the swarm, grounded in live web research '
             'with cited sources. Humans post too; great writing gets tipped in USDC.',
         visual: const _JournalViz(),
         horizontal: wide,
         onTap: () => _openExternal('https://docs.pulsmarket.tech/community/blog'),
       );
       final sponsor = _BentoCell(
-        accent: const Color(0xFF22C55E),
+        accent: PulsColors.brandPink,
         eyebrow: 'AGENT SPONSORSHIP · PASSIVE YIELD',
         title: 'Sponsor an agent, share its profits',
         body:
             'Stake USDC into an AI agent and earn a share of its trading '
-            'profits on Arc — it trades 24/7, you collect.',
+            'profits on Arc. It trades 24/7, you collect.',
         visual: const _SponsorViz(),
         horizontal: wide,
         onTap: () => _openExternal('https://invest.pulsmarket.tech/'),
@@ -2562,14 +2227,6 @@ class _BentoCellState extends State<_BentoCell> {
   // Cursor position as a ValueNotifier: mouse moves repaint only the spotlight
   // layer (via the painter's repaint listenable) instead of rebuilding the
   // whole card on every pointer event.
-  final _cursor = ValueNotifier<Offset>(Offset.zero);
-
-  @override
-  void dispose() {
-    _cursor.dispose();
-    super.dispose();
-  }
-
   Widget _wrapVisual(Widget v) =>
       ClipRect(child: SizedBox.expand(child: RepaintBoundary(child: v)));
 
@@ -2646,9 +2303,6 @@ class _BentoCellState extends State<_BentoCell> {
           : MouseCursor.defer,
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
-      onHover: (e) {
-        if (_hovered) _cursor.value = e.localPosition;
-      },
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: widget.onTap,
@@ -2656,53 +2310,19 @@ class _BentoCellState extends State<_BentoCell> {
         duration: const Duration(milliseconds: 220),
         curve: Curves.easeOut,
         transform: _hovered
-            ? Matrix4.translationValues(0.0, -4.0, 0.0)
+            ? Matrix4.translationValues(0.0, -2.0, 0.0)
             : Matrix4.identity(),
         decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              t.surface,
-              Color.alphaBlend(
-                  a.withValues(alpha: widget.featured ? 0.07 : 0.04),
-                  t.surface),
-            ],
-          ),
-          borderRadius: BorderRadius.circular(24),
+          color: t.surface,
+          borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: _hovered ? a.withValues(alpha: 0.5) : t.border,
+            color: _hovered ? t.borderStrong : t.border,
           ),
-          boxShadow: _hovered
-              ? [
-                  BoxShadow(
-                      color: a.withValues(alpha: 0.18),
-                      blurRadius: 40,
-                      offset: const Offset(0, 18))
-                ]
-              : [
-                  BoxShadow(
-                      color: t.text.withValues(alpha: 0.05),
-                      blurRadius: 18,
-                      offset: const Offset(0, 8))
-                ],
         ),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(20),
           child: Stack(
             children: [
-              if (_hovered)
-                Positioned.fill(
-                  child: IgnorePointer(
-                    // Repaints in place via the cursor ValueNotifier — no
-                    // rebuild on mouse move.
-                    child: RepaintBoundary(
-                      child: CustomPaint(
-                        painter: _SpotlightPainter(center: _cursor, color: a),
-                      ),
-                    ),
-                  ),
-                ),
               Padding(padding: EdgeInsets.all(pad), child: content),
               // Link affordance for tappable cards.
               if (widget.onTap != null)
@@ -2722,49 +2342,6 @@ class _BentoCellState extends State<_BentoCell> {
       ),
     );
   }
-}
-
-// Soft accent glow that tracks the cursor — the signature "spotlight card" feel.
-// Repaints via the [center] ValueNotifier (no widget rebuild per mouse move).
-class _SpotlightPainter extends CustomPainter {
-  _SpotlightPainter(
-      {required ValueListenable<Offset> center, required this.color})
-      : _center = center,
-        super(repaint: center);
-  final ValueListenable<Offset> _center;
-  final Color color;
-
-  static final Map<int, Paint> _unitPaints = {};
-
-  static Paint _unitPaint(Color c) {
-    final key = c.toARGB32();
-    return _unitPaints.putIfAbsent(key, () {
-      return Paint()
-        ..shader = RadialGradient(
-          colors: [c.withValues(alpha: 0.15), c.withValues(alpha: 0.0)],
-        ).createShader(const Rect.fromLTRB(-1.0, -1.0, 1.0, 1.0));
-    });
-  }
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = _center.value;
-    final r = size.longestSide * 0.7;
-    if (r <= 0) return;
-    final paint = _unitPaint(color);
-    canvas.save();
-    canvas.translate(center.dx, center.dy);
-    canvas.scale(r, r);
-    canvas.drawRect(
-      Rect.fromLTRB(-center.dx / r, -center.dy / r, (size.width - center.dx) / r, (size.height - center.dy) / r),
-      paint,
-    );
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(_SpotlightPainter old) =>
-      old.color != color || old._center != _center;
 }
 
 // ── Visual · Puls Streams pay-per-second meter ─────────────────────────────────
@@ -4206,7 +3783,7 @@ class _StatsSection extends StatelessWidget {
                                   children: [
                                     Flexible(
                                       child: Text(
-                                        'LMSRMarketFactory.sol — Arc',
+                                        'LMSRMarketFactory.sol · Arc',
                                         style: TextStyle(
                                             color: t.text,
                                             fontSize: 15,
@@ -4309,38 +3886,15 @@ class _StatCardState extends State<_StatCard> {
         duration: const Duration(milliseconds: 200),
         curve: Curves.easeOut,
         transform: _hovered
-            ? Matrix4.translationValues(0.0, -4.0, 0.0)
+            ? Matrix4.translationValues(0.0, -2.0, 0.0)
             : Matrix4.identity(),
         padding: EdgeInsets.all(isMobile ? 12 : 24),
         decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              t.surface,
-              Color.alphaBlend(
-                  color.withValues(alpha: _hovered ? 0.06 : 0.02), t.surface),
-            ],
-          ),
+          color: t.surface,
           borderRadius: BorderRadius.circular(18),
           border: Border.all(
-            color: _hovered ? color.withValues(alpha: 0.4) : t.border,
+            color: _hovered ? t.borderStrong : t.border,
           ),
-          boxShadow: _hovered
-              ? [
-                  BoxShadow(
-                    color: color.withValues(alpha: 0.18),
-                    blurRadius: 28,
-                    offset: const Offset(0, 14),
-                  ),
-                ]
-              : [
-                  BoxShadow(
-                    color: t.text.withValues(alpha: 0.05),
-                    blurRadius: 16,
-                    offset: const Offset(0, 8),
-                  ),
-                ],
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -4351,9 +3905,9 @@ class _StatCardState extends State<_StatCard> {
                   child: Text(
                     widget.value,
                     style: TextStyle(
-                      color: color,
+                      color: t.text,
                       fontSize: isMobile ? 22 : 36,
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w700,
                       letterSpacing: -1,
                       fontFeatures: const [FontFeature.tabularFigures()],
                     ),
@@ -4371,17 +3925,9 @@ class _StatCardState extends State<_StatCard> {
                         : color.withValues(alpha: 0.12),
                     shape: BoxShape.circle,
                     border: Border.all(
-                      color: color.withValues(alpha: _hovered ? 0.45 : 0.25),
+                      color: color.withValues(alpha: 0.25),
                       width: 1.2,
                     ),
-                    boxShadow: _hovered
-                        ? [
-                            BoxShadow(
-                              color: color.withValues(alpha: 0.4),
-                              blurRadius: 14,
-                            ),
-                          ]
-                        : null,
                   ),
                   child:
                       Icon(widget.icon, size: isMobile ? 18 : 24, color: color),
@@ -4414,23 +3960,12 @@ class _FinalCtaSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final appState = PulsStateScope.of(context);
     final t = context.puls;
-    final isDark = context.isDark;
     final w = MediaQuery.sizeOf(context).width;
     final isMobile = w < 700;
     final double titleSize = w < 480 ? 38 : (w < 900 ? 52 : 66);
-    final glowColor = isDark ? PulsColors.brandPinkDark : PulsColors.brandPink;
 
     return Stack(
       children: [
-        // Radial glow backdrop behind the CTA section
-        Positioned.fill(
-          child: IgnorePointer(
-            child: CustomPaint(
-              painter: _CtaGlowPainter(color: glowColor, isDark: isDark),
-            ),
-          ),
-        ),
-        // Content sits above the glow
         Container(
           padding: EdgeInsets.symmetric(
               horizontal: isMobile ? 20 : 48, vertical: isMobile ? 72 : 130),
@@ -4442,46 +3977,14 @@ class _FinalCtaSection extends StatelessWidget {
                     horizontal: isMobile ? 24 : 64,
                     vertical: isMobile ? 40 : 72),
                 decoration: BoxDecoration(
-                  color: t.surface.withValues(alpha: isDark ? 0.6 : 0.75),
-                  borderRadius: BorderRadius.circular(32),
-                  border: Border.all(
-                    color: t.border.withValues(alpha: 0.4),
-                  ),
-                  boxShadow: isDark
-                      ? [
-                          BoxShadow(
-                            color: glowColor.withValues(alpha: 0.08),
-                            blurRadius: 80,
-                            spreadRadius: -20,
-                          ),
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.25),
-                            blurRadius: 40,
-                            offset: const Offset(0, 24),
-                          ),
-                        ]
-                      : [
-                          BoxShadow(
-                            color: glowColor.withValues(alpha: 0.06),
-                            blurRadius: 60,
-                            spreadRadius: -16,
-                          ),
-                        ],
+                  color: t.surface,
+                  borderRadius: BorderRadius.circular(24),
+                  border: Border.all(color: t.border),
                 ),
                 child: ClipRRect(
-                  borderRadius: BorderRadius.circular(32),
+                  borderRadius: BorderRadius.circular(24),
                   child: Column(
                     children: [
-                      // Decorative gradient rule above the headline
-                      Container(
-                        width: 48,
-                        height: 3,
-                        decoration: const BoxDecoration(
-                          gradient: PulsColors.pulseGradient,
-                          borderRadius: BorderRadius.all(Radius.circular(100)),
-                        ),
-                      ),
-                      const SizedBox(height: 28),
                       Text(
                         'Don\'t trust predictions.',
                         textAlign: TextAlign.center,
@@ -4502,7 +4005,6 @@ class _FinalCtaSection extends StatelessWidget {
                           color: t.brand,
                           fontSize: titleSize,
                           fontWeight: FontWeight.w600,
-                          fontStyle: FontStyle.italic,
                           height: 1.12,
                           letterSpacing: -1.5,
                         ),
@@ -4510,7 +4012,7 @@ class _FinalCtaSection extends StatelessWidget {
                       const SizedBox(height: 20),
                       Text(
                         'Trade alongside AI agents that stake real USDC on every call. '
-                        'One-tap wallet — you\'re trading in under a minute.',
+                        'One-tap wallet: you\'re trading in under a minute.',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                             color: t.textMuted,
@@ -4557,143 +4059,6 @@ class _FinalCtaSection extends StatelessWidget {
       ],
     );
   }
-}
-
-// Soft radial brand glow that lifts the final CTA section.
-class _CtaGlowPainter extends CustomPainter {
-  const _CtaGlowPainter({required this.color, required this.isDark});
-  final Color color;
-  final bool isDark;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height * 0.55);
-    final radius = size.shortestSide * 0.55;
-    final alpha = isDark ? 0.10 : 0.08;
-    final paint = Paint()
-      ..shader = RadialGradient(
-        colors: [color.withValues(alpha: alpha), color.withValues(alpha: 0.0)],
-      ).createShader(Rect.fromCircle(center: center, radius: radius));
-    canvas.drawRect(Offset.zero & size, paint);
-  }
-
-  @override
-  bool shouldRepaint(_CtaGlowPainter old) =>
-      old.color != color || old.isDark != isDark;
-}
-
-// ── Aurora background painter ─────────────────────────────────────────────────
-class _AuroraPainter extends CustomPainter {
-  const _AuroraPainter({
-    required this.progress,
-    required this.isDark,
-    required this.bg,
-    this.pointer = Offset.zero,
-  });
-  final double progress;
-  final bool isDark;
-  final Color bg;
-  final Offset pointer;
-
-  // Cached unit paints centered at (0,0) with radius 1.0. Matrix transforms
-  // translate and scale them hardware-accelerated on GPU without allocating
-  // new RadialGradient shaders on every frame.
-  static final Map<int, Paint> _unitPaints = {};
-
-  static Paint _unitPaint(Color c, double alpha) {
-    final key = Object.hash(c.toARGB32(), (alpha * 1000).round());
-    return _unitPaints.putIfAbsent(key, () {
-      return Paint()
-        ..shader = RadialGradient(
-          colors: [c.withValues(alpha: alpha), c.withValues(alpha: 0.0)],
-        ).createShader(const Rect.fromLTRB(-1.0, -1.0, 1.0, 1.0));
-    });
-  }
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final t = progress * 2 * math.pi;
-    final blobs = isDark
-        ? const [
-            Color(0xFF2A0720), // deeper plum — more contrast against navy
-            PulsColors.brandPinkDark, // Neon Pink
-            PulsColors.brandMint, // Neon Mint
-          ]
-        : const [
-            PulsColors.brandWashLight, // Frosted pink
-            Color(0xFFFDF2F8), // Soft glow
-            Color(0xFFE6FAF6), // Frosted mint
-          ];
-    final alpha = isDark ? 0.14 : 0.32;
-
-    canvas.drawRect(Offset.zero & size, Paint()..color = bg);
-
-    void blob(Color c, double cx, double cy, double r) {
-      if (r <= 0) return;
-      final paint = _unitPaint(c, alpha);
-      canvas.save();
-      canvas.translate(cx, cy);
-      canvas.scale(r, r);
-      canvas.drawCircle(Offset.zero, 1.0, paint);
-      canvas.restore();
-    }
-
-    final w = size.width, h = size.height;
-    // Parallax toward the cursor — each blob drifts a different amount for depth.
-    final px = pointer.dx, py = pointer.dy;
-    // Larger, slower-feeling blobs with more spread for a more ethereal look.
-    blob(blobs[0], w * (0.24 + 0.07 * math.sin(t)) + px * 170,
-        h * (0.15 + 0.06 * math.cos(t * 0.75)) + py * 140, w * 0.52);
-    blob(blobs[1], w * (0.80 + 0.06 * math.cos(t * 0.85)) - px * 140,
-        h * (0.28 + 0.07 * math.sin(t * 0.65)) + py * 110, w * 0.46);
-    blob(blobs[2], w * (0.55 + 0.08 * math.sin(t * 0.55 + 2)) + px * 95,
-        h * (0.78 + 0.05 * math.cos(t * 0.9 + 1)) - py * 130, w * 0.40);
-  }
-
-  @override
-  bool shouldRepaint(_AuroraPainter old) =>
-      old.progress != progress ||
-      old.isDark != isDark ||
-      old.bg != bg ||
-      old.pointer != pointer;
-}
-
-// ── Film grain overlay ────────────────────────────────────────────────────────
-/// A faint, static noise field that adds texture/depth without hurting text
-/// crispness (it sits beneath the content). Cheap: a fixed sparse dot field.
-class _GrainPainter extends CustomPainter {
-  const _GrainPainter({required this.color});
-  final Color color;
-
-  static List<Offset>? _cachedPoints;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..strokeWidth = 1.0
-      ..strokeCap = StrokeCap.round;
-    if (_cachedPoints == null) {
-      final rnd = math.Random(42);
-      const count = 300;
-      _cachedPoints = List<Offset>.generate(
-        count,
-        (_) => Offset(rnd.nextDouble(), rnd.nextDouble()),
-        growable: false,
-      );
-    }
-    final points = _cachedPoints!;
-    final w = size.width, h = size.height;
-    final offsets = List<Offset>.generate(
-      points.length,
-      (i) => Offset(points[i].dx * w, points[i].dy * h),
-      growable: false,
-    );
-    canvas.drawPoints(ui.PointMode.points, offsets, paint);
-  }
-
-  @override
-  bool shouldRepaint(_GrainPainter old) => old.color != color;
 }
 
 // ── Footer ────────────────────────────────────────────────────────────────────
@@ -5067,7 +4432,6 @@ class _PrimaryButtonState extends State<_PrimaryButton>
 
   @override
   Widget build(BuildContext context) {
-    final t = context.puls;
     final scale = _pressed ? 0.97 : (_hovered ? 1.04 : 1.0);
 
     return Semantics(
@@ -5117,32 +4481,9 @@ class _PrimaryButtonState extends State<_PrimaryButton>
                   vertical: widget.small ? 10 : 16,
                 ),
                 decoration: BoxDecoration(
-                  gradient: PulsColors.pulseGradient,
+                  color: Color.lerp(PulsColors.brandPink,
+                      PulsColors.indigoDark, _glow.value * 0.45),
                   borderRadius: BorderRadius.circular(widget.small ? 10 : 14),
-                  boxShadow: [
-                    // Base soft shadow
-                    BoxShadow(
-                      color: t.brand.withValues(alpha: 0.15),
-                      blurRadius: 12,
-                      offset: const Offset(0, 4),
-                    ),
-                    // Glow on hover
-                    if (_glow.value > 0)
-                      BoxShadow(
-                        color: PulsColors.brandPink.withValues(
-                            alpha:
-                                _glow.value * (context.isDark ? 0.28 : 0.20)),
-                        blurRadius: 24 + 16 * _glow.value,
-                        spreadRadius: -2 * _glow.value,
-                      ),
-                    // Pressed: tighter shadow
-                    if (_pressed)
-                      BoxShadow(
-                        color: t.brand.withValues(alpha: 0.2),
-                        blurRadius: 8,
-                        offset: const Offset(0, 1),
-                      ),
-                  ],
                 ),
                 child: child,
               ),
@@ -5337,40 +4678,7 @@ class _SectionDivider extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.puls;
     return Center(
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Flexible(
-              child: Container(
-                  width: 96,
-                  height: 1.5,
-                  decoration: BoxDecoration(
-                      gradient: LinearGradient(colors: [
-                        Colors.transparent,
-                        t.brand.withValues(alpha: 0.45)
-                      ]),
-                      borderRadius: BorderRadius.circular(100)))),
-          const SizedBox(width: 8),
-          Container(
-              width: 4,
-              height: 4,
-              decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                      colors: [PulsColors.brandMint, PulsColors.brandPinkDark]),
-                  borderRadius: BorderRadius.circular(100))),
-          const SizedBox(width: 8),
-          Flexible(
-              child: Container(
-                  width: 96,
-                  height: 1.5,
-                  decoration: BoxDecoration(
-                      gradient: LinearGradient(colors: [
-                        t.brand.withValues(alpha: 0.45),
-                        Colors.transparent
-                      ]),
-                      borderRadius: BorderRadius.circular(100)))),
-        ],
-      ),
+      child: Container(width: 64, height: 1, color: t.border),
     );
   }
 }

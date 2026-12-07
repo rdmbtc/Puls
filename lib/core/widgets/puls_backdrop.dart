@@ -18,8 +18,8 @@ class PulsBackdrop extends StatelessWidget {
   const PulsBackdrop({
     super.key,
     required this.child,
-    this.orbs = true,
-    this.grain = true,
+    this.orbs = false,
+    this.grain = false,
   });
 
   final Widget child;

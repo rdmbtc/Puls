@@ -1,23 +1,15 @@
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
 
-/// A glassmorphic surface: blurred backdrop + semi-transparent fill + hairline
-/// border. Gives the UI depth over dark navy backgrounds.
+/// A flat card surface: solid fill + one hairline border.
 ///
-/// Defaults to a "double-bezel" (machined) construction: an outer tray shell
-/// (hairline ring + inset padding + slightly larger radius) with the glass core
-/// nested inside, so cards read as physical plates rather than flat panels.
+/// This used to be a glassmorphic plate (backdrop blur, translucent mint
+/// fill, catch-light and an outer "double-bezel" tray). Stacked on every
+/// screen it read as decoration, so the card is now a plain surface.
 ///
-/// Perf notes for Flutter Web / CanvasKit:
-///   - BackdropFilter is expensive; this widget is intentionally simple (no
-///     nested shadows, no clipped animations) so it composites in one pass.
-///   - Place a [RepaintBoundary] around any animated sibling so the glass
-///     doesn't re-rasterize when unrelated state changes.
-///   - [elevation] is drawn as a subtle gradient rim, not a BoxShadow, to
-///     avoid the saveLayer that shadows trigger under CanvasKit.
+/// [blur], [elevation], [borderAlpha], [fillAlpha] and [bezelled] are kept so
+/// existing call sites compile, but they no longer change the rendering.
 class GlassCard extends StatelessWidget {
   const GlassCard({
     super.key,
@@ -42,85 +34,24 @@ class GlassCard extends StatelessWidget {
   final EdgeInsetsGeometry? padding;
   final EdgeInsetsGeometry? margin;
   final VoidCallback? onTap;
-
-  /// Nested "tray + core" construction (double-bezel). Disable for tiny
-  /// inline chips where the extra ring reads as noise.
   final bool bezelled;
 
   @override
   Widget build(BuildContext context) {
     final t = context.puls;
-    final isDark = context.isDark;
 
-    // Use the theme's glass fill token (mint-tinted on dark, white on light),
-    // scaling its baked-in alpha by the caller's fillAlpha.
-    final baseGlass = t.surfaceGlass;
-    final baseAlpha = baseGlass.a;
-    final fill = baseGlass.withValues(
-        alpha: (baseAlpha * (fillAlpha / 0.05)).clamp(0.0, 1.0));
-    final border = isDark
-        ? PulsColors.brandMint.withValues(alpha: borderAlpha)
-        : Colors.white.withValues(alpha: borderAlpha * 1.6);
-
-    final coreContent = Container(
-      decoration: BoxDecoration(
-        color: fill,
-        borderRadius: BorderRadius.circular(radius),
-        border: Border.all(color: border, width: 0.6),
-        // Inner top highlight — the "glass edge" catch-light.
-        boxShadow: [
-          BoxShadow(
-            color: Colors.white.withValues(alpha: isDark ? 0.06 : 0.35),
-            blurRadius: 0,
-            spreadRadius: -1,
-            offset: const Offset(0, 1),
-          ),
-        ],
-        gradient: elevation > 0
-            ? LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  fill,
-                  t.surface.withValues(alpha: fillAlpha * 0.6),
-                ],
-              )
-            : null,
-      ),
-      child: padding != null ? Padding(padding: padding!, child: child) : child,
-    );
-
-    // blur == 0 skips the BackdropFilter entirely (no saveLayer on web) and
-    // keeps the translucent fill — visually equivalent for most usages.
-    final core = ClipRRect(
+    final body = ClipRRect(
       borderRadius: BorderRadius.circular(radius),
-      child: blur > 0
-          ? BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
-              child: coreContent,
-            )
-          : coreContent,
+      child: Container(
+        decoration: BoxDecoration(
+          color: t.surface,
+          borderRadius: BorderRadius.circular(radius),
+          border: Border.all(color: t.border, width: 1),
+        ),
+        child:
+            padding != null ? Padding(padding: padding!, child: child) : child,
+      ),
     );
-
-    final body = bezelled
-        ? Container(
-            // Outer tray — machined aluminium ring around the glass core.
-            padding: const EdgeInsets.all(3),
-            decoration: BoxDecoration(
-              color: isDark
-                  ? Colors.black.withValues(alpha: 0.3)
-                  : Colors.black.withValues(alpha: 0.04),
-              borderRadius: BorderRadius.circular(radius + 3),
-              border: Border.all(
-                color: isDark
-                    ? Colors.white.withValues(alpha: 0.055)
-                    : Colors.black.withValues(alpha: 0.06),
-                width: 1,
-              ),
-            ),
-            child: core,
-          )
-        : core;
 
     if (onTap != null) {
       return GestureDetector(
@@ -130,7 +61,7 @@ class GlassCard extends StatelessWidget {
   }
 }
 
-/// A glass chip variant — smaller radius, tighter padding, for tags/badges.
+/// A chip variant: smaller radius, tighter padding, for tags/badges.
 class GlassChip extends StatelessWidget {
   const GlassChip({
     super.key,
@@ -150,8 +81,6 @@ class GlassChip extends StatelessWidget {
     final accent = color ?? context.puls.brand;
     return GlassCard(
       radius: 10,
-      blur: 6,
-      bezelled: false,
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       child: Row(
         mainAxisSize: MainAxisSize.min,

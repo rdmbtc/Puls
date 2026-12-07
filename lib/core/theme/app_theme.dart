@@ -80,7 +80,7 @@ class PulsColors {
   }) =>
       [
         BoxShadow(
-          color: (color ?? brandPink).withValues(alpha: intensity),
+          color: (color ?? brandPink).withValues(alpha: intensity * 0.4),
           blurRadius: blur,
           spreadRadius: spread,
           offset: const Offset(0, 5),
@@ -95,12 +95,12 @@ class PulsColors {
   }) =>
       [
         BoxShadow(
-          color: (color ?? brandPink).withValues(alpha: intensity),
+          color: (color ?? brandPink).withValues(alpha: intensity * 0.4),
           blurRadius: 12,
           offset: const Offset(0, 2),
         ),
         BoxShadow(
-          color: (color ?? brandPink).withValues(alpha: intensity * 0.45),
+          color: (color ?? brandPink).withValues(alpha: intensity * 0.15),
           blurRadius: 28,
           offset: const Offset(0, 6),
         ),

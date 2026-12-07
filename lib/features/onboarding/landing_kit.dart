@@ -1,18 +1,17 @@
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_theme.dart';
-import '../../core/widgets/gradient_text.dart';
 import '../../core/widgets/pulse_dot.dart';
 
 export '../../core/widgets/gradient_text.dart' show AnimatedGradientText;
 
-/// Shared building blocks for the marketing landing sections so every band
-/// speaks one visual language: a brand "eyebrow" pill, a serif gradient
-/// headline, and the signature flowing mint→pink gradient text.
+/// Shared building blocks for the marketing landing sections: a quiet
+/// section label and a solid two-tone serif headline.
 ///
-/// Everything here is presentational and reduce-motion aware.
+/// The brand gradient is reserved for the logo and one hero word, so nothing
+/// here uses it.
 
-// ── Eyebrow pill ────────────────────────────────────────────────────────────
+// -- Section label -----------------------------------------------------------
 class LandingEyebrow extends StatelessWidget {
   const LandingEyebrow({
     super.key,
@@ -22,48 +21,41 @@ class LandingEyebrow extends StatelessWidget {
   });
 
   final String label;
+
+  /// Kept so existing call sites compile. No longer rendered.
   final IconData icon;
 
-  /// When true, shows a pulsing "live" dot instead of the icon.
+  /// When true, shows a pulsing "live" dot before the label.
   final bool live;
 
   @override
   Widget build(BuildContext context) {
     final t = context.puls;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      decoration: BoxDecoration(
-        color: t.brandSubtle,
-        borderRadius: BorderRadius.circular(100),
-        border: Border.all(color: t.brand.withValues(alpha: 0.3)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (live)
-            const PulseDot(size: 6, color: Color(0xFF22C55E), period: Duration(milliseconds: 1400))
-          else
-            CachedGradientMask(
-              gradient: PulsColors.pulseGradient,
-              child: Icon(icon, size: 14, color: Colors.white),
-            ),
-          SizedBox(width: live ? 4 : 8),
-          Text(
-            label,
-            style: TextStyle(
-              color: t.brand,
-              fontSize: 11,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 1.6,
-            ),
-          ),
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (live) ...[
+          const PulseDot(
+              size: 6,
+              color: Color(0xFF22C55E),
+              period: Duration(milliseconds: 1400)),
+          const SizedBox(width: 8),
         ],
-      ),
+        Text(
+          label,
+          style: TextStyle(
+            color: t.textMuted,
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            letterSpacing: 1.2,
+          ),
+        ),
+      ],
     );
   }
 }
 
-// ── Gradient serif headline ─────────────────────────────────────────────────
+// -- Serif headline ----------------------------------------------------------
 class LandingHeadline extends StatelessWidget {
   const LandingHeadline({
     super.key,
@@ -76,36 +68,30 @@ class LandingHeadline extends StatelessWidget {
   final String lead;
   final String accent;
   final bool isMobile;
+
+  /// Kept so existing call sites compile. The accent line is static now.
   final bool animateAccent;
 
   @override
   Widget build(BuildContext context) {
     final t = context.puls;
     final size = isMobile ? 28.0 : 44.0;
-    final accentStyle = TextStyle(
+    final style = TextStyle(
       fontFamily: PulsColors.fontDisplay,
-      color: Colors.white,
+      color: t.text,
       fontSize: size,
       fontWeight: FontWeight.w600,
-      fontStyle: FontStyle.italic,
-      height: 1.12,
+      height: 1.1,
       letterSpacing: -1.3,
     );
     return Column(
       children: [
+        Text(lead, textAlign: TextAlign.center, style: style),
         Text(
-          lead,
+          accent,
           textAlign: TextAlign.center,
-          style: TextStyle(
-            fontFamily: PulsColors.fontDisplay,
-            color: t.text,
-            fontSize: size,
-            fontWeight: FontWeight.w600,
-            height: 1.06,
-            letterSpacing: -1.3,
-          ),
+          style: style.copyWith(color: t.textMuted),
         ),
-        AnimatedGradientText(accent, style: accentStyle, animate: animateAccent),
       ],
     );
   }

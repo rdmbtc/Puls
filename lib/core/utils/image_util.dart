@@ -1,12 +1,10 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:puls/core/config.dart';
 
 String _proxied(String url) {
-  if (!kIsWeb || url.isEmpty) return url;
-  // weserv.nl adds Access-Control-Allow-Origin: * — confirmed working
-  return 'https://images.weserv.nl/?url=${Uri.encodeComponent(url)}&w=600&output=webp';
+  if (url.isEmpty) return url;
+  return proxifyImageUrl(url);
 }
 
 Widget networkImage(String url, {
@@ -15,7 +13,7 @@ Widget networkImage(String url, {
   BoxFit fit = BoxFit.cover,
 }) {
   if (url.isEmpty) return const SizedBox.shrink();
-  return CachedNetworkImage(imageUrl: proxifyImageUrl(_proxied(url)),
+  return CachedNetworkImage(imageUrl: _proxied(url),
     height: height,
     width: width,
     fit: fit,
