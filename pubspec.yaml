@@ -8,6 +8,7 @@ environment:
 
 dependencies:
   animate_do: ^3.3.4
+  crypto: ^3.0.7
   fl_chart: ^1.2.0
   flutter:
     sdk: flutter

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/services/signal_commitment.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/puls_sheet.dart';
 import '../../core/widgets/signal_markdown.dart';
@@ -298,21 +299,55 @@ class _SignalThesisSheetState extends State<SignalThesisSheet> {
   }
 }
 
-class _CommitRevealAuditPanel extends StatelessWidget {
+class _CommitRevealAuditPanel extends StatefulWidget {
   const _CommitRevealAuditPanel({required this.sig, required this.t});
 
   final CreatorSignal sig;
   final PulsThemeColors t;
 
+  @override
+  State<_CommitRevealAuditPanel> createState() => _CommitRevealAuditPanelState();
+}
+
+class _CommitRevealAuditPanelState extends State<_CommitRevealAuditPanel> {
+  SealedCommitmentCheck? _check;
+  String? _error;
+  bool _busy = false;
+
   String _short(String v) =>
       v.length > 18 ? '${v.substring(0, 10)}…${v.substring(v.length - 6)}' : v;
 
+  Future<void> _verify() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final result = await verifySealedCommitment(widget.sig);
+      if (!mounted) return;
+      setState(() {
+        _check = result;
+        _error = result.error;
+        _busy = false;
+      });
+    } on Object catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = '$e';
+        _busy = false;
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final sig = widget.sig;
+    final t = widget.t;
     final seal = sig.walrusSeal;
     final sealProof = seal?.toProofRecord();
     final unlockProof = sig.walrusUnlock;
     final commitHash = seal?.plaintextSha256 ?? sig.plaintextSha256;
+    final canVerify = sig.canReadThesis && (seal?.walrusBlobId?.isNotEmpty ?? false);
 
     return Container(
       width: double.infinity,
@@ -356,6 +391,42 @@ class _CommitRevealAuditPanel extends StatelessWidget {
               ),
             ),
           ],
+          if (canVerify) ...[
+            const SizedBox(height: 8),
+            if (_check == null && _error == null)
+              TextButton.icon(
+                onPressed: _busy ? null : _verify,
+                icon: _busy
+                    ? SizedBox(
+                        width: 12,
+                        height: 12,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: t.yes),
+                      )
+                    : Icon(Icons.fingerprint_rounded, size: 15, color: t.yes),
+                label: Text(
+                  _busy ? 'Re-hashing in your browser…' : 'Recompute SHA-256 here',
+                  style: TextStyle(color: t.yes, fontSize: 11.5, fontWeight: FontWeight.w800),
+                ),
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(9),
+                    side: BorderSide(color: t.yes.withValues(alpha: 0.4)),
+                  ),
+                ),
+              ),
+            if (_check != null) ...[
+              _hashLine(t, 'Recomputed here', _check!.recomputedSha256),
+              const SizedBox(height: 3),
+              _hashLine(t, _check!.sealedSha256.isEmpty ? 'Walrus envelope' : 'Sealed on Walrus',
+                  _check!.sealedSha256.isEmpty ? 'unavailable' : _check!.sealedSha256),
+              const SizedBox(height: 6),
+              _verdict(t, _check!.matches, _error),
+            ] else if (_error != null)
+              _verdict(t, false, _error),
+          ],
           if (sig.decryptionKeyHex != null && sig.decryptionKeyHex!.isNotEmpty) ...[
             const SizedBox(height: 4),
             Text(
@@ -374,6 +445,38 @@ class _CommitRevealAuditPanel extends StatelessWidget {
             const SizedBox(height: 10),
             WalrusProofBadge(proof: sealProof),
           ],
+        ],
+      ),
+    );
+  }
+
+  Widget _hashLine(PulsThemeColors t, String label, String hash) => Text(
+        '$label: ${_short(hash)}',
+        style: TextStyle(color: t.textMuted, fontSize: 10.5, fontFamily: 'monospace'),
+      );
+
+  Widget _verdict(PulsThemeColors t, bool ok, String? error) {
+    final c = ok ? t.yes : t.no;
+    final label = error ??
+        (ok
+            ? 'MATCH · revealed text reproduces the Walrus commitment'
+            : 'MISMATCH · revealed text differs from the Walrus commitment');
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+      decoration: BoxDecoration(
+        color: c.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(7),
+        border: Border.all(color: c.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(ok ? Icons.check_circle_rounded : Icons.error_rounded, size: 12, color: c),
+          const SizedBox(width: 5),
+          Flexible(
+            child: Text(label,
+                style: TextStyle(color: c, fontSize: 10.5, fontWeight: FontWeight.w800)),
+          ),
         ],
       ),
     );

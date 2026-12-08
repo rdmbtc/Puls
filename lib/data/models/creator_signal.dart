@@ -90,6 +90,7 @@ class CreatorSignal {
     this.marketSlug,
     this.marketLink,
     this.sources = const [],
+    this.rawSources = const [],
     this.sourcesCount = 0,
     this.trackRecord,
     this.confidence,
@@ -123,6 +124,8 @@ class CreatorSignal {
   final String? marketSlug;
   final String? marketLink;
   final List<SignalSource> sources;
+  /// Sources exactly as the API returned them, used to rebuild the sealed bytes.
+  final List<dynamic> rawSources;
   final int sourcesCount; // # researched sources (shown even while locked)
   final CreatorTrackRecord? trackRecord;
   final double? confidence; // 0..1
@@ -214,6 +217,7 @@ class CreatorSignal {
               .map((m) => SignalSource.fromJson(Map<String, dynamic>.from(m)))
               .toList() ??
           const [],
+      rawSources: (j['sources'] as List?) ?? const [],
       sourcesCount: _int(j['sourcesCount']) ?? 0,
       trackRecord: j['creatorTrackRecord'] is Map
           ? CreatorTrackRecord.fromJson(Map<String, dynamic>.from(j['creatorTrackRecord'] as Map))
