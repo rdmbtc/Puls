@@ -59,10 +59,8 @@ class PulsBottomNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bg = isDark ? const Color(0xFF0E1322) : const Color(0xFFFFFFFF);
-    final shadow = isDark
-        ? const Color(0xFFEC4899).withValues(alpha: 0.3)
-        : const Color(0xFFEC4899).withValues(alpha: 0.08);
+    final bg = isDark ? PulsColors.dark100 : const Color(0xFFFFFFFF);
+    final borderColor = isDark ? const Color(0xFF222B40) : PulsColors.gray200;
 
     // Honour the OS "reduce motion" setting — glide instantly when requested.
     final reduceMotion = context.reduceMotion;
@@ -77,18 +75,16 @@ class PulsBottomNav extends StatelessWidget {
           decoration: BoxDecoration(
             color: bg,
             borderRadius: BorderRadius.circular(32),
-            boxShadow: [
-              BoxShadow(
-                color: shadow,
-                blurRadius: 24,
-                offset: const Offset(0, 8),
-              ),
-              BoxShadow(
-                color: shadow.withValues(alpha: 0.06),
-                blurRadius: 4,
-                offset: const Offset(0, 2),
-              ),
-            ],
+            border: Border.all(color: borderColor),
+            boxShadow: isDark
+                ? null
+                : [
+                    BoxShadow(
+                      color: PulsColors.gray900.withValues(alpha: 0.06),
+                      blurRadius: 12,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
           ),
           child: LayoutBuilder(
             builder: (context, constraints) {
@@ -112,13 +108,6 @@ class PulsBottomNav extends StatelessWidget {
                       decoration: BoxDecoration(
                         gradient: PulsColors.pulseGradient,
                         borderRadius: BorderRadius.circular(24),
-                        boxShadow: [
-                          BoxShadow(
-                            color: PulsColors.brandPink.withValues(alpha: 0.35),
-                            blurRadius: 16,
-                            offset: const Offset(0, 6),
-                          ),
-                        ],
                       ),
                     ),
                   ),
@@ -175,9 +164,9 @@ class _NavCellState extends State<_NavCell> {
     final colorDuration =
         context.motionDuration(const Duration(milliseconds: 220));
 
-    final restIcon = isDark ? const Color(0xFF8181AA) : const Color(0xFF9A9A94);
-    final restLabel = isDark ? const Color(0xFF6565A0) : const Color(0xFFB0B0C0);
-    const hoverTint = PulsColors.brandPink;
+    final restIcon = isDark ? PulsColors.dark600 : PulsColors.gray500;
+    final restLabel = isDark ? PulsColors.dark400 : PulsColors.gray400;
+    final hoverTint = isDark ? PulsColors.brandPinkDark : PulsColors.brandPink;
 
     final iconColor =
         selected ? Colors.white : (_hovered ? hoverTint : restIcon);

@@ -31,6 +31,7 @@ import '../../core/tour_keys.dart';
 import '../profile/notifications_screen.dart';
 import '../profile/user_profile_screen.dart';
 import '../shell/shell_nav.dart';
+import '../shell/web_layout.dart';
 import '../onboarding/help_button.dart';
 import 'feed_stream.dart';
 import 'ticker_strip.dart';
@@ -67,16 +68,25 @@ class FeedScreen extends StatelessWidget {
         backgroundColor: Colors.transparent,
         body: Column(
           children: [
-            _FeedHeader(t: t, isDemoMode: isDemoMode),
+            WebLayout(
+              maxWidth: 1280,
+              child: _FeedHeader(t: t, isDemoMode: isDemoMode),
+            ),
             _PulseLine(color: t.brand),
             const SizedBox(height: 8),
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 20),
-              child: WebTickerStrip(),
+            const WebLayout(
+              maxWidth: 1280,
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: 20),
+                child: WebTickerStrip(),
+              ),
             ),
             const SizedBox(height: 12),
             Expanded(
-              child: _WebFeedBody(appState: appState, t: t),
+              child: WebLayout(
+                maxWidth: 1280,
+                child: _WebFeedBody(appState: appState, t: t),
+              ),
             ),
           ],
         ),
@@ -1160,66 +1170,72 @@ class _WebFeedBodyState extends State<_WebFeedBody> {
             ? appState.agentMarkets
             : allMarkets.where((m) => m.category == _selectedCategory).toList();
 
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // Left Column: Category Panel
-        SizedBox(
-          width: 224,
-          child: Padding(
-            padding: const EdgeInsets.only(left: 20, right: 10),
-            child: Card(
-              color: t.surfaceRaised,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-                side: BorderSide(color: t.border),
-              ),
-              child: Padding(
-                padding:
-                    const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Icon(Icons.grid_view_rounded,
-                            size: 12, color: t.textMuted),
-                        const SizedBox(width: 6),
-                        Text(
-                          'CATEGORIES',
-                          style: TextStyle(
-                            color: t.textMuted,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 1.0,
-                          ),
-                        ),
-                      ],
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final showLeftRail = constraints.maxWidth >= 840;
+        final showRightRail = constraints.maxWidth >= 1120;
+
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Left Column: Category Panel
+            if (showLeftRail)
+              SizedBox(
+                width: 224,
+                child: Padding(
+                  padding: const EdgeInsets.only(left: 20, right: 10),
+                  child: Card(
+                    color: t.surface,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      side: BorderSide(color: t.border),
                     ),
-                    const SizedBox(height: 12),
-                    Expanded(
-                      child: ListView(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                          vertical: 16, horizontal: 12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          _buildCategoryRow(
-                              'All Markets', null, allMarkets.length),
-                          const Divider(height: 16),
-                          ...appState.categories.map((cat) {
-                            final count = cat == 'AI Agents'
-                                ? appState.agentMarkets.length
-                                : allMarkets
-                                    .where((m) => m.category == cat)
-                                    .length;
-                            return _buildCategoryRow(cat, cat, count);
-                          }),
+                          Row(
+                            children: [
+                              Icon(Icons.grid_view_rounded,
+                                  size: 12, color: t.textMuted),
+                              const SizedBox(width: 6),
+                              Text(
+                                'CATEGORIES',
+                                style: TextStyle(
+                                  color: t.textMuted,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 1.0,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          Expanded(
+                            child: ListView(
+                              children: [
+                                _buildCategoryRow(
+                                    'All Markets', null, allMarkets.length),
+                                const Divider(height: 16),
+                                ...appState.categories.map((cat) {
+                                  final count = cat == 'AI Agents'
+                                      ? appState.agentMarkets.length
+                                      : allMarkets
+                                          .where((m) => m.category == cat)
+                                          .length;
+                                  return _buildCategoryRow(cat, cat, count);
+                                }),
+                              ],
+                            ),
+                          ),
                         ],
                       ),
                     ),
-                  ],
+                  ),
                 ),
               ),
-            ),
-          ),
-        ),
 
         // Center Column: Endless scroll feed
         Expanded(
@@ -1267,85 +1283,89 @@ class _WebFeedBodyState extends State<_WebFeedBody> {
         ),
 
         // Right Column: Recent Betting Activity
-        SizedBox(
-          width: 320,
-          child: Padding(
-            padding: const EdgeInsets.only(left: 10, right: 20),
-            child: Card(
-              color: t.surfaceRaised,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-                side: BorderSide(color: t.border),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        PulseDot(
-                            size: 6,
-                            color: _isWebSocketConnected
-                                ? t.yes
-                                : PulsColors.amber),
-                        const SizedBox(width: 4),
-                        Text(
-                          _isWebSocketConnected
-                              ? 'STREAMING LIVE'
-                              : 'LIVE FEED',
-                          style: TextStyle(
-                            color: t.textMuted,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 1.0,
-                          ),
-                        ),
-                        const Spacer(),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 7, vertical: 3),
-                          decoration: BoxDecoration(
-                            color: t.bg,
-                            borderRadius: BorderRadius.circular(100),
-                            border: Border.all(color: t.border),
-                          ),
-                          child: Text('${_activities.length}',
-                              style: TextStyle(
-                                  color: t.textMuted,
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w800)),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    Expanded(
-                      child: _isLoadingActivities
-                          ? const _ActivitySkeleton()
-                          : AnimatedList(
-                              key: _listKey,
-                              initialItemCount: _activities.length,
-                              itemBuilder: (context, index, animation) {
-                                if (index >= _activities.length) {
-                                  return const SizedBox.shrink();
-                                }
-                                final act = _activities[index];
-                                final sideColor = act.isYes ? t.yes : t.no;
-                                final sideText = act.isYes ? 'YES' : 'NO';
-                                final isLast = index == _activities.length - 1;
-                                return _buildActivityItem(
-                                    act, sideColor, sideText, animation,
-                                    showDivider: !isLast);
-                              },
+        if (showRightRail)
+          SizedBox(
+            width: 320,
+            child: Padding(
+              padding: const EdgeInsets.only(left: 10, right: 20),
+              child: Card(
+                color: t.surface,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  side: BorderSide(color: t.border),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          PulseDot(
+                              size: 6,
+                              color: _isWebSocketConnected
+                                  ? t.yes
+                                  : PulsColors.amber),
+                          const SizedBox(width: 4),
+                          Text(
+                            _isWebSocketConnected
+                                ? 'STREAMING LIVE'
+                                : 'LIVE FEED',
+                            style: TextStyle(
+                              color: t.textMuted,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 1.0,
                             ),
-                    ),
-                  ],
+                          ),
+                          const Spacer(),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 7, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: t.bg,
+                              borderRadius: BorderRadius.circular(100),
+                              border: Border.all(color: t.border),
+                            ),
+                            child: Text('${_activities.length}',
+                                style: TextStyle(
+                                    color: t.textMuted,
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w800)),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      Expanded(
+                        child: _isLoadingActivities
+                            ? const _ActivitySkeleton()
+                            : AnimatedList(
+                                key: _listKey,
+                                initialItemCount: _activities.length,
+                                itemBuilder: (context, index, animation) {
+                                  if (index >= _activities.length) {
+                                    return const SizedBox.shrink();
+                                  }
+                                  final act = _activities[index];
+                                  final sideColor = act.isYes ? t.yes : t.no;
+                                  final sideText = act.isYes ? 'YES' : 'NO';
+                                  final isLast =
+                                      index == _activities.length - 1;
+                                  return _buildActivityItem(
+                                      act, sideColor, sideText, animation,
+                                      showDivider: !isLast);
+                                },
+                              ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
           ),
-        ),
-      ],
+          ],
+        );
+      },
     );
   }
 

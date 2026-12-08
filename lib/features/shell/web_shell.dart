@@ -129,14 +129,14 @@ class _WebShellState extends State<WebShell>
     // calm canvas, echoing the signature pulse gradient. Subtle, premium, not washy.
     final canvas = t.bg;
     final mintGlow = isDark
-        ? PulsColors.brandMint.withValues(alpha: 0.14)
-        : PulsColors.brandMint.withValues(alpha: 0.10);
+        ? PulsColors.brandMint.withValues(alpha: 0.06)
+        : PulsColors.brandMint.withValues(alpha: 0.06);
     final pinkGlow = isDark
-        ? PulsColors.brandPinkDark.withValues(alpha: 0.18)
-        : PulsColors.brandPink.withValues(alpha: 0.10);
+        ? PulsColors.brandPinkDark.withValues(alpha: 0.06)
+        : PulsColors.brandPink.withValues(alpha: 0.05);
     final dotColor = isDark
-        ? Colors.white.withValues(alpha: 0.035)
-        : PulsColors.brandPink.withValues(alpha: 0.03);
+        ? Colors.white.withValues(alpha: 0.025)
+        : PulsColors.brandPink.withValues(alpha: 0.025);
 
     return ShellNavScope(
       goToTab: _goToTab,
@@ -275,32 +275,37 @@ class _TopNav extends StatelessWidget {
         // Compact: collapse brand text + wallet detail on small laptops.
         final compact = c.maxWidth < 780;
 
-        // Row layout (brand · island · controls) so elements can never
-        // overlap — the island stays centred between flexible spacers.
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
-          child: SizedBox(
-            height: 56,
-            child: Row(
-              children: [
-                _Brand(t: t, compact: compact),
-                const Spacer(),
-                _Island(
-                  index: index,
-                  items: items,
-                  t: t,
-                  isDark: isDark,
-                  showLabels: showLabels,
-                  onTap: onTap,
+        // Row layout (brand · island · controls) constrained to maxWidth 1280
+        // so navigation aligns with centered content on wide displays.
+        return Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1280),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 8),
+              child: SizedBox(
+                height: 52,
+                child: Row(
+                  children: [
+                    _Brand(t: t, compact: compact),
+                    const Spacer(),
+                    _Island(
+                      index: index,
+                      items: items,
+                      t: t,
+                      isDark: isDark,
+                      showLabels: showLabels,
+                      onTap: onTap,
+                    ),
+                    const Spacer(),
+                    _RightControls(
+                      t: t,
+                      isDark: isDark,
+                      compact: compact,
+                      onToggleTheme: onToggleTheme,
+                    ),
+                  ],
                 ),
-                const Spacer(),
-                _RightControls(
-                  t: t,
-                  isDark: isDark,
-                  compact: compact,
-                  onToggleTheme: onToggleTheme,
-                ),
-              ],
+              ),
             ),
           ),
         );
@@ -357,8 +362,8 @@ class _Brand extends StatelessWidget {
   }
 }
 
-// ── The floating island holding the nav pills ───────────────────────────────────
-class _Island extends StatefulWidget {
+// ── The top nav bar holding the nav pills ───────────────────────────────────
+class _Island extends StatelessWidget {
   const _Island({
     required this.index,
     required this.items,
@@ -376,116 +381,33 @@ class _Island extends StatefulWidget {
   final ValueChanged<int> onTap;
 
   @override
-  State<_Island> createState() => _IslandState();
-}
-
-class _IslandState extends State<_Island> {
-  final _tilt = ValueNotifier<Offset>(Offset.zero);
-
-  void _onHover(PointerEvent event, Size size) {
-    final x = event.localPosition.dx;
-    final y = event.localPosition.dy;
-    final centerX = size.width / 2;
-    final centerY = size.height / 2;
-    const maxTilt = 0.05; // perspective tilt limit
-    _tilt.value = Offset(
-      ((y - centerY) / centerY).clamp(-1.0, 1.0) * -maxTilt,
-      ((x - centerX) / centerX).clamp(-1.0, 1.0) * maxTilt,
-    );
-  }
-
-  void _onExit() {
-    _tilt.value = Offset.zero;
-  }
-
-  @override
-  void dispose() {
-    _tilt.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final bg = widget.isDark ? const Color(0xFF131127) : Colors.white;
-    final shadow = widget.isDark
-        ? widget.t.brand.withValues(alpha: 0.22)
-        : widget.t.brand.withValues(alpha: 0.08);
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final size =
-            Size(constraints.maxWidth > 0 ? constraints.maxWidth : 400, 52);
-        return MouseRegion(
-          onHover: (e) => _onHover(e, size),
-          onExit: (_) => _onExit(),
-          child: ValueListenableBuilder<Offset>(
-            valueListenable: _tilt,
-            builder: (context, tilt, child) {
-              return TweenAnimationBuilder<Matrix4>(
-                duration: const Duration(milliseconds: 140),
-                curve: Curves.easeOutCubic,
-                tween: Matrix4Tween(
-                  begin: Matrix4.identity(),
-                  end: Matrix4.identity()
-                    ..setEntry(3, 2, 0.001)
-                    ..rotateX(tilt.dx)
-                    ..rotateY(tilt.dy),
-                ),
-                builder: (context, matrix, child) {
-                  return Transform(
-                    transform: matrix,
-                    alignment: Alignment.center,
-                    child: child,
-                  );
-                },
-                child: child,
-              );
-            },
-            child: Container(
-              height: 52,
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              decoration: BoxDecoration(
-                color: bg,
-                borderRadius: BorderRadius.circular(26),
-                border: Border.all(
-                  color: widget.isDark
-                      ? Colors.white.withValues(alpha: 0.06)
-                      : widget.t.border,
-                ),
-                boxShadow: [
-                  BoxShadow(
-                      color: shadow,
-                      blurRadius: 24,
-                      offset: const Offset(0, 8)),
-                  BoxShadow(
-                    color: shadow.withValues(alpha: 0.06),
-                    blurRadius: 4,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: List.generate(widget.items.length, (i) {
-                  final pill = _NavPill(
-                    key: widget.items[i].key,
-                    item: widget.items[i],
-                    selected: i == widget.index,
-                    showLabel: widget.showLabels,
-                    t: widget.t,
-                    isDark: widget.isDark,
-                    onTap: () => widget.onTap(i),
-                  );
-                  if (widget.items[i].label == 'Agent') {
-                    return KeyedSubtree(key: tourSwarmKey, child: pill);
-                  }
-                  return pill;
-                }),
-              ),
-            ),
-          ),
-        );
-      },
+    return Container(
+      height: 48,
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      decoration: BoxDecoration(
+        color: t.surface,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: t.border),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: List.generate(items.length, (i) {
+          final pill = _NavPill(
+            key: items[i].key,
+            item: items[i],
+            selected: i == index,
+            showLabel: showLabels,
+            t: t,
+            isDark: isDark,
+            onTap: () => onTap(i),
+          );
+          if (items[i].label == 'Agent') {
+            return KeyedSubtree(key: tourSwarmKey, child: pill);
+          }
+          return pill;
+        }),
+      ),
     );
   }
 }
@@ -511,113 +433,56 @@ class _NavPill extends StatefulWidget {
   State<_NavPill> createState() => _NavPillState();
 }
 
-class _NavPillState extends State<_NavPill>
-    with SingleTickerProviderStateMixin {
+class _NavPillState extends State<_NavPill> {
   bool _hovered = false;
-  late final AnimationController _pulseCtrl;
-
-  @override
-  void initState() {
-    super.initState();
-    _pulseCtrl = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 2),
-    );
-    if (widget.selected) {
-      _pulseCtrl.repeat(reverse: true);
-    }
-  }
-
-  @override
-  void didUpdateWidget(covariant _NavPill oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.selected != oldWidget.selected) {
-      if (widget.selected) {
-        _pulseCtrl.repeat(reverse: true);
-      } else {
-        _pulseCtrl.stop();
-      }
-    }
-  }
-
-  @override
-  void dispose() {
-    _pulseCtrl.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
     final t = widget.t;
     final selected = widget.selected;
-    final idleIcon =
-        widget.isDark ? const Color(0xFF8181AA) : const Color(0xFF9A9A94);
+    final idleIcon = t.textMuted;
 
     final pill = Container(
-      margin: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
-      child: AnimatedBuilder(
-        animation: _pulseCtrl,
-        builder: (context, child) {
-          return DecoratedBox(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(20),
-              boxShadow: [
-                if (selected)
-                  BoxShadow(
-                    color: t.brand
-                        .withValues(alpha: 0.35 + (_pulseCtrl.value * 0.25)),
-                    blurRadius: 8 + (_pulseCtrl.value * 10),
-                    spreadRadius: _pulseCtrl.value * 1.2,
-                  ),
-              ],
+      margin: const EdgeInsets.symmetric(vertical: 5, horizontal: 2),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOutCubic,
+        padding: EdgeInsets.symmetric(
+          horizontal: widget.showLabel ? 14 : 11,
+          vertical: 7,
+        ),
+        decoration: BoxDecoration(
+          color: selected
+              ? t.surfaceRaised
+              : _hovered
+                  ? t.surfaceRaised.withValues(alpha: 0.6)
+                  : Colors.transparent,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: selected ? t.borderStrong : Colors.transparent,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Picon(
+              widget.item.icon,
+              size: 17,
+              color: selected ? t.brand : idleIcon,
             ),
-            child: child,
-          );
-        },
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 220),
-          curve: Curves.easeOutCubic,
-          padding: EdgeInsets.symmetric(
-            horizontal: widget.showLabel ? 14 : 11,
-            vertical: 8,
-          ),
-          decoration: BoxDecoration(
-            color: selected
-                ? t.brand
-                : _hovered
-                    ? (widget.isDark
-                        ? Colors.white.withValues(alpha: 0.05)
-                        : t.surfaceRaised)
-                    : Colors.transparent,
-            borderRadius: BorderRadius.circular(20),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              AnimatedScale(
-                scale: selected ? 1.08 : 1.0,
-                duration: const Duration(milliseconds: 220),
-                curve: Curves.easeOutCubic,
-                child: Picon(
-                  widget.item.icon,
-                  size: 18,
-                  color: selected ? Colors.white : idleIcon,
+            if (widget.showLabel) ...[
+              const SizedBox(width: 8),
+              AnimatedDefaultTextStyle(
+                duration: const Duration(milliseconds: 180),
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  color: selected ? t.text : t.textMuted,
                 ),
+                child: Text(widget.item.label),
               ),
-              if (widget.showLabel) ...[
-                const SizedBox(width: 8),
-                AnimatedDefaultTextStyle(
-                  duration: const Duration(milliseconds: 220),
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                    color: selected ? Colors.white : t.textMuted,
-                  ),
-                  child: Text(widget.item.label),
-                ),
-              ],
             ],
-          ),
+          ],
         ),
       ),
     );

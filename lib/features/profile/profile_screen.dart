@@ -1,5 +1,4 @@
 import 'package:animate_do/animate_do.dart';
-import 'dart:ui';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../core/widgets/puls_snack.dart';
@@ -1085,10 +1084,8 @@ class _GlassCardState extends State<GlassCard> {
   Widget build(BuildContext context) {
     final t = context.puls;
     final defaultBorder = Border.all(
-      color: _isHovered
-          ? t.brand.withValues(alpha: widget.borderAlpha ?? 0.6)
-          : t.border.withValues(alpha: widget.borderAlpha ?? 0.4),
-      width: _isHovered ? 1.5 : 1.0,
+      color: _isHovered ? t.borderStrong : t.border,
+      width: 1.0,
     );
 
     Widget container = AnimatedContainer(
@@ -1096,38 +1093,13 @@ class _GlassCardState extends State<GlassCard> {
       curve: Curves.easeInOut,
       padding: widget.padding,
       decoration: BoxDecoration(
-        color: t.surfaceRaised
-            .withValues(alpha: widget.fillAlpha ?? (_isHovered ? 0.8 : 0.5)),
+        color: t.surface,
         borderRadius: BorderRadius.circular(widget.radius),
         border: widget.border ?? defaultBorder,
         gradient: widget.gradient,
-        boxShadow: [
-          BoxShadow(
-            color: PulsColors.brandPink
-                .withValues(alpha: _isHovered ? 0.08 : 0.03),
-            blurRadius: _isHovered ? 20 : 12,
-            offset: const Offset(0, 4),
-          ),
-          if (_isHovered)
-            BoxShadow(
-              color: t.brand.withValues(alpha: 0.05),
-              blurRadius: 15,
-              spreadRadius: 1,
-            ),
-        ],
       ),
       child: widget.child,
     );
-
-    if (widget.blur > 0) {
-      container = ClipRRect(
-        borderRadius: BorderRadius.circular(widget.radius),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: widget.blur, sigmaY: widget.blur),
-          child: container,
-        ),
-      );
-    }
 
     if (widget.onTap != null) {
       // Outer MouseRegion drives the hover decoration (border/glow); Tactile

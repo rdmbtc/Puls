@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="1920" height="1080" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="plinthBody" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#172036" stop-opacity="0.96" />
+      <stop offset="100%" stop-color="#0B101D" stop-opacity="0.98" />
+    </linearGradient>
+    <linearGradient id="mintEdge" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#34E5C0" stop-opacity="0.8" />
+      <stop offset="100%" stop-color="#34E5C0" stop-opacity="0.05" />
+    </linearGradient>
+  </defs>
+
+  <!-- Grounded lower-right obsidian glass plinth & data fins (below 45% height) -->
+  <g transform="translate(1160, 560)">
+    <polygon points="40,520 110,120 680,80 760,520" fill="url(#plinthBody)" stroke="#2A3652" stroke-width="1.5" />
+    <polygon points="110,120 132,120 70,520 40,520" fill="url(#mintEdge)" opacity="0.35" />
+    <!-- Vertical data fins -->
+    <rect x="210" y="40" width="16" height="240" rx="3" fill="#121A2D" stroke="#34E5C0" stroke-opacity="0.45" stroke-width="1" />
+    <rect x="265" y="10" width="16" height="270" rx="3" fill="#121A2D" stroke="#34E5C0" stroke-opacity="0.3" stroke-width="1" />
+    <rect x="320" y="65" width="16" height="215" rx="3" fill="#121A2D" stroke="#F65FA9" stroke-opacity="0.45" stroke-width="1" />
+    <rect x="375" y="25" width="16" height="255" rx="3" fill="#121A2D" stroke="#303B54" stroke-width="1" />
+  </g>
+</svg>

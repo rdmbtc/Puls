@@ -119,16 +119,9 @@ class _WalrusProofsFeedState extends State<WalrusProofsFeed> {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            t.yes.withValues(alpha: 0.14),
-            t.surface,
-          ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: t.yes.withValues(alpha: 0.3)),
+        color: t.surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: t.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -136,16 +129,15 @@ class _WalrusProofsFeedState extends State<WalrusProofsFeed> {
           Row(
             children: [
               Container(
-                width: 50,
-                height: 50,
+                width: 48,
+                height: 48,
                 decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [t.yes, PulsColors.brandMint],
-                  ),
-                  borderRadius: BorderRadius.circular(15),
+                  color: t.yesBg,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: t.yes.withValues(alpha: 0.35)),
                 ),
-                child: const Icon(Icons.verified_user_rounded,
-                    color: Colors.white, size: 26),
+                child: Icon(Icons.verified_user_rounded,
+                    color: t.yes, size: 24),
               ),
               const SizedBox(width: 14),
               Expanded(

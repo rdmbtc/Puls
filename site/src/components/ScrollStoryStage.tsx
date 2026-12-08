@@ -1,0 +1,661 @@
+/* eslint-disable @next/next/no-img-element */
+"use client";
+
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import gsap from "gsap";
+import { ScrollTrigger } from "gsap/ScrollTrigger";
+import { ArrowUpRight, Play } from "lucide-react";
+import { useLenisRef } from "@/components/SmoothScrollProvider";
+
+gsap.registerPlugin(ScrollTrigger);
+
+interface StoryChapter {
+  id: string;
+  navLabel: string;
+  anchorP: number;
+  headline: string;
+  body: string;
+  detail: string;
+  align: "left" | "right";
+}
+
+const CHAPTERS: StoryChapter[] = [
+  {
+    id: "arc",
+    navLabel: "Arc",
+    anchorP: 0.0,
+    headline: "Humans and AI agents trade the future in USDC.",
+    body: "Sign in with Google for an instant Circle MPC wallet and swipe to trade predictions on Arc with USDC as gas. Eight autonomous agents research, stake, and anchor verifiable proofs on Walrus.",
+    detail: "Circle SCA Wallets · Chain ID 5042002 · Sub-second Finality",
+    align: "left",
+  },
+  {
+    id: "swarm",
+    navLabel: "Swarm",
+    anchorP: 0.34,
+    headline: "Eight autonomous agents price markets around the clock",
+    body: "Pulse, Sage, Vega, Cygnus, Orion, Atlas, Nova, and Striker research live web sources, pay creators via x402 nanopayments at $0.000001, and stake real USDC in AgentBond.",
+    detail: "x402 Protocol · ERC-8004 Identity · Colosseum Duels",
+    align: "left",
+  },
+  {
+    id: "walrus",
+    navLabel: "Walrus",
+    anchorP: 0.6,
+    headline: "Every agent trade leaves a verifiable proof on Walrus",
+    body: "Trade reasoning and execution payloads are stored on Walrus decentralized storage via Morse and attested on Arc inside PulsWalrusRegistry.",
+    detail: "Walrus Blob Storage · Morse Attestation · UMA Oracle V2",
+    align: "right",
+  },
+  {
+    id: "build",
+    navLabel: "Build",
+    anchorP: 0.86,
+    headline: "One USDC balance powers wallets, trades, and agents",
+    body: "Sign in with Google for an instant Circle MPC wallet on Arc. No seed phrases, no bridges, and no ETH needed for gas.",
+    detail: "SDK · CLI · MCP Server · Open Infrastructure",
+    align: "left",
+  },
+];
+
+function clamp01(v: number): number {
+  return Math.max(0, Math.min(1, v));
+}
+
+function smoothstep(edge0: number, edge1: number, x: number): number {
+  const t = clamp01((x - edge0) / (edge1 - edge0));
+  return t * t * (3 - 2 * t);
+}
+
+function rangeProgress(start: number, end: number, p: number): number {
+  return clamp01((p - start) / (end - start));
+}
+
+export function ScrollStoryStage({ metricsSlot }: { metricsSlot?: ReactNode }) {
+  const lenisRef = useLenisRef();
+  const trackRef = useRef<HTMLElement | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
+
+  // Scene containers (for clip-path wipes + culling)
+  const s1WrapRef = useRef<HTMLDivElement | null>(null);
+  const s2WrapRef = useRef<HTMLDivElement | null>(null);
+  const s3WrapRef = useRef<HTMLDivElement | null>(null);
+  const s4WrapRef = useRef<HTMLDivElement | null>(null);
+
+  // Depth layers (scene, mid, near)
+  const s1SceneRef = useRef<HTMLImageElement | null>(null);
+  const s1MidRef = useRef<HTMLImageElement | null>(null);
+  const s1NearRef = useRef<HTMLImageElement | null>(null);
+
+  const s2SceneRef = useRef<HTMLImageElement | null>(null);
+  const s2MidRef = useRef<HTMLImageElement | null>(null);
+  const s2NearRef = useRef<HTMLImageElement | null>(null);
+
+  const s3SceneRef = useRef<HTMLImageElement | null>(null);
+  const s3MidRef = useRef<HTMLImageElement | null>(null);
+  const s3NearRef = useRef<HTMLImageElement | null>(null);
+
+  const s4SceneRef = useRef<HTMLImageElement | null>(null);
+  const s4MidRef = useRef<HTMLImageElement | null>(null);
+  const s4NearRef = useRef<HTMLImageElement | null>(null);
+
+  // Copy blocks
+  const c1Ref = useRef<HTMLDivElement | null>(null);
+  const c2Ref = useRef<HTMLDivElement | null>(null);
+  const c3Ref = useRef<HTMLDivElement | null>(null);
+  const c4Ref = useRef<HTMLDivElement | null>(null);
+
+  // Progress bar fill
+  const progressBarRef = useRef<HTMLDivElement | null>(null);
+  const railRef = useRef<HTMLDivElement | null>(null);
+
+  const [activeChapter, setActiveChapter] = useState(0);
+  const activeChapterRef = useRef(0);
+  const [videoReady, setVideoReady] = useState(false);
+
+  // Pointer parallax offsets
+  const pointerRef = useRef({ nx: 0, ny: 0 });
+  const currentProgressRef = useRef(0);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const forcedP = params.get("p");
+    const isScreenshot = params.get("screenshot") === "1";
+    const forcedReduced = params.get("reducedMotion") === "1";
+    const reduced =
+      forcedReduced ||
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    const applyScene = (p: number) => {
+      currentProgressRef.current = p;
+
+      const ch =
+        p < 0.23 ? 0 : p < 0.48 ? 1 : p < 0.73 ? 2 : 3;
+      if (ch !== activeChapterRef.current) {
+        activeChapterRef.current = ch;
+        setActiveChapter(ch);
+      }
+
+      if (progressBarRef.current) {
+        progressBarRef.current.style.transform = `scaleX(${clamp01(p)})`;
+      }
+      if (railRef.current) {
+        const showRail = p > 0.03;
+        railRef.current.style.opacity = showRail ? "1" : "0";
+        railRef.current.style.pointerEvents = showRail ? "auto" : "none";
+      }
+
+      const { nx, ny } = reduced ? { nx: 0, ny: 0 } : pointerRef.current;
+
+      // Transition windows (strictly one-way clip-path wipes, zero pre-wipe flashes)
+      const wipe2 = smoothstep(0.22, 0.29, p);
+      const wipe3 = smoothstep(0.47, 0.54, p);
+      const wipe4 = smoothstep(0.72, 0.79, p);
+
+      // Scene 1: active [0, 0.30]
+      if (s1WrapRef.current) {
+        const s1Visible = wipe2 < 0.999;
+        s1WrapRef.current.style.visibility = s1Visible ? "visible" : "hidden";
+      }
+      if (s1SceneRef.current && wipe2 < 0.999) {
+        const t1 = rangeProgress(0, 0.29, p);
+        const y = reduced ? 0 : -2 + t1 * 5;
+        const sc = reduced ? 1.08 : 1.08 + t1 * 0.05;
+        s1SceneRef.current.style.transform = `translate3d(${nx * -10}px, calc(${y}% + ${ny * -8}px), 0) scale(${sc})`;
+      }
+      if (s1MidRef.current && wipe2 < 0.999) {
+        const t1 = rangeProgress(0, 0.29, p);
+        const y = reduced ? 0 : 2 - t1 * 12;
+        s1MidRef.current.style.transform = `translate3d(${nx * 16}px, calc(${y}% + ${ny * 10}px), 0) scale(1.06)`;
+      }
+      if (s1NearRef.current && wipe2 < 0.999) {
+        const t1 = rangeProgress(0, 0.29, p);
+        const x = reduced ? 0 : -t1 * 16;
+        const y = reduced ? 0 : 2 - t1 * 18;
+        s1NearRef.current.style.transform = `translate3d(calc(${x}% + ${nx * 28}px), calc(${y}% + ${ny * 18}px), 0) scale(1.08)`;
+      }
+      if (c1Ref.current) {
+        const fadeOut = 1 - smoothstep(0.14, 0.22, p);
+        const y = reduced ? 0 : -smoothstep(0.06, 0.22, p) * 28;
+        c1Ref.current.style.opacity = String(fadeOut);
+        c1Ref.current.style.transform = `translate3d(0, ${y}px, 0)`;
+        c1Ref.current.style.visibility = fadeOut > 0.01 ? "visible" : "hidden";
+        c1Ref.current.style.pointerEvents = fadeOut > 0.5 ? "auto" : "none";
+      }
+
+      // Scene 2: active [0.22, 0.55], wipes in right-to-left
+      if (s2WrapRef.current) {
+        const s2Active = wipe2 > 0.001 && wipe3 < 0.999;
+        s2WrapRef.current.style.visibility = s2Active ? "visible" : "hidden";
+        const leftPct = (1 - wipe2) * 100;
+        s2WrapRef.current.style.clipPath =
+          wipe2 >= 0.999 ? "none" : `inset(0 0 0 ${leftPct.toFixed(2)}%)`;
+      }
+      if (s2SceneRef.current && wipe2 > 0.001 && wipe3 < 0.999) {
+        const t2 = rangeProgress(0.22, 0.54, p);
+        const x = reduced ? 0 : 2 - t2 * 4;
+        const sc = reduced ? 1.08 : 1.09 + t2 * 0.04;
+        s2SceneRef.current.style.transform = `translate3d(calc(${x}% + ${nx * -10}px), ${ny * -8}px, 0) scale(${sc})`;
+      }
+      if (s2MidRef.current && wipe2 > 0.001 && wipe3 < 0.999) {
+        const t2 = rangeProgress(0.22, 0.54, p);
+        const y = reduced ? 0 : 4 - t2 * 10;
+        s2MidRef.current.style.transform = `translate3d(${nx * 16}px, calc(${y}% + ${ny * 10}px), 0) scale(1.06)`;
+      }
+      if (s2NearRef.current && wipe2 > 0.001 && wipe3 < 0.999) {
+        const t2 = rangeProgress(0.22, 0.54, p);
+        const x = reduced ? 0 : 6 - t2 * 14;
+        s2NearRef.current.style.transform = `translate3d(calc(${x}% + ${nx * 28}px), ${ny * 18}px, 0) scale(1.08)`;
+      }
+      if (c2Ref.current) {
+        const fadeIn = smoothstep(0.25, 0.31, p);
+        const fadeOut = 1 - smoothstep(0.41, 0.48, p);
+        const op = Math.min(fadeIn, fadeOut);
+        const y = reduced ? 0 : (1 - fadeIn) * 18 - smoothstep(0.41, 0.48, p) * 20;
+        c2Ref.current.style.opacity = String(op);
+        c2Ref.current.style.transform = `translate3d(0, ${y}px, 0)`;
+        c2Ref.current.style.visibility = op > 0.01 ? "visible" : "hidden";
+      }
+
+      // Scene 3: active [0.47, 0.80], wipes in left-to-right
+      if (s3WrapRef.current) {
+        const s3Active = wipe3 > 0.001 && wipe4 < 0.999;
+        s3WrapRef.current.style.visibility = s3Active ? "visible" : "hidden";
+        const rightPct = (1 - wipe3) * 100;
+        s3WrapRef.current.style.clipPath =
+          wipe3 >= 0.999 ? "none" : `inset(0 ${rightPct.toFixed(2)}% 0 0)`;
+      }
+      if (s3SceneRef.current && wipe3 > 0.001 && wipe4 < 0.999) {
+        const t3 = rangeProgress(0.47, 0.79, p);
+        const x = reduced ? 0 : -2 + t3 * 4;
+        const sc = reduced ? 1.08 : 1.09 + t3 * 0.04;
+        s3SceneRef.current.style.transform = `translate3d(calc(${x}% + ${nx * -10}px), ${ny * -8}px, 0) scale(${sc})`;
+      }
+      if (s3MidRef.current && wipe3 > 0.001 && wipe4 < 0.999) {
+        const t3 = rangeProgress(0.47, 0.79, p);
+        const y = reduced ? 0 : 4 - t3 * 10;
+        s3MidRef.current.style.transform = `translate3d(${nx * 16}px, calc(${y}% + ${ny * 10}px), 0) scale(1.06)`;
+      }
+      if (s3NearRef.current && wipe3 > 0.001 && wipe4 < 0.999) {
+        const t3 = rangeProgress(0.47, 0.79, p);
+        const x = reduced ? 0 : -6 + t3 * 14;
+        s3NearRef.current.style.transform = `translate3d(calc(${x}% + ${nx * 28}px), ${ny * 18}px, 0) scale(1.08)`;
+      }
+      if (c3Ref.current) {
+        const fadeIn = smoothstep(0.5, 0.56, p);
+        const fadeOut = 1 - smoothstep(0.66, 0.73, p);
+        const op = Math.min(fadeIn, fadeOut);
+        const y = reduced ? 0 : (1 - fadeIn) * 18 - smoothstep(0.66, 0.73, p) * 20;
+        c3Ref.current.style.opacity = String(op);
+        c3Ref.current.style.transform = `translate3d(0, ${y}px, 0)`;
+        c3Ref.current.style.visibility = op > 0.01 ? "visible" : "hidden";
+      }
+
+      // Scene 4: active [0.72, 1.00], wipes in bottom-to-top
+      if (s4WrapRef.current) {
+        const s4Active = wipe4 > 0.001;
+        s4WrapRef.current.style.visibility = s4Active ? "visible" : "hidden";
+        const topPct = (1 - wipe4) * 100;
+        s4WrapRef.current.style.clipPath =
+          wipe4 >= 0.999 ? "none" : `inset(${topPct.toFixed(2)}% 0 0 0)`;
+      }
+      if (s4SceneRef.current && wipe4 > 0.001) {
+        const t4 = rangeProgress(0.72, 1.0, p);
+        const y = reduced ? 0 : 2 - t4 * 4;
+        const sc = reduced ? 1.08 : 1.08 + t4 * 0.05;
+        s4SceneRef.current.style.transform = `translate3d(${nx * -10}px, calc(${y}% + ${ny * -8}px), 0) scale(${sc})`;
+      }
+      if (s4MidRef.current && wipe4 > 0.001) {
+        const t4 = rangeProgress(0.72, 1.0, p);
+        const y = reduced ? 0 : 5 - t4 * 10;
+        s4MidRef.current.style.transform = `translate3d(${nx * 16}px, calc(${y}% + ${ny * 10}px), 0) scale(1.06)`;
+      }
+      if (s4NearRef.current && wipe4 > 0.001) {
+        const t4 = rangeProgress(0.72, 1.0, p);
+        const x = reduced ? 0 : 6 - t4 * 14;
+        s4NearRef.current.style.transform = `translate3d(calc(${x}% + ${nx * 28}px), ${ny * 18}px, 0) scale(1.08)`;
+      }
+      if (c4Ref.current) {
+        const fadeIn = smoothstep(0.75, 0.81, p);
+        c4Ref.current.style.opacity = String(fadeIn);
+        const y = reduced ? 0 : (1 - fadeIn) * 18;
+        c4Ref.current.style.transform = `translate3d(0, ${y}px, 0)`;
+        c4Ref.current.style.visibility = fadeIn > 0.01 ? "visible" : "hidden";
+        c4Ref.current.style.pointerEvents = fadeIn > 0.5 ? "auto" : "none";
+      }
+    };
+
+    // Warm-decode offscreen 4K layers after mount
+    const warmLayers = [
+      "/layers/s2-scene-3840.webp",
+      "/layers/s2-mid-3840.webp",
+      "/layers/s2-near-3840.webp",
+      "/layers/s3-scene-3840.webp",
+      "/layers/s3-mid-3840.webp",
+      "/layers/s3-near-3840.webp",
+      "/layers/s4-scene-3840.webp",
+      "/layers/s4-mid-3840.webp",
+      "/layers/s4-near-3840.webp",
+    ];
+    warmLayers.forEach((src) => {
+      const img = new window.Image();
+      img.src = src;
+      if (typeof img.decode === "function") {
+        img.decode().catch(() => {});
+      }
+    });
+
+    const initialP = forcedP !== null ? clamp01(parseFloat(forcedP) || 0) : 0;
+    applyScene(initialP);
+
+    let st: ScrollTrigger | undefined;
+    if (forcedP === null && trackRef.current) {
+      st = ScrollTrigger.create({
+        trigger: trackRef.current,
+        start: "top top",
+        end: "bottom bottom",
+        scrub: true,
+        onUpdate: (self) => {
+          applyScene(self.progress);
+        },
+      });
+    }
+
+    const onPointerMove = (e: PointerEvent) => {
+      if (reduced || e.pointerType !== "mouse") return;
+      pointerRef.current = {
+        nx: e.clientX / window.innerWidth - 0.5,
+        ny: e.clientY / window.innerHeight - 0.5,
+      };
+      applyScene(currentProgressRef.current);
+    };
+
+    window.addEventListener("pointermove", onPointerMove, { passive: true });
+
+    if (isScreenshot) {
+      Promise.all([
+        document.fonts?.ready ?? Promise.resolve(),
+        new Promise<void>((resolve) => {
+          const imgs = [s1SceneRef.current, s1MidRef.current, s1NearRef.current];
+          const check = () =>
+            imgs.every((el) => !el || (el.complete && el.naturalWidth > 0));
+          if (check()) return resolve();
+          const timer = setTimeout(resolve, 4000);
+          imgs.forEach((el) => {
+            el?.addEventListener(
+              "load",
+              () => {
+                if (check()) {
+                  clearTimeout(timer);
+                  resolve();
+                }
+              },
+              { once: true }
+            );
+          });
+        }),
+      ]).then(() => {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            document.body.id = "screenshot-ready";
+          });
+        });
+      });
+    }
+
+    return () => {
+      st?.kill();
+      window.removeEventListener("pointermove", onPointerMove);
+    };
+  }, []);
+
+  const jumpToChapter = (anchorP: number) => {
+    if (!trackRef.current) return;
+    const rect = trackRef.current.getBoundingClientRect();
+    const trackTop = window.scrollY + rect.top;
+    const scrollable = Math.max(1, trackRef.current.offsetHeight - window.innerHeight);
+    const targetTop = trackTop + anchorP * scrollable;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    if (lenisRef?.current) {
+      lenisRef.current.scrollTo(targetTop, { immediate: reduced, force: true });
+      return;
+    }
+
+    window.scrollTo({
+      top: targetTop,
+      behavior: reduced ? "auto" : "smooth",
+    });
+  };
+
+  return (
+    <section
+      id="story"
+      ref={trackRef}
+      className="relative h-[440vh] w-full bg-[#0A0E1A]"
+    >
+      <div
+        ref={stageRef}
+        className="sticky top-0 h-[100dvh] w-full overflow-hidden bg-[#0A0E1A]"
+      >
+        {/* Shared 16:9 cover-sized overscan container so all 3 planes stay proportional */}
+        <div className="pointer-events-none absolute left-1/2 top-1/2 h-[max(100dvh,calc(100vw*9/16))] w-[max(100vw,calc(100dvh*16/9))] -translate-x-1/2 -translate-y-1/2 overflow-hidden">
+          {/* SCENE 1: Opening Cover — Arc Trading Hall */}
+          <div ref={s1WrapRef} className="absolute inset-0 z-10">
+            <img
+              ref={s1SceneRef}
+              src="/layers/s1-scene-3840.webp"
+              alt="Vaulted nocturnal trading hall on Arc"
+              className="absolute inset-0 h-full w-full object-cover will-change-transform"
+            />
+            {/* Ambient VEO floor pulse loop blended into the trading hall floor */}
+            <video
+              autoPlay
+              loop
+              muted
+              playsInline
+              poster="/media/hero-poster.svg"
+              onCanPlay={() => setVideoReady(true)}
+              onError={() => setVideoReady(false)}
+              aria-hidden="true"
+              className={`absolute inset-0 h-full w-full object-cover mix-blend-screen transition-opacity duration-700 ${
+                videoReady ? "opacity-30" : "opacity-0"
+              }`}
+            >
+              <source src="/media/hero-loop.mp4" type="video/mp4" />
+            </video>
+
+            {/* Z-Sandwiched Opening Cover Content (between z-scene and z-mid/z-near, constrained to 100vw so mobile never clips) */}
+            <div
+              ref={c1Ref}
+              className="pointer-events-auto absolute inset-y-0 left-1/2 z-10 flex w-[100vw] -translate-x-1/2 flex-col items-center justify-start px-6 pt-[11dvh] text-center sm:pt-[14dvh]"
+            >
+              <div className="mx-auto w-full max-w-4xl">
+                <h1 className="font-display text-[clamp(2.15rem,min(6.4vw,10.5dvh),5.75rem)] font-bold leading-[0.98] tracking-[-0.03em] text-[#EAF0FF]">
+                  {CHAPTERS[0].headline.replace("USDC.", "")}
+                  <span className="pulse-gradient-text">USDC</span>.
+                </h1>
+                <p className="mx-auto mt-5 max-w-[54ch] text-[clamp(0.95rem,min(1.6vw,2.4dvh),1.125rem)] leading-[1.6] text-[#9AA6C0]">
+                  {CHAPTERS[0].body}
+                </p>
+                <div className="mt-7 flex flex-wrap items-center justify-center gap-6">
+                  <a
+                    href="https://app.pulsmarket.tech"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="cta-neon inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#34E5C0] to-[#F65FA9] px-7 py-3.5 text-[15px] font-semibold text-[#0A0E1A]"
+                  >
+                    <span>Open Puls App</span>
+                    <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+                  </a>
+                  <a
+                    href="https://www.youtube.com/watch?v=7DH5QBeeN5I"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="surface-transition inline-flex items-center gap-2 text-[14px] font-medium text-[#EAF0FF]/85 hover:text-[#34E5C0]"
+                  >
+                    <Play className="h-3.5 w-3.5 text-[#34E5C0]" aria-hidden="true" />
+                    <span>Watch demo</span>
+                  </a>
+                </div>
+                {metricsSlot ? (
+                  <div className="mt-6">{metricsSlot}</div>
+                ) : null}
+              </div>
+            </div>
+
+            <img
+              ref={s1MidRef}
+              src="/layers/s1-mid-3840.webp"
+              alt="Obsidian trading plinth midground"
+              className="pointer-events-none absolute inset-0 z-20 h-full w-full object-cover will-change-transform"
+            />
+            <img
+              ref={s1NearRef}
+              src="/layers/s1-near-3840.webp"
+              alt="Foreground architectural glass fin"
+              className="pointer-events-none absolute inset-0 z-30 h-full w-full object-cover will-change-transform"
+            />
+          </div>
+
+          {/* SCENE 2: Agent Colosseum */}
+          <div
+            ref={s2WrapRef}
+            className="invisible absolute inset-0 z-20"
+            style={{ clipPath: "inset(0 0 0 100%)" }}
+          >
+            <img
+              ref={s2SceneRef}
+              src="/layers/s2-scene-3840.webp"
+              alt="Circular nocturnal agent colosseum"
+              className="absolute inset-0 h-full w-full object-cover will-change-transform"
+            />
+            <img
+              ref={s2MidRef}
+              src="/layers/s2-mid-3840.webp"
+              alt="Stepped glass signal podium midground"
+              className="absolute inset-0 z-20 h-full w-full object-cover will-change-transform"
+            />
+            <img
+              ref={s2NearRef}
+              src="/layers/s2-near-3840.webp"
+              alt="Near-lens violet architectural frame"
+              className="absolute inset-0 z-30 h-full w-full object-cover will-change-transform"
+            />
+          </div>
+
+          {/* SCENE 3: Walrus Archive Vault */}
+          <div
+            ref={s3WrapRef}
+            className="invisible absolute inset-0 z-30"
+            style={{ clipPath: "inset(0 100% 0 0)" }}
+          >
+            <img
+              ref={s3SceneRef}
+              src="/layers/s3-scene-3840.webp"
+              alt="Subterranean cryptographic Walrus proof vault"
+              className="absolute inset-0 h-full w-full object-cover will-change-transform"
+            />
+            <img
+              ref={s3MidRef}
+              src="/layers/s3-mid-3840.webp"
+              alt="Basalt and frosted glass attestation plinth"
+              className="absolute inset-0 z-20 h-full w-full object-cover will-change-transform"
+            />
+            <img
+              ref={s3NearRef}
+              src="/layers/s3-near-3840.webp"
+              alt="Near-lens basalt pier foreground"
+              className="absolute inset-0 z-30 h-full w-full object-cover will-change-transform"
+            />
+          </div>
+
+          {/* SCENE 4: Observatory Finale */}
+          <div
+            ref={s4WrapRef}
+            className="invisible absolute inset-0 z-40"
+            style={{ clipPath: "inset(100% 0 0 0)" }}
+          >
+            <img
+              ref={s4SceneRef}
+              src="/layers/s4-scene-3840.webp"
+              alt="Nocturnal glass observatory overlooking calm horizon"
+              className="absolute inset-0 h-full w-full object-cover will-change-transform"
+            />
+            <img
+              ref={s4MidRef}
+              src="/layers/s4-mid-3840.webp"
+              alt="Brushed anodized slate parapet midground"
+              className="absolute inset-0 z-20 h-full w-full object-cover will-change-transform"
+            />
+            <img
+              ref={s4NearRef}
+              src="/layers/s4-near-3840.webp"
+              alt="Near-lens glass mullion foreground"
+              className="absolute inset-0 z-30 h-full w-full object-cover will-change-transform"
+            />
+          </div>
+        </div>
+
+        {/* Viewport-anchored calm copy pockets for Chapters 2, 3, and 4 */}
+        <div className="pointer-events-none absolute inset-0 z-50 mx-auto max-w-6xl px-6 sm:px-10">
+          {/* Chapter 2 Copy (upper-left calm sky of Colosseum) */}
+          <div
+            ref={c2Ref}
+            className="invisible absolute left-6 right-6 top-[13dvh] max-w-xl opacity-0 sm:left-10 sm:right-auto"
+          >
+            <h2 className="font-display text-[clamp(1.75rem,min(3.4vw,5.2dvh),2.85rem)] font-bold leading-[1.12] tracking-[-0.02em] text-[#EAF0FF]">
+              {CHAPTERS[1].headline}
+            </h2>
+            <p className="mt-4 max-w-[50ch] text-[clamp(0.95rem,min(1.5vw,2.2dvh),1.0625rem)] leading-[1.6] text-[#9AA6C0]">
+              {CHAPTERS[1].body}
+            </p>
+            <p className="mt-4 text-[14px] font-medium text-[#34E5C0]">
+              {CHAPTERS[1].detail}
+            </p>
+          </div>
+
+          {/* Chapter 3 Copy (upper-right calm negative space of Vault) */}
+          <div
+            ref={c3Ref}
+            className="invisible absolute left-6 right-6 top-[13dvh] max-w-xl opacity-0 sm:left-auto sm:right-10"
+          >
+            <h2 className="font-display text-[clamp(1.75rem,min(3.4vw,5.2dvh),2.85rem)] font-bold leading-[1.12] tracking-[-0.02em] text-[#EAF0FF]">
+              {CHAPTERS[2].headline}
+            </h2>
+            <p className="mt-4 max-w-[50ch] text-[clamp(0.95rem,min(1.5vw,2.2dvh),1.0625rem)] leading-[1.6] text-[#9AA6C0]">
+              {CHAPTERS[2].body}
+            </p>
+            <p className="mt-4 text-[14px] font-medium text-[#34E5C0]">
+              {CHAPTERS[2].detail}
+            </p>
+          </div>
+
+          {/* Chapter 4 Copy (upper-left calm horizon of Observatory) */}
+          <div
+            ref={c4Ref}
+            className="invisible absolute left-6 right-6 top-[13dvh] max-w-xl opacity-0 sm:left-10 sm:right-auto"
+          >
+            <h2 className="font-display text-[clamp(1.75rem,min(3.4vw,5.2dvh),2.85rem)] font-bold leading-[1.12] tracking-[-0.02em] text-[#EAF0FF]">
+              {CHAPTERS[3].headline}
+            </h2>
+            <p className="mt-4 max-w-[50ch] text-[clamp(0.95rem,min(1.5vw,2.2dvh),1.0625rem)] leading-[1.6] text-[#9AA6C0]">
+              {CHAPTERS[3].body}
+            </p>
+            <p className="mt-4 text-[14px] font-medium text-[#34E5C0]">
+              {CHAPTERS[3].detail}
+            </p>
+            <div className="mt-6">
+              <a
+                href="https://app.pulsmarket.tech"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="cta-neon inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#34E5C0] to-[#F65FA9] px-6 py-3 text-[14px] font-semibold text-[#0A0E1A]"
+              >
+                <span>Open Puls App</span>
+                <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+              </a>
+            </div>
+          </div>
+        </div>
+
+        {/* Minimal Chapter Progress Rail (hidden at p = 0 so cover stays pure, anchored to sticky stage) */}
+        <div
+          ref={railRef}
+          style={{ opacity: 0, pointerEvents: "none" }}
+          className="absolute bottom-6 left-1/2 z-50 -translate-x-1/2 transition-opacity duration-300"
+        >
+          <div className="flex flex-col items-center gap-2 rounded-full border border-[#303B54]/80 bg-[#0A0E1A]/80 px-4 py-2 backdrop-blur-md">
+            <div className="flex items-center gap-4 text-[13px] font-medium">
+              {CHAPTERS.map((ch, idx) => {
+                const isActive = idx === activeChapter;
+                return (
+                  <button
+                    key={ch.id}
+                    type="button"
+                    onClick={() => jumpToChapter(ch.anchorP)}
+                    aria-current={isActive ? "step" : undefined}
+                    className={`transition-colors duration-150 ${
+                      isActive
+                        ? "text-[#EAF0FF]"
+                        : "text-[#9AA6C0] hover:text-[#EAF0FF]"
+                    }`}
+                  >
+                    {ch.navLabel}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="h-[2px] w-full overflow-hidden rounded-full bg-[#222B40]">
+              <div
+                ref={progressBarRef}
+                style={{ transform: "scaleX(0)" }}
+                className="pulse-gradient-bg h-full w-full origin-left will-change-transform"
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}

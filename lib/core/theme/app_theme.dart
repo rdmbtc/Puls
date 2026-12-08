@@ -5,7 +5,8 @@ class PulsColors {
   // ── Brand — anchored on the LOGO (neon pulse: mint → pink on dark navy) ──
   static const brandPink = Color(0xFFEC4899); // primary brand (light)
   static const brandPinkDark = Color(0xFFF472B6); // primary brand (dark)
-  static const brandMint = Color(0xFF2DD4BF); // gradient partner / teal accent
+  static const pulsePink = Color(0xFFF65FA9); // pulse gradient end (DESIGN.md)
+  static const brandMint = Color(0xFF34E5C0); // pulse gradient start / Arc mint (DESIGN.md)
   static const brandWashLight = Color(0xFFFCE7F3); // pink wash (light surfaces)
   static const brandWashDark = Color(0xFF3B0A2A); // deep plum (dark surfaces)
 
@@ -278,7 +279,7 @@ class PulsTheme {
         iconTheme: IconThemeData(color: t.text, size: 22),
       ),
       cardTheme: CardThemeData(
-        color: t.surfaceRaised,
+        color: t.surface,
         elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(14),
@@ -413,10 +414,9 @@ class PulsTheme {
 
 /// The single card surface used by Feed and Portfolio.
 ///
-/// Deliberately *not* glass: a solid theme surface, one hairline border and one
-/// soft shadow. Depth comes from the shadow, accent from the brand — no white
-/// rim overlays, no black trays, no off-brand tints. [accent] tints the border
-/// and adds a brand glow (hover / swipe / "you won" states).
+/// Matte solid theme surface (`#121829` in dark) + `1px` hairline border
+/// (`#222B40` in dark). No neon glow shadows on cards — reserves glow strictly
+/// for primary CTAs and live pulse indicators per `brand/DESIGN.md`.
 BoxDecoration pulsCardDecoration(
   PulsThemeColors t, {
   double radius = 18,
@@ -426,46 +426,31 @@ BoxDecoration pulsCardDecoration(
   Color? borderColor,
   Color? fill,
 }) {
-  final glow = accent ?? t.brand;
+  final effectiveAccent = accent ?? t.brand;
   return BoxDecoration(
     color: fill ?? t.surface,
     borderRadius: BorderRadius.circular(radius),
     border: Border.all(
       color: borderColor ??
           (accent != null
-              ? glow.withValues(alpha: raised ? 0.55 : 0.35)
-              : raised
-                  ? t.brand.withValues(alpha: 0.45)
-                  : t.border),
+              ? effectiveAccent.withValues(alpha: raised ? 0.65 : 0.45)
+              : (raised ? t.borderStrong : t.border)),
     ),
-    boxShadow: [
-      BoxShadow(
-        color: isDark
-            ? Colors.black.withValues(alpha: raised ? 0.42 : 0.28)
-            : PulsColors.gray900.withValues(alpha: raised ? 0.09 : 0.05),
-        blurRadius: raised ? 26 : 16,
-        offset: Offset(0, raised ? 10 : 6),
-      ),
-      if (raised)
-        BoxShadow(
-          color: glow.withValues(alpha: 0.16),
-          blurRadius: 32,
-          offset: const Offset(0, 10),
-        ),
-    ],
+    boxShadow: isDark
+        ? null
+        : [
+            BoxShadow(
+              color: PulsColors.gray900.withValues(alpha: raised ? 0.07 : 0.04),
+              blurRadius: raised ? 16 : 8,
+              offset: Offset(0, raised ? 6 : 2),
+            ),
+          ],
   );
 }
 
 BoxDecoration cardDecoration(PulsThemeColors t, {double radius = 16}) =>
     BoxDecoration(
-      color: t.surfaceRaised,
+      color: t.surface,
       borderRadius: BorderRadius.circular(radius),
       border: Border.all(color: t.border),
-      boxShadow: [
-        BoxShadow(
-          color: const Color(0xFF0E1422).withValues(alpha: 0.05),
-          blurRadius: 8,
-          offset: const Offset(0, 2),
-        ),
-      ],
     );

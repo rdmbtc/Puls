@@ -636,25 +636,55 @@ class _OddsBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.puls;
+    final yesPct = (market.yesPrice * 100).round();
+    final noPct = 100 - yesPct;
     return Column(
       children: [
         Row(
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
           children: [
-            Text('Yes ${TradeMath.formatPrice(market.yesPrice)}',
-                style: TextStyle(
-                    color: t.yes,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 14,
-                    letterSpacing: -0.3,
-                    fontFeatures: PulsColors.tabularFigures)),
+            Text(
+              '$yesPct%',
+              style: TextStyle(
+                color: t.yes,
+                fontWeight: FontWeight.w800,
+                fontSize: 22,
+                letterSpacing: -0.6,
+                fontFeatures: PulsColors.tabularFigures,
+              ),
+            ),
+            const SizedBox(width: 6),
+            Text(
+              'YES · ${TradeMath.formatPrice(market.yesPrice)}',
+              style: TextStyle(
+                color: t.textMuted,
+                fontWeight: FontWeight.w600,
+                fontSize: 12,
+                fontFeatures: PulsColors.tabularFigures,
+              ),
+            ),
             const Spacer(),
-            Text('No ${TradeMath.formatPrice(market.noPrice)}',
-                style: TextStyle(
-                    color: t.no,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 14,
-                    letterSpacing: -0.3,
-                    fontFeatures: PulsColors.tabularFigures)),
+            Text(
+              '${TradeMath.formatPrice(market.noPrice)} · NO',
+              style: TextStyle(
+                color: t.textMuted,
+                fontWeight: FontWeight.w600,
+                fontSize: 12,
+                fontFeatures: PulsColors.tabularFigures,
+              ),
+            ),
+            const SizedBox(width: 6),
+            Text(
+              '$noPct%',
+              style: TextStyle(
+                color: t.no,
+                fontWeight: FontWeight.w800,
+                fontSize: 22,
+                letterSpacing: -0.6,
+                fontFeatures: PulsColors.tabularFigures,
+              ),
+            ),
           ],
         ),
         const SizedBox(height: 8),

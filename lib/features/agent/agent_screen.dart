@@ -215,6 +215,7 @@ class _AgentScreenState extends State<AgentScreen>
     with SingleTickerProviderStateMixin {
   late final TabController _tabController =
       TabController(length: 4, vsync: this);
+  final ValueNotifier<int> _proofTabNotifier = ValueNotifier<int>(0);
   final _client = http.Client();
   final _input = TextEditingController();
   final _budget = TextEditingController(text: '5');
@@ -264,6 +265,7 @@ class _AgentScreenState extends State<AgentScreen>
   }
 
   void _onTabChanged() {
+    if (mounted) setState(() {});
     if (!_tabController.indexIsChanging && _tabController.index == 1) {
       _resumeIfNeeded();
     }
@@ -337,6 +339,7 @@ class _AgentScreenState extends State<AgentScreen>
     _tabController.removeListener(_onTabChanged);
     _tabController.dispose();
     _client.close();
+    _proofTabNotifier.dispose();
     _input.dispose();
     _budget.dispose();
     _scroll.dispose();
@@ -623,6 +626,60 @@ class _AgentScreenState extends State<AgentScreen>
                 Tab(text: 'Proof'),
               ],
             ),
+            if (_tabController.index != 3)
+              WebLayout(
+                maxWidth: 760,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 2),
+                  child: InkWell(
+                    onTap: () {
+                      _proofTabNotifier.value = 2; // Walrus Proofs sub-tab
+                      _tabController.animateTo(3);
+                    },
+                    borderRadius: BorderRadius.circular(10),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: t.surface,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: t.border),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(Icons.verified_user_rounded,
+                              size: 14, color: t.yes),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Arc + Walrus Proofs · Inspect Blob IDs & Arcscan tx',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: t.textMuted,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            'View Proofs',
+                            style: TextStyle(
+                              color: t.yes,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(width: 2),
+                          Icon(Icons.arrow_forward_rounded,
+                              size: 13, color: t.yes),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             Expanded(
               child: TabBarView(
                 controller: _tabController,
@@ -631,7 +688,10 @@ class _AgentScreenState extends State<AgentScreen>
                   WebLayout(
                       maxWidth: 720, child: _started ? _chat(t) : _setup(t)),
                   const WebLayout(maxWidth: 720, child: SignalsMarketplace()),
-                  const WebLayout(maxWidth: 720, child: ProofView()),
+                  WebLayout(
+                    maxWidth: 720,
+                    child: ProofView(tabNotifier: _proofTabNotifier),
+                  ),
                 ],
               ),
             ),
@@ -1081,9 +1141,6 @@ class _AgentScreenState extends State<AgentScreen>
               ? null
               : Border.all(
                   color: disabled ? t.border : accent.withValues(alpha: 0.40)),
-          boxShadow: gradient && !disabled
-              ? PulsColors.neonGlow(color: PulsColors.brandPink)
-              : null,
         ),
         alignment: Alignment.center,
         child: Opacity(

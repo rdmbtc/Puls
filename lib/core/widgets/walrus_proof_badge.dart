@@ -214,6 +214,267 @@ class _MarketWalrusProofLoaderState extends State<MarketWalrusProofLoader> {
   }
 }
 
+/// Full **Arc + Walrus Proof** section for [MarketDetailScreen].
+///
+/// Always renders a matte `#121829` card with `1px` `#222B40` hairline border
+/// surfacing the Walrus Blob ID, Morse Entry ID, Arcscan tx/contract links,
+/// and the live client-side `Verify Proof (Walrus == Arc)` check.
+class ArcWalrusProofSection extends StatefulWidget {
+  const ArcWalrusProofSection({
+    super.key,
+    required this.marketId,
+    this.marketSlug = '',
+    this.contractAddress = '',
+    this.initialProof,
+  });
+
+  final String marketId;
+  final String marketSlug;
+  final String contractAddress;
+  final WalrusProofRecord? initialProof;
+
+  @override
+  State<ArcWalrusProofSection> createState() => _ArcWalrusProofSectionState();
+}
+
+class _ArcWalrusProofSectionState extends State<ArcWalrusProofSection> {
+  WalrusProofRecord? _proof;
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.initialProof != null) {
+      _proof = widget.initialProof;
+      _loading = false;
+    } else {
+      _load();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant ArcWalrusProofSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.marketId != widget.marketId ||
+        oldWidget.marketSlug != widget.marketSlug) {
+      _load();
+    }
+  }
+
+  Future<void> _load() async {
+    var proofs = await WalrusProofService.fetchMarketProofs(widget.marketId);
+    if (proofs.isEmpty &&
+        widget.marketSlug.isNotEmpty &&
+        widget.marketSlug != widget.marketId) {
+      proofs = await WalrusProofService.fetchMarketProofs(widget.marketSlug);
+    }
+    if (!mounted) return;
+    setState(() {
+      _proof = proofs.isNotEmpty ? proofs.last : null;
+      _loading = false;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.puls;
+    final proof = _proof;
+    final hasContract = widget.contractAddress.isNotEmpty;
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: t.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: t.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                proof != null
+                    ? Icons.verified_user_rounded
+                    : Icons.shield_outlined,
+                size: 16,
+                color: proof != null ? t.yes : t.textMuted,
+              ),
+              const SizedBox(width: 8),
+              Text(
+                'Arc + Walrus Proof',
+                style: TextStyle(
+                  color: t.text,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const Spacer(),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: proof != null ? t.yesBg : t.surfaceRaised,
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(
+                    color: proof != null
+                        ? t.yes.withValues(alpha: 0.35)
+                        : t.border,
+                  ),
+                ),
+                child: Text(
+                  _loading
+                      ? 'CHECKING'
+                      : (proof != null ? 'VERIFIED' : 'ARC TESTNET'),
+                  style: TextStyle(
+                    color: proof != null ? t.yes : t.textMuted,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.5,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (proof != null) ...[
+            if (proof.walrusBlobId.isNotEmpty) ...[
+              _ProofLinkRow(
+                label: 'Walrus Blob ID',
+                value: _shortId(proof.walrusBlobId, head: 10, tail: 8),
+                url: proof.walrusAggregatorUrl,
+                t: t,
+              ),
+              const SizedBox(height: 8),
+            ],
+            if (proof.morseEntryId.isNotEmpty)
+              _ProofLinkRow(
+                label: 'Morse Entry',
+                value: _shortId(proof.morseEntryId, head: 10, tail: 8),
+                url: proof.suiscanTxUrl,
+                t: t,
+              ),
+            if (proof.arcscanTxUrl != null) ...[
+              const SizedBox(height: 8),
+              _ProofLinkRow(
+                label: 'Arcscan Tx',
+                value: _shortId(
+                    proof.anchorTxHash ?? proof.betTxHash ?? '',
+                    head: 10,
+                    tail: 8),
+                url: proof.arcscanTxUrl,
+                t: t,
+              ),
+            ],
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: () => showWalrusVerifyDialog(context, proof),
+                icon: Icon(Icons.fingerprint_rounded, size: 16, color: t.yes),
+                label: Text(
+                  'Verify Proof (Walrus == Arc)',
+                  style: TextStyle(
+                    color: t.text,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                style: OutlinedButton.styleFrom(
+                  backgroundColor: t.surfaceRaised,
+                  side: BorderSide(color: t.borderStrong),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  padding: const EdgeInsets.symmetric(vertical: 11),
+                ),
+              ),
+            ),
+          ] else ...[
+            if (hasContract) ...[
+              _ProofLinkRow(
+                label: 'Arc Contract',
+                value: _shortId(widget.contractAddress, head: 10, tail: 8),
+                url:
+                    'https://testnet.arcscan.app/address/${widget.contractAddress}',
+                t: t,
+              ),
+              const SizedBox(height: 8),
+            ],
+            Text(
+              'Walrus blob proofs & Morse entries anchor automatically when autonomous AI agents trade or settle this market on Arc.',
+              style: TextStyle(
+                color: t.textMuted,
+                fontSize: 12,
+                height: 1.45,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _ProofLinkRow extends StatelessWidget {
+  const _ProofLinkRow({
+    required this.label,
+    required this.value,
+    required this.url,
+    required this.t,
+  });
+
+  final String label;
+  final String value;
+  final String? url;
+  final PulsThemeColors t;
+
+  @override
+  Widget build(BuildContext context) {
+    final row = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: t.surfaceRaised,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: t.border),
+      ),
+      child: Row(
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              color: t.textMuted,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const Spacer(),
+          Text(
+            value,
+            style: TextStyle(
+              color: t.text,
+              fontSize: 12,
+              fontFamily: PulsColors.fontMono,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+          if (url != null) ...[
+            const SizedBox(width: 6),
+            Icon(Icons.open_in_new_rounded, size: 13, color: t.yes),
+          ],
+        ],
+      ),
+    );
+    if (url == null) return row;
+    return InkWell(
+      onTap: () =>
+          launchUrl(Uri.parse(url!), mode: LaunchMode.externalApplication),
+      borderRadius: BorderRadius.circular(8),
+      child: row,
+    );
+  }
+}
+
 class _MonoChip extends StatelessWidget {
   const _MonoChip({
     required this.label,

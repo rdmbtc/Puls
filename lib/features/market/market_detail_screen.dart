@@ -17,6 +17,7 @@ import '../../core/widgets/animated_count.dart';
 import '../../core/widgets/tactile.dart';
 import '../../core/widgets/side_button.dart';
 import '../../core/widgets/gradient_text.dart';
+import '../../core/widgets/walrus_proof_badge.dart';
 import '../../core/utils/trade_math.dart';
 import '../../data/models/market.dart';
 import '../../data/polymarket/price_history_service.dart';
@@ -255,6 +256,14 @@ class _MarketDetailScreenState extends State<MarketDetailScreen> {
         ResolutionPanel(market: market),
         const SizedBox(height: 14),
 
+        // ── Arc + Walrus Proof ───────────────────────────────────────────
+        ArcWalrusProofSection(
+          marketId: market.id,
+          marketSlug: market.slug,
+          contractAddress: market.contractAddress ?? '',
+        ),
+        const SizedBox(height: 14),
+
         // ── Resolution date ──────────────────────────────────────────────
         _InfoRow(
           icon: Icons.calendar_today_rounded,
@@ -386,7 +395,7 @@ class _ProbabilityPanel extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: t.surfaceRaised,
+        color: t.surface,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: t.border),
       ),
@@ -679,7 +688,7 @@ class _ChartSectionState extends State<_ChartSection> {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: t.surfaceRaised,
+        color: t.surface,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: t.border),
       ),
@@ -913,7 +922,7 @@ class _BidAskPanel extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: t.surfaceRaised,
+        color: t.surface,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: t.border),
       ),

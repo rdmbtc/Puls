@@ -14,12 +14,5 @@ BoxDecoration sideButtonDecoration({
     color: bg,
     borderRadius: BorderRadius.circular(radius),
     border: Border.all(color: fg.withValues(alpha: isDark ? 0.34 : 0.24)),
-    boxShadow: [
-      BoxShadow(
-        color: fg.withValues(alpha: isDark ? 0.16 : 0.12),
-        blurRadius: 14,
-        offset: const Offset(0, 5),
-      ),
-    ],
   );
 }
