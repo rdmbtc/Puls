@@ -8,7 +8,6 @@ import '../../app/puls_app.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/shimmer_text.dart';
 import '../../core/widgets/puls_sheet.dart';
-import '../../core/widgets/puls_video_illustration.dart';
 import '../../core/config.dart' show backendUrl;
 import '../../data/models/market.dart';
 import 'trade_preview_sheet.dart';
@@ -168,12 +167,15 @@ class _AiCopilotSheetState extends State<AiCopilotSheet> {
             padding: const EdgeInsets.symmetric(horizontal: 20),
             child: Row(
               children: [
-                PulsVideoIllustration(
-                  asset: 'assets/illustrations/lucent-ai-helping-make-decisions-with-use-of-flowchart.mp4',
+                Container(
                   width: 36,
                   height: 36,
-                  borderRadius: 18,
-                  fallback: Icon(Icons.auto_awesome_rounded, size: 18, color: t.brand),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: t.borderStrong),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: Image.asset('assets/puls-pfp.png', fit: BoxFit.cover),
                 ),
                 const SizedBox(width: 12),
                 Expanded(

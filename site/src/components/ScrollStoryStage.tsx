@@ -102,6 +102,8 @@ export function ScrollStoryStage({ metricsSlot }: { metricsSlot?: ReactNode }) {
 
   // Copy blocks
   const c1Ref = useRef<HTMLDivElement | null>(null);
+  const c1Line1Ref = useRef<HTMLSpanElement | null>(null);
+  const c1Line2Ref = useRef<HTMLSpanElement | null>(null);
   const c2Ref = useRef<HTMLDivElement | null>(null);
   const c3Ref = useRef<HTMLDivElement | null>(null);
   const c4Ref = useRef<HTMLDivElement | null>(null);
@@ -109,6 +111,7 @@ export function ScrollStoryStage({ metricsSlot }: { metricsSlot?: ReactNode }) {
   // Progress bar fill
   const progressBarRef = useRef<HTMLDivElement | null>(null);
   const railRef = useRef<HTMLDivElement | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
 
   const [activeChapter, setActiveChapter] = useState(0);
   const activeChapterRef = useRef(0);
@@ -127,6 +130,9 @@ export function ScrollStoryStage({ metricsSlot }: { metricsSlot?: ReactNode }) {
     const reduced =
       forcedReduced ||
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (isScreenshot || reduced) {
+      c1Ref.current?.setAttribute("data-static-hero", "true");
+    }
 
     const applyScene = (p: number) => {
       currentProgressRef.current = p;
@@ -144,6 +150,7 @@ export function ScrollStoryStage({ metricsSlot }: { metricsSlot?: ReactNode }) {
       if (railRef.current) {
         const showRail = p > 0.03;
         railRef.current.style.opacity = showRail ? "1" : "0";
+        railRef.current.style.visibility = showRail ? "visible" : "hidden";
         railRef.current.style.pointerEvents = showRail ? "auto" : "none";
       }
 
@@ -155,9 +162,16 @@ export function ScrollStoryStage({ metricsSlot }: { metricsSlot?: ReactNode }) {
       const wipe4 = smoothstep(0.72, 0.79, p);
 
       // Scene 1: active [0, 0.30]
+      const s1Visible = wipe2 < 0.999;
       if (s1WrapRef.current) {
-        const s1Visible = wipe2 < 0.999;
         s1WrapRef.current.style.visibility = s1Visible ? "visible" : "hidden";
+      }
+      if (videoRef.current) {
+        if (reduced || !s1Visible || document.hidden) {
+          if (!videoRef.current.paused) videoRef.current.pause();
+        } else if (videoRef.current.paused) {
+          videoRef.current.play().catch(() => {});
+        }
       }
       if (s1SceneRef.current && wipe2 < 0.999) {
         const t1 = rangeProgress(0, 0.29, p);
@@ -167,8 +181,8 @@ export function ScrollStoryStage({ metricsSlot }: { metricsSlot?: ReactNode }) {
       }
       if (s1MidRef.current && wipe2 < 0.999) {
         const t1 = rangeProgress(0, 0.29, p);
-        const y = reduced ? 0 : 2 - t1 * 12;
-        s1MidRef.current.style.transform = `translate3d(${nx * 16}px, calc(${y}% + ${ny * 10}px), 0) scale(1.06)`;
+        const y = reduced ? 6 : 6 - t1 * 10;
+        s1MidRef.current.style.transform = `translate3d(${nx * 16}px, calc(${y}% + ${ny * 10}px), 0) scale(1.04)`;
       }
       if (s1NearRef.current && wipe2 < 0.999) {
         const t1 = rangeProgress(0, 0.29, p);
@@ -183,6 +197,13 @@ export function ScrollStoryStage({ metricsSlot }: { metricsSlot?: ReactNode }) {
         c1Ref.current.style.transform = `translate3d(0, ${y}px, 0)`;
         c1Ref.current.style.visibility = fadeOut > 0.01 ? "visible" : "hidden";
         c1Ref.current.style.pointerEvents = fadeOut > 0.5 ? "auto" : "none";
+        c1Ref.current.setAttribute("data-hero-offscreen", p >= 0.25 ? "true" : "false");
+      }
+      if (c1Line1Ref.current && c1Line2Ref.current) {
+        const allowSplit = !reduced && window.innerWidth >= 640;
+        const splitDrift = allowSplit ? smoothstep(0.02, 0.2, p) * 18 : 0;
+        c1Line1Ref.current.style.transform = `translate3d(${-splitDrift}px, 0, 0)`;
+        c1Line2Ref.current.style.transform = `translate3d(${splitDrift}px, 0, 0)`;
       }
 
       // Scene 2: active [0.22, 0.55], wipes in right-to-left
@@ -210,7 +231,7 @@ export function ScrollStoryStage({ metricsSlot }: { metricsSlot?: ReactNode }) {
         s2NearRef.current.style.transform = `translate3d(calc(${x}% + ${nx * 28}px), ${ny * 18}px, 0) scale(1.08)`;
       }
       if (c2Ref.current) {
-        const fadeIn = smoothstep(0.25, 0.31, p);
+        const fadeIn = smoothstep(0.27, 0.32, p);
         const fadeOut = 1 - smoothstep(0.41, 0.48, p);
         const op = Math.min(fadeIn, fadeOut);
         const y = reduced ? 0 : (1 - fadeIn) * 18 - smoothstep(0.41, 0.48, p) * 20;
@@ -244,7 +265,7 @@ export function ScrollStoryStage({ metricsSlot }: { metricsSlot?: ReactNode }) {
         s3NearRef.current.style.transform = `translate3d(calc(${x}% + ${nx * 28}px), ${ny * 18}px, 0) scale(1.08)`;
       }
       if (c3Ref.current) {
-        const fadeIn = smoothstep(0.5, 0.56, p);
+        const fadeIn = smoothstep(0.515, 0.565, p);
         const fadeOut = 1 - smoothstep(0.66, 0.73, p);
         const op = Math.min(fadeIn, fadeOut);
         const y = reduced ? 0 : (1 - fadeIn) * 18 - smoothstep(0.66, 0.73, p) * 20;
@@ -269,8 +290,8 @@ export function ScrollStoryStage({ metricsSlot }: { metricsSlot?: ReactNode }) {
       }
       if (s4MidRef.current && wipe4 > 0.001) {
         const t4 = rangeProgress(0.72, 1.0, p);
-        const y = reduced ? 0 : 5 - t4 * 10;
-        s4MidRef.current.style.transform = `translate3d(${nx * 16}px, calc(${y}% + ${ny * 10}px), 0) scale(1.06)`;
+        const y = reduced ? 6 : 8 - t4 * 4;
+        s4MidRef.current.style.transform = `translate3d(${nx * 16}px, calc(${y}% + ${ny * 10}px), 0) scale(1.08)`;
       }
       if (s4NearRef.current && wipe4 > 0.001) {
         const t4 = rangeProgress(0.72, 1.0, p);
@@ -278,7 +299,7 @@ export function ScrollStoryStage({ metricsSlot }: { metricsSlot?: ReactNode }) {
         s4NearRef.current.style.transform = `translate3d(calc(${x}% + ${nx * 28}px), ${ny * 18}px, 0) scale(1.08)`;
       }
       if (c4Ref.current) {
-        const fadeIn = smoothstep(0.75, 0.81, p);
+        const fadeIn = smoothstep(0.765, 0.815, p);
         c4Ref.current.style.opacity = String(fadeIn);
         const y = reduced ? 0 : (1 - fadeIn) * 18;
         c4Ref.current.style.transform = `translate3d(0, ${y}px, 0)`;
@@ -332,28 +353,36 @@ export function ScrollStoryStage({ metricsSlot }: { metricsSlot?: ReactNode }) {
       applyScene(currentProgressRef.current);
     };
 
+    const onVisibilityChange = () => {
+      applyScene(currentProgressRef.current);
+    };
+
     window.addEventListener("pointermove", onPointerMove, { passive: true });
+    document.addEventListener("visibilitychange", onVisibilityChange);
 
     if (isScreenshot) {
       Promise.all([
         document.fonts?.ready ?? Promise.resolve(),
         new Promise<void>((resolve) => {
-          const imgs = [s1SceneRef.current, s1MidRef.current, s1NearRef.current];
+          const imgs = [
+            s1SceneRef.current, s1MidRef.current, s1NearRef.current,
+            s2SceneRef.current, s2MidRef.current, s2NearRef.current,
+            s3SceneRef.current, s3MidRef.current, s3NearRef.current,
+            s4SceneRef.current, s4MidRef.current, s4NearRef.current,
+          ];
           const check = () =>
             imgs.every((el) => !el || (el.complete && el.naturalWidth > 0));
           if (check()) return resolve();
-          const timer = setTimeout(resolve, 4000);
+          const timer = setTimeout(resolve, 6000);
+          const onDone = () => {
+            if (check()) {
+              clearTimeout(timer);
+              resolve();
+            }
+          };
           imgs.forEach((el) => {
-            el?.addEventListener(
-              "load",
-              () => {
-                if (check()) {
-                  clearTimeout(timer);
-                  resolve();
-                }
-              },
-              { once: true }
-            );
+            el?.addEventListener("load", onDone, { once: true });
+            el?.addEventListener("error", onDone, { once: true });
           });
         }),
       ]).then(() => {
@@ -368,6 +397,7 @@ export function ScrollStoryStage({ metricsSlot }: { metricsSlot?: ReactNode }) {
     return () => {
       st?.kill();
       window.removeEventListener("pointermove", onPointerMove);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, []);
 
@@ -412,12 +442,29 @@ export function ScrollStoryStage({ metricsSlot }: { metricsSlot?: ReactNode }) {
             />
             {/* Ambient VEO floor pulse loop blended into the trading hall floor */}
             <video
+              ref={videoRef}
               autoPlay
               loop
               muted
               playsInline
               poster="/media/hero-poster.svg"
-              onCanPlay={() => setVideoReady(true)}
+              onCanPlay={(e) => {
+                setVideoReady(true);
+                const rm =
+                  new URLSearchParams(window.location.search).get("reducedMotion") === "1" ||
+                  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+                if (rm || currentProgressRef.current >= 0.29) {
+                  e.currentTarget.pause();
+                }
+              }}
+              onPlay={(e) => {
+                const rm =
+                  new URLSearchParams(window.location.search).get("reducedMotion") === "1" ||
+                  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+                if (rm || currentProgressRef.current >= 0.29) {
+                  e.currentTarget.pause();
+                }
+              }}
               onError={() => setVideoReady(false)}
               aria-hidden="true"
               className={`absolute inset-0 h-full w-full object-cover mix-blend-screen transition-opacity duration-700 ${
@@ -430,16 +477,41 @@ export function ScrollStoryStage({ metricsSlot }: { metricsSlot?: ReactNode }) {
             {/* Z-Sandwiched Opening Cover Content (between z-scene and z-mid/z-near, constrained to 100vw so mobile never clips) */}
             <div
               ref={c1Ref}
-              className="pointer-events-auto absolute inset-y-0 left-1/2 z-10 flex w-[100vw] -translate-x-1/2 flex-col items-center justify-start px-6 pt-[11dvh] text-center sm:pt-[14dvh]"
+              className="pointer-events-auto absolute inset-y-0 left-1/2 z-10 flex w-[100vw] -translate-x-1/2 flex-col items-center justify-start px-6 pt-[7dvh] text-center sm:pt-[8.5dvh]"
             >
-              <div className="mx-auto w-full max-w-4xl">
-                <h1 className="font-display text-[clamp(2.1rem,min(5.6vw,9.5dvh),5.15rem)] font-bold leading-[1.0] tracking-[-0.03em] text-[#EAF0FF]">
-                  Arc moves the{" "}
-                  <span className="pulse-gradient-text">USDC</span>.{" "}
-                  <br className="hidden sm:inline" />
-                  Walrus stores the reasoning.
+              <div className="mx-auto w-full max-w-5xl">
+                <h1 className="font-display text-[clamp(2rem,min(5.0vw,8.2dvh),4.75rem)] font-bold leading-[1.06] tracking-[-0.03em] text-[#EAF0FF]">
+                  <span
+                    ref={c1Line1Ref}
+                    className="inline-block will-change-transform"
+                  >
+                    <span className="inline-block overflow-hidden pb-2 -mb-2 align-bottom">
+                      <span className="hero-line-1 inline-block">
+                        Arc moves the{" "}
+                        <span className="relative inline-block text-[#34E5C0]">
+                          USDC
+                          <span
+                            aria-hidden="true"
+                            className="hero-usdc-rule absolute -bottom-0.5 left-0 right-0 h-[2px] rounded-full"
+                          />
+                        </span>
+                        .
+                      </span>
+                    </span>
+                  </span>
+                  <br />
+                  <span
+                    ref={c1Line2Ref}
+                    className="inline-block will-change-transform"
+                  >
+                    <span className="inline-block overflow-hidden pb-2 -mb-2 align-bottom">
+                      <span className="hero-line-2 inline-block">
+                        Walrus stores the reasoning.
+                      </span>
+                    </span>
+                  </span>
                 </h1>
-                <p className="mx-auto mt-5 max-w-[56ch] text-[clamp(0.95rem,min(1.55vw,2.3dvh),1.125rem)] leading-[1.6] text-[#9AA6C0]">
+                <p className="hero-sub-enter mx-auto mt-4 max-w-[58ch] text-[clamp(0.95rem,min(1.5vw,2.2dvh),1.125rem)] leading-[1.55] text-[#9AA6C0]">
                   <span className="font-semibold text-[#EAF0FF]">
                     Your browser proves they match.
                   </span>{" "}
@@ -447,12 +519,12 @@ export function ScrollStoryStage({ metricsSlot }: { metricsSlot?: ReactNode }) {
                   autonomous agents anchor every trade receipt and encrypted
                   forecast on Walrus via Morse.
                 </p>
-                <div className="mt-7 flex flex-wrap items-center justify-center gap-6">
+                <div className="hero-cta-enter mt-5 flex flex-wrap items-center justify-center gap-4">
                   <a
                     href="https://app.pulsmarket.tech"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="cta-neon inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#34E5C0] to-[#F65FA9] px-7 py-3.5 text-[15px] font-semibold text-[#0A0E1A]"
+                    className="cta-neon inline-flex items-center gap-2 rounded-xl bg-[#34E5C0] px-7 py-3 text-[15px] font-semibold text-[#0A0E1A] hover:bg-[#52EBD0]"
                   >
                     <span>Open Puls App</span>
                     <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
@@ -460,14 +532,14 @@ export function ScrollStoryStage({ metricsSlot }: { metricsSlot?: ReactNode }) {
                   <button
                     type="button"
                     onClick={() => setVideoModalOpen(true)}
-                    className="surface-transition inline-flex items-center gap-2 rounded-xl border border-[#303B54] bg-[#121829]/80 px-5 py-3.5 text-[14px] font-medium text-[#EAF0FF] hover:border-[#34E5C0] hover:text-[#34E5C0]"
+                    className="surface-transition inline-flex items-center gap-2 rounded-xl border border-[#303B54] bg-[#121829]/85 px-5 py-3 text-[14px] font-medium text-[#EAF0FF] hover:border-[#34E5C0] hover:text-[#34E5C0]"
                   >
                     <Play className="h-3.5 w-3.5 text-[#34E5C0]" aria-hidden="true" />
                     <span>Watch demo</span>
                   </button>
                 </div>
                 {metricsSlot ? (
-                  <div className="mt-6">{metricsSlot}</div>
+                  <div className="hero-metrics-enter mt-4">{metricsSlot}</div>
                 ) : null}
               </div>
             </div>
@@ -570,7 +642,7 @@ export function ScrollStoryStage({ metricsSlot }: { metricsSlot?: ReactNode }) {
           {/* Chapter 2 Copy (upper-left calm sky of Colosseum) */}
           <div
             ref={c2Ref}
-            className="invisible absolute left-6 right-6 top-[13dvh] max-w-xl opacity-0 sm:left-10 sm:right-auto"
+            className="invisible absolute left-6 right-6 top-[13dvh] max-w-xl opacity-0 max-sm:before:pointer-events-none max-sm:before:absolute max-sm:before:-inset-6 max-sm:before:-z-10 max-sm:before:bg-[radial-gradient(closest-side,rgba(10,14,26,0.8)_45%,rgba(10,14,26,0)_100%)] sm:left-10 sm:right-auto"
           >
             <h2 className="font-display text-[clamp(1.75rem,min(3.4vw,5.2dvh),2.85rem)] font-bold leading-[1.12] tracking-[-0.02em] text-[#EAF0FF]">
               {CHAPTERS[1].headline}
@@ -586,7 +658,7 @@ export function ScrollStoryStage({ metricsSlot }: { metricsSlot?: ReactNode }) {
           {/* Chapter 3 Copy (upper-right calm negative space of Vault) */}
           <div
             ref={c3Ref}
-            className="invisible absolute left-6 right-6 top-[13dvh] max-w-xl opacity-0 sm:left-auto sm:right-10"
+            className="invisible absolute left-6 right-6 top-[13dvh] max-w-xl opacity-0 max-sm:before:pointer-events-none max-sm:before:absolute max-sm:before:-inset-6 max-sm:before:-z-10 max-sm:before:bg-[radial-gradient(closest-side,rgba(10,14,26,0.8)_45%,rgba(10,14,26,0)_100%)] sm:left-auto sm:right-10"
           >
             <h2 className="font-display text-[clamp(1.75rem,min(3.4vw,5.2dvh),2.85rem)] font-bold leading-[1.12] tracking-[-0.02em] text-[#EAF0FF]">
               {CHAPTERS[2].headline}
@@ -602,7 +674,7 @@ export function ScrollStoryStage({ metricsSlot }: { metricsSlot?: ReactNode }) {
           {/* Chapter 4 Copy (upper-left calm horizon of Observatory) */}
           <div
             ref={c4Ref}
-            className="invisible absolute left-6 right-6 top-[13dvh] max-w-xl opacity-0 sm:left-10 sm:right-auto"
+            className="invisible absolute left-6 right-6 top-[13dvh] max-w-xl opacity-0 max-sm:before:pointer-events-none max-sm:before:absolute max-sm:before:-inset-6 max-sm:before:-z-10 max-sm:before:bg-[radial-gradient(closest-side,rgba(10,14,26,0.8)_45%,rgba(10,14,26,0)_100%)] sm:left-10 sm:right-auto"
           >
             <h2 className="font-display text-[clamp(1.75rem,min(3.4vw,5.2dvh),2.85rem)] font-bold leading-[1.12] tracking-[-0.02em] text-[#EAF0FF]">
               {CHAPTERS[3].headline}
@@ -618,7 +690,7 @@ export function ScrollStoryStage({ metricsSlot }: { metricsSlot?: ReactNode }) {
                 href="https://app.pulsmarket.tech"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="cta-neon inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#34E5C0] to-[#F65FA9] px-6 py-3 text-[14px] font-semibold text-[#0A0E1A]"
+                className="cta-neon inline-flex items-center gap-2 rounded-xl bg-[#34E5C0] px-6 py-3 text-[14px] font-semibold text-[#0A0E1A] hover:bg-[#52EBD0]"
               >
                 <span>Open Puls App</span>
                 <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
@@ -630,11 +702,11 @@ export function ScrollStoryStage({ metricsSlot }: { metricsSlot?: ReactNode }) {
         {/* Minimal Chapter Progress Rail (hidden at p = 0 so cover stays pure, anchored to sticky stage) */}
         <div
           ref={railRef}
-          style={{ opacity: 0, pointerEvents: "none" }}
+          style={{ opacity: 0, visibility: "hidden", pointerEvents: "none" }}
           className="absolute bottom-6 left-1/2 z-50 -translate-x-1/2 transition-opacity duration-300"
         >
-          <div className="flex flex-col items-center gap-2 rounded-full border border-[#303B54]/80 bg-[#0A0E1A]/80 px-4 py-2 backdrop-blur-md">
-            <div className="flex items-center gap-4 text-[13px] font-medium">
+          <div className="flex flex-col items-center gap-1.5 rounded-full border border-[#303B54]/80 bg-[#0A0E1A]/92 px-3 py-2 backdrop-blur-md">
+            <div className="flex items-center gap-1 text-[13px] font-medium">
               {CHAPTERS.map((ch, idx) => {
                 const isActive = idx === activeChapter;
                 return (
@@ -643,7 +715,7 @@ export function ScrollStoryStage({ metricsSlot }: { metricsSlot?: ReactNode }) {
                     type="button"
                     onClick={() => jumpToChapter(ch.anchorP)}
                     aria-current={isActive ? "step" : undefined}
-                    className={`transition-colors duration-150 ${
+                    className={`rounded-full px-2.5 py-0.5 transition-colors duration-150 ${
                       isActive
                         ? "text-[#EAF0FF]"
                         : "text-[#9AA6C0] hover:text-[#EAF0FF]"

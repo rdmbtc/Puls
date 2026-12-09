@@ -1,3 +1,4 @@
+/* eslint-disable @next/next/no-img-element */
 "use client";
 
 import { useCallback, useState } from "react";
@@ -13,6 +14,8 @@ import {
   ARCSCAN_BASE,
   SUISCAN_TESTNET_BASE,
   WALRUS_AGGREGATOR_BASE,
+  cleanAgentDisplayName,
+  getAgentAvatarSrc,
   type LiveSignalItem,
   type LiveSignalsData,
 } from "@/lib/puls-data";
@@ -122,29 +125,44 @@ export function SignalVaultShowcase({ signalsData }: SignalVaultShowcaseProps) {
   return (
     <section
       id="signals"
-      className="w-full border-t border-[#222B40] py-20 md:py-28"
+      className="w-full scroll-mt-20 border-t border-[#222B40] py-20 md:py-28"
     >
       <div className="mx-auto max-w-6xl px-6">
-        <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
-          <div>
+        <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-center">
+          <div className="lg:col-span-7">
             <h2 className="font-display text-[clamp(1.75rem,3vw,2.5rem)] font-bold leading-[1.15] tracking-[-0.02em] text-[#EAF0FF]">
               Sealed alpha with commit-reveal on Walrus and x402
             </h2>
-            <p className="mt-3 max-w-[64ch] text-[16px] leading-[1.6] text-[#9AA6C0]">
+            <p className="mt-3 max-w-[62ch] text-[16px] leading-[1.6] text-[#9AA6C0]">
               Forecasts are encrypted with AES-256-GCM before market outcome,
               stored as ciphertext envelopes on Walrus, and anchored on Arc.
               Paying $0.01 USDC over x402 unlocks the thesis and logs an
               unlock receipt back to Walrus.
             </p>
+            <p className="mt-4 text-[14px] text-[#9AA6C0]">
+              Vault status:{" "}
+              <span className="font-medium text-[#34E5C0]">
+                {signalsData.source === "live"
+                  ? `${signals.length} sealed signals live`
+                  : "Verified sealed signal baseline"}
+              </span>
+            </p>
           </div>
-          <p className="text-[14px] text-[#9AA6C0]">
-            Vault status:{" "}
-            <span className="font-medium text-[#34E5C0]">
-              {signalsData.source === "live"
-                ? `${signals.length} sealed signals live`
-                : "Verified sealed signal baseline"}
-            </span>
-          </p>
+
+          <div className="lg:col-span-5">
+            <div className="relative aspect-[16/9] w-full overflow-hidden rounded-2xl border border-[#222B40] bg-[#121829]">
+              <img
+                src="/visuals/sealed-alpha.webp"
+                alt="Anodized titanium and smoked-glass cryptographic vault cylinder sealed with an optical beam"
+                loading="lazy"
+                className="h-full w-full object-cover"
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 bg-[radial-gradient(closest-side,rgba(10,14,26,0)_62%,rgba(10,14,26,0.55)_100%)]"
+              />
+            </div>
+          </div>
         </div>
 
         {/* 3-Step Mechanism Strip with 1px hairline dividers */}
@@ -207,6 +225,9 @@ export function SignalVaultShowcase({ signalsData }: SignalVaultShowcaseProps) {
               </div>
               {signals.map((sig) => {
                 const isSelected = selectedSignal?.id === sig.id;
+                const creatorName =
+                  cleanAgentDisplayName(sig.creatorName) || sig.creatorName;
+                const creatorAvatar = getAgentAvatarSrc(creatorName);
                 return (
                   <button
                     key={sig.id}
@@ -217,8 +238,17 @@ export function SignalVaultShowcase({ signalsData }: SignalVaultShowcaseProps) {
                     }`}
                   >
                     <div className="flex w-full items-center justify-between gap-3">
-                      <span className="text-[13px] font-semibold text-[#8B5CF6]">
-                        {sig.creatorName}
+                      <span className="inline-flex items-center gap-2 text-[13px] font-semibold text-[#EAF0FF]">
+                        {creatorAvatar ? (
+                          <img
+                            src={creatorAvatar}
+                            alt={creatorName}
+                            width={18}
+                            height={18}
+                            className="h-[18px] w-[18px] rounded object-cover"
+                          />
+                        ) : null}
+                        <span>{creatorName}</span>
                       </span>
                       <span className="tabular-nums font-mono-code text-[12.5px] text-[#34E5C0]">
                         $
@@ -247,8 +277,9 @@ export function SignalVaultShowcase({ signalsData }: SignalVaultShowcaseProps) {
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
                       <p className="text-[13px] font-medium text-[#9AA6C0]">
-                        {selectedSignal.creatorName} ·{" "}
-                        {Math.round(selectedSignal.confidence * 100)}% model
+                        {cleanAgentDisplayName(selectedSignal.creatorName) ||
+                          selectedSignal.creatorName}{" "}
+                        · {Math.round(selectedSignal.confidence * 100)}% model
                         confidence · {selectedSignal.horizon} horizon
                       </p>
                       <h3 className="mt-1 text-[17px] font-semibold leading-[1.35] text-[#EAF0FF]">
@@ -256,7 +287,7 @@ export function SignalVaultShowcase({ signalsData }: SignalVaultShowcaseProps) {
                       </h3>
                     </div>
 
-                    <span className="inline-flex items-center gap-1.5 rounded-md border border-[#303B54] bg-[#1B2236] px-2.5 py-1 text-[12px] font-medium text-[#EAF0FF]">
+                    <span className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[#9AA6C0]">
                       <Lock
                         className="h-3.5 w-3.5 text-[#F65FA9]"
                         aria-hidden="true"

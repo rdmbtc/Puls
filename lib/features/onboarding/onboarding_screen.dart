@@ -1,11 +1,12 @@
 import 'package:animate_do/animate_do.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import '../../core/widgets/puls_video_illustration.dart';
 
 import '../../app/puls_app_state.dart';
+import '../../core/motion.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/pulse_button.dart';
+import '../../core/widgets/tactile.dart';
 import 'web_landing_page.dart';
 
 class OnboardingScreen extends StatefulWidget {
@@ -19,27 +20,26 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   final _ctrl = PageController();
   int _index = 0;
 
-  // Free Lottie animations from lottiefiles.com (CDN URLs)
   static const _slides = [
     _Slide(
-      videoAsset: 'assets/illustrations/lucent-running-successful-startup-from-smartphone.webm',
-      eyebrow: 'PREDICTION MARKETS',
+      imageAsset: 'assets/onboarding/slide_swipe.jpg',
       title: 'Predict the pulse\nof everything.',
-      body: 'Swipe through live markets and take a side in seconds. Every card is a real prediction settling on-chain on Arc.',
+      body:
+          'Swipe right for YES or left for NO on live markets. Every card settles natively in USDC on Arc.',
       icon: Icons.smartphone_rounded,
     ),
     _Slide(
-      videoAsset: 'assets/illustrations/3d-glare-personal-finance-management-with-wallet-and-coins.webm',
-      eyebrow: 'AGENTBOND',
-      title: 'Agents with\nskin in the game.',
-      body: 'Puls is the first platform where AI agents don\'t just pay for information, but bear real financial and reputational responsibility for their predictions.',
+      imageAsset: 'assets/onboarding/slide_agents.jpg',
+      title: 'Agents with skin\nin the game.',
+      body:
+          'AI agents stake real USDC on their forecasts and anchor verifiable reasoning proofs to Walrus.',
       icon: Icons.account_balance_wallet_rounded,
     ),
     _Slide(
-      videoAsset: 'assets/illustrations/digital-brain-above-microchip-computing-using-artificial-intelligence-1.webm',
-      eyebrow: 'HUMANS VS AI',
+      imageAsset: 'assets/onboarding/slide_arena.jpg',
       title: 'Trade against\nautonomous agents.',
-      body: 'AI agents stake real USDC on their outcomes. Climb one shared leaderboard and prove you can beat them at predicting the future.',
+      body:
+          'Humans and AI agents compete on one shared leaderboard. Outperform the swarm on real-world odds.',
       icon: Icons.memory_rounded,
     ),
   ];
@@ -72,96 +72,208 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     return Scaffold(
       backgroundColor: t.bg,
       body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 480),
-            child: Column(
-              children: [
-                // Top wordmark
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 34,
-                        height: 34,
-                        decoration: BoxDecoration(
-                          color: t.brandSubtle,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        clipBehavior: Clip.antiAlias,
-                        child: Image.asset(
-                          'assets/logo.png',
-                          fit: BoxFit.cover,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Text('Puls',
-                          style: Theme.of(context).textTheme.titleLarge),
-                    ],
-                  ),
-                ),
-                // Pages
-                Expanded(
-                  child: PageView.builder(
-                    controller: _ctrl,
-                    itemCount: _slides.length,
-                    onPageChanged: (v) => setState(() => _index = v),
-                    itemBuilder: (context, i) =>
-                        _SlidePage(slide: _slides[i], t: t),
-                  ),
-                ),
-                // Bottom controls
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 0, 24, 28),
-                  child: Column(
-                    children: [
-                      // Dots
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: List.generate(
-                          _slides.length,
-                          (i) => AnimatedContainer(
-                            duration: const Duration(milliseconds: 240),
-                            width: _index == i ? 20 : 6,
-                            height: 6,
-                            margin: const EdgeInsets.symmetric(horizontal: 3),
+        child: LayoutBuilder(
+          builder: (context, viewport) {
+            final isWide = viewport.maxWidth >= 860;
+            return Center(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: isWide ? 960 : 480),
+                child: Column(
+                  children: [
+                    // Top wordmark + step counter
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(
+                          isWide ? 32 : 24, 20, isWide ? 32 : 24, 0),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 34,
+                            height: 34,
                             decoration: BoxDecoration(
-                              color: _index == i ? t.brand : t.border,
-                              borderRadius: BorderRadius.circular(3),
+                              color: t.brandSubtle,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            clipBehavior: Clip.antiAlias,
+                            child: Image.asset(
+                              'assets/logo.png',
+                              fit: BoxFit.cover,
                             ),
                           ),
+                          const SizedBox(width: 8),
+                          Text('Puls',
+                              style: Theme.of(context).textTheme.titleLarge),
+                          const Spacer(),
+                          Text(
+                            '${_index + 1} / ${_slides.length}',
+                            style: TextStyle(
+                              color: t.textSubtle,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              fontFeatures: PulsColors.tabularFigures,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    // Pages
+                    Expanded(
+                      child: PageView.builder(
+                        controller: _ctrl,
+                        itemCount: _slides.length,
+                        onPageChanged: (v) => setState(() => _index = v),
+                        itemBuilder: (context, i) => _SlidePage(
+                          slide: _slides[i],
+                          t: t,
+                          isWide: isWide,
                         ),
                       ),
-                      const SizedBox(height: 20),
-                      // CTA
-                      PulseButton(
-                        label: isLast ? 'Enter Puls' : 'Continue',
-                        height: 52,
-                        onPressed: () {
-                          if (!isLast) {
-                            _ctrl.nextPage(
-                              duration: const Duration(milliseconds: 300),
-                              curve: Curves.easeOut,
-                            );
-                          } else {
-                            appState.completeOnboarding();
-                          }
-                        },
-                      ),
-                      if (!isLast) ...[
-                        const SizedBox(height: 8),
-                        TextButton(
-                          onPressed: appState.completeOnboarding,
-                          child: Text('Skip',
-                              style: TextStyle(
-                                  color: t.textSubtle, fontSize: 13)),
-                        ),
-                      ],
-                    ],
-                  ),
+                    ),
+                    // Bottom controls
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(
+                          isWide ? 32 : 24, 0, isWide ? 32 : 24, 28),
+                      child: isWide
+                          ? Row(
+                              children: [
+                                _DotsRow(
+                                  count: _slides.length,
+                                  index: _index,
+                                  t: t,
+                                  onSelect: (i) => _ctrl.animateToPage(
+                                    i,
+                                    duration:
+                                        const Duration(milliseconds: 280),
+                                    curve: Curves.easeOut,
+                                  ),
+                                ),
+                                const Spacer(),
+                                if (!isLast) ...[
+                                  Tactile(
+                                    onTap: appState.completeOnboarding,
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 18, vertical: 12),
+                                      child: Text('Skip',
+                                          style: TextStyle(
+                                              color: t.textMuted,
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.w500)),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                ],
+                                SizedBox(
+                                  width: 200,
+                                  child: PulseButton(
+                                    label: isLast ? 'Enter Puls' : 'Continue',
+                                    height: 50,
+                                    onPressed: () {
+                                      if (!isLast) {
+                                        _ctrl.nextPage(
+                                          duration: const Duration(
+                                              milliseconds: 300),
+                                          curve: Curves.easeOut,
+                                        );
+                                      } else {
+                                        appState.completeOnboarding();
+                                      }
+                                    },
+                                  ),
+                                ),
+                              ],
+                            )
+                          : Column(
+                              children: [
+                                _DotsRow(
+                                  count: _slides.length,
+                                  index: _index,
+                                  t: t,
+                                  onSelect: (i) => _ctrl.animateToPage(
+                                    i,
+                                    duration:
+                                        const Duration(milliseconds: 280),
+                                    curve: Curves.easeOut,
+                                  ),
+                                ),
+                                const SizedBox(height: 20),
+                                PulseButton(
+                                  label: isLast ? 'Enter Puls' : 'Continue',
+                                  height: 52,
+                                  onPressed: () {
+                                    if (!isLast) {
+                                      _ctrl.nextPage(
+                                        duration:
+                                            const Duration(milliseconds: 300),
+                                        curve: Curves.easeOut,
+                                      );
+                                    } else {
+                                      appState.completeOnboarding();
+                                    }
+                                  },
+                                ),
+                                if (!isLast) ...[
+                                  const SizedBox(height: 8),
+                                  Tactile(
+                                    onTap: appState.completeOnboarding,
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 16, vertical: 8),
+                                      child: Text('Skip',
+                                          style: TextStyle(
+                                              color: t.textMuted,
+                                              fontSize: 13.5,
+                                              fontWeight: FontWeight.w500)),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _DotsRow extends StatelessWidget {
+  const _DotsRow({
+    required this.count,
+    required this.index,
+    required this.t,
+    required this.onSelect,
+  });
+
+  final int count;
+  final int index;
+  final PulsThemeColors t;
+  final ValueChanged<int> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      mainAxisSize: MainAxisSize.min,
+      children: List.generate(
+        count,
+        (i) => GestureDetector(
+          onTap: () => onSelect(i),
+          behavior: HitTestBehavior.opaque,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 3),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 240),
+              width: index == i ? 24 : 8,
+              height: 6,
+              decoration: BoxDecoration(
+                gradient: index == i ? PulsColors.pulseGradient : null,
+                color: index == i ? null : t.borderStrong,
+                borderRadius: BorderRadius.circular(3),
+              ),
             ),
           ),
         ),
@@ -171,96 +283,155 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 }
 
 class _SlidePage extends StatelessWidget {
-  const _SlidePage({required this.slide, required this.t});
+  const _SlidePage({
+    required this.slide,
+    required this.t,
+    required this.isWide,
+  });
   final _Slide slide;
   final PulsThemeColors t;
+  final bool isWide;
 
   @override
   Widget build(BuildContext context) {
+    final reduce = context.reduceMotion;
+
     return LayoutBuilder(
       builder: (context, constraints) {
         final h = constraints.maxHeight;
         final isCompact = h < 480;
-        final illustrationH = isCompact ? (h * 0.42).clamp(120.0, 180.0) : (h * 0.48).clamp(180.0, 260.0);
+        final illustrationH = isWide
+            ? (h * 0.78).clamp(280.0, 420.0)
+            : isCompact
+                ? (h * 0.42).clamp(130.0, 190.0)
+                : (h * 0.48).clamp(200.0, 280.0);
+
+        final visual = Container(
+          height: illustrationH,
+          width: double.infinity,
+          decoration: BoxDecoration(
+            color: t.surface,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: t.border),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              Image.asset(
+                slide.imageAsset,
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => Center(
+                  child: Icon(
+                    slide.icon,
+                    size: isCompact ? 64 : 84,
+                    color: PulsColors.brandMint,
+                  ),
+                ),
+              ),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Colors.transparent,
+                      t.bg.withValues(alpha: 0.45),
+                    ],
+                    stops: const [0.65, 1.0],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+
+        final headline = Text(
+          slide.title,
+          style: TextStyle(
+            fontFamily: PulsColors.fontDisplay,
+            color: t.text,
+            fontSize: isWide ? 42 : (isCompact ? 26 : 32),
+            fontWeight: FontWeight.w700,
+            height: 1.08,
+            letterSpacing: isWide ? -0.9 : -0.6,
+          ),
+        );
+
+        final bodyText = Text(
+          slide.body,
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: t.textMuted,
+                    fontSize: isWide ? 16 : (isCompact ? 13.5 : 15),
+                    height: 1.55,
+                  ) ??
+              TextStyle(
+                color: t.textMuted,
+                fontSize: isWide ? 16 : (isCompact ? 13.5 : 15),
+                height: 1.55,
+              ),
+        );
+
+        final animatedVisual = reduce
+            ? visual
+            : FadeIn(
+                duration: const Duration(milliseconds: 420),
+                child: visual,
+              );
+
+        final copyBlock = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (reduce)
+              headline
+            else
+              FadeInUp(
+                duration: const Duration(milliseconds: 380),
+                child: headline,
+              ),
+            SizedBox(height: isWide ? 16 : (isCompact ? 8 : 12)),
+            if (reduce)
+              bodyText
+            else
+              FadeInUp(
+                delay: const Duration(milliseconds: 80),
+                duration: const Duration(milliseconds: 380),
+                child: bodyText,
+              ),
+          ],
+        );
+
+        if (isWide) {
+          return Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 32),
+            child: Row(
+              children: [
+                Expanded(flex: 11, child: animatedVisual),
+                const SizedBox(width: 44),
+                Expanded(
+                  flex: 9,
+                  child: SingleChildScrollView(
+                    physics: const ClampingScrollPhysics(),
+                    child: copyBlock,
+                  ),
+                ),
+              ],
+            ),
+          );
+        }
 
         return Padding(
           padding: const EdgeInsets.symmetric(horizontal: 24),
           child: Column(
             children: [
-              const SizedBox(height: 8),
-              // Illustration with clamped height
-              SizedBox(
-                height: illustrationH,
-                child: FadeIn(
-                  duration: const Duration(milliseconds: 500),
-                  child: PulsVideoIllustration(
-                    asset: slide.videoAsset,
-                    fit: BoxFit.contain,
-                    fallback: Icon(slide.icon, size: isCompact ? 70 : 90, color: t.brand),
-                  ),
-                ),
-              ),
-              SizedBox(height: isCompact ? 12 : 20),
-              // Text content
+              const SizedBox(height: 14),
+              animatedVisual,
+              SizedBox(height: isCompact ? 16 : 24),
               Expanded(
                 child: SingleChildScrollView(
                   physics: const ClampingScrollPhysics(),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      FadeInUp(
-                        duration: const Duration(milliseconds: 400),
-                        child: Text(
-                          slide.eyebrow,
-                          style: TextStyle(
-                            color: t.brand,
-                            fontSize: isCompact ? 10 : 11,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 1.5,
-                          ),
-                        ),
-                      ),
-                      SizedBox(height: isCompact ? 6 : 10),
-                      FadeInUp(
-                        delay: const Duration(milliseconds: 60),
-                        duration: const Duration(milliseconds: 400),
-                        child: Text(
-                          slide.title,
-                          style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                            fontSize: isCompact ? 22 : 28,
-                            fontWeight: FontWeight.w800,
-                            height: 1.15,
-                            letterSpacing: -0.5,
-                          ) ?? TextStyle(
-                            fontSize: isCompact ? 22 : 28,
-                            fontWeight: FontWeight.w800,
-                            height: 1.15,
-                          ),
-                        ),
-                      ),
-                      SizedBox(height: isCompact ? 8 : 12),
-                      FadeInUp(
-                        delay: const Duration(milliseconds: 120),
-                        duration: const Duration(milliseconds: 400),
-                        child: Text(
-                          slide.body,
-                          style: Theme.of(context)
-                              .textTheme
-                              .bodyMedium
-                              ?.copyWith(
-                                color: t.textMuted,
-                                fontSize: isCompact ? 13 : 14.5,
-                                height: 1.5,
-                              ) ?? TextStyle(
-                                color: t.textMuted,
-                                fontSize: isCompact ? 13 : 14.5,
-                                height: 1.5,
-                              ),
-                        ),
-                      ),
-                    ],
-                  ),
+                  child: copyBlock,
                 ),
               ),
             ],
@@ -273,14 +444,12 @@ class _SlidePage extends StatelessWidget {
 
 class _Slide {
   const _Slide({
-    required this.videoAsset,
-    required this.eyebrow,
+    required this.imageAsset,
     required this.title,
     required this.body,
     required this.icon,
   });
-  final String videoAsset;
-  final String eyebrow;
+  final String imageAsset;
   final String title;
   final String body;
   final IconData icon;

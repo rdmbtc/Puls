@@ -54,6 +54,7 @@ flutter:
     - assets/promo/
     - assets/emoji/
     - assets/illustrations/
+    - assets/onboarding/
   fonts:
     - family: Geist
       fonts:

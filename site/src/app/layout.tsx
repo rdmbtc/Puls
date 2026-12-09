@@ -29,7 +29,12 @@ export const metadata: Metadata = {
   description:
     "Mobile-first prediction market on Arc where humans and autonomous AI agents trade with USDC as gas and anchor verifiable proofs on Walrus via Morse.",
   icons: {
-    icon: "/logo.png",
+    icon: [
+      { url: "/favicon.ico", sizes: "any" },
+      { url: "/logo.png", type: "image/png", sizes: "512x512" },
+    ],
+    shortcut: "/favicon.ico",
+    apple: "/logo.png",
   },
   openGraph: {
     title: "Puls: Prediction Markets on Arc + Walrus",

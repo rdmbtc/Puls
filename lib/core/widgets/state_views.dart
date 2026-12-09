@@ -15,6 +15,7 @@ class PulsEmptyState extends StatelessWidget {
     required this.title,
     this.icon = Icons.inbox_rounded,
     this.iconWidget,
+    this.illustrationAsset,
     this.message,
     this.actionLabel,
     this.onAction,
@@ -25,11 +26,15 @@ class PulsEmptyState extends StatelessWidget {
   /// Headline (e.g. "No saved markets").
   final String title;
 
-  /// Leading glyph shown in the brand-tinted chip. Ignored if [iconWidget] set.
+  /// Leading glyph shown in the matte icon chip. Ignored if [iconWidget] or
+  /// [illustrationAsset] is set.
   final IconData icon;
 
   /// Custom leading visual (e.g. an illustration) overriding [icon].
   final Widget? iconWidget;
+
+  /// Optional asset image shown in a framed nocturnal studio container.
+  final String? illustrationAsset;
 
   /// Optional supporting sentence under the title.
   final String? message;
@@ -59,12 +64,27 @@ class PulsEmptyState extends StatelessWidget {
         children: [
           if (iconWidget != null)
             iconWidget!
+          else if (illustrationAsset != null)
+            Container(
+              width: compact ? 120 : 156,
+              height: compact ? 90 : 116,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: t.border),
+                color: t.surfaceRaised,
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Image.asset(
+                illustrationAsset!,
+                fit: BoxFit.cover,
+              ),
+            )
           else
             _BrandIconBubble(
               icon: icon,
-              gradient: PulsColors.pulseGradient,
-              glow: t.brand,
-              iconColor: Colors.white,
+              bg: t.surfaceRaised,
+              border: t.border,
+              iconColor: t.brand,
             ),
           const SizedBox(height: 16),
           Semantics(
@@ -141,15 +161,8 @@ class PulsErrorState extends StatelessWidget {
         children: [
           _BrandIconBubble(
             icon: icon,
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                t.no.withValues(alpha: 0.22),
-                t.no.withValues(alpha: 0.08),
-              ],
-            ),
-            glow: t.no,
+            bg: t.noBg,
+            border: t.no.withValues(alpha: 0.35),
             iconColor: t.no,
           ),
           const SizedBox(height: 16),
@@ -202,39 +215,33 @@ class PulsErrorState extends StatelessWidget {
   }
 }
 
-/// Branded icon bubble for state cards: a soft gradient disc with a gentle
-/// outer glow, so "nothing here yet" reads premium instead of empty.
+/// Matte icon tile for state cards: flat raised surface with a 1px hairline
+/// border, avoiding neon glow shadows per brand/DESIGN.md.
 class _BrandIconBubble extends StatelessWidget {
   const _BrandIconBubble({
     required this.icon,
-    required this.gradient,
-    required this.glow,
+    required this.bg,
+    required this.border,
     required this.iconColor,
   });
 
   final IconData icon;
-  final Gradient gradient;
-  final Color glow;
+  final Color bg;
+  final Color border;
   final Color iconColor;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 72,
-      height: 72,
+      width: 60,
+      height: 60,
       decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: gradient,
-        boxShadow: [
-          BoxShadow(
-            color: glow.withValues(alpha: 0.28),
-            blurRadius: 22,
-            offset: const Offset(0, 6),
-          ),
-        ],
+        color: bg,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: border),
       ),
       alignment: Alignment.center,
-      child: Icon(icon, color: iconColor, size: 32),
+      child: Icon(icon, color: iconColor, size: 28),
     );
   }
 }

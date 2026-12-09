@@ -9,7 +9,6 @@ import '../../core/theme/app_theme.dart';
 import '../../core/utils/agent_pfp.dart';
 import '../../core/utils/puls_emoji.dart';
 import '../../core/widgets/puls_emoji_text.dart';
-import '../../core/widgets/puls_video_illustration.dart';
 
 /// "Meet the agents" — the live AI economy on the landing page.
 /// Pulls the autonomous-agent roster from the backend and shows each agent's
@@ -280,27 +279,22 @@ class _AgentCardState extends State<_AgentCard> {
                       ],
                     ),
                     borderRadius: BorderRadius.circular(15),
-                    boxShadow: [
-                      BoxShadow(
-                          color: c.withValues(alpha: 0.32),
-                          blurRadius: 16,
-                          offset: const Offset(0, 8))
-                    ],
+                    border: Border.all(color: t.border),
                   ),
+                  clipBehavior: Clip.antiAlias,
                   child: () {
                     final p = agentPfpAsset(a.name);
                     if (p != null) {
-                      return ClipRRect(
-                        borderRadius: BorderRadius.circular(15),
-                        child: Image.asset(p, width: 52, height: 52, fit: BoxFit.cover),
-                      );
+                      return Image.asset(p, width: 52, height: 52, fit: BoxFit.cover);
                     }
-                    return PulsVideoIllustration(
-                      asset: 'assets/illustrations/black-cute-robot-standing.mp4',
+                    return Image.asset(
+                      'assets/illustrations/ai_oracle_orb.jpg',
                       width: 52,
                       height: 52,
-                      borderRadius: 15,
-                      fallback: PulsEmoji.icon(_glyph(a.name), size: 24),
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => Center(
+                        child: PulsEmoji.icon(_glyph(a.name), size: 24),
+                      ),
                     );
                   }(),
                 ),

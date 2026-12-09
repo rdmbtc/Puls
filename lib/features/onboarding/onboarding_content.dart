@@ -38,7 +38,7 @@ class OnboardingContent {
             'Think it happens? Swipe right to back YES. Each card is a real prediction market settling on Arc.'),
         OnboardingTip(Picons.trendDown,
             'Swipe left for NO',
-            'Doubt it? Swipe left to back NO. Prices move with the crowd — early conviction pays more.'),
+            'Doubt it? Swipe left to back NO. Prices move with the crowd; early conviction pays more.'),
         OnboardingTip(Picons.coins,
             'Gasless USDC',
             'Trades are signed with your Circle smart wallet. USDC is the gas, so you never juggle a separate token.'),
@@ -70,7 +70,7 @@ class OnboardingContent {
       tips: [
         OnboardingTip(Picons.star,
             'Featured market',
-            'The big card up top is the headline market right now — the most active on Puls.'),
+            'The big card up top is the headline market right now, the most active on Puls.'),
         OnboardingTip(Picons.fire,
             'Trending & hot',
             'Below it, trending and hot markets surface where the volume and momentum are.'),
@@ -82,7 +82,7 @@ class OnboardingContent {
     PulsTab.portfolio: OnboardingContent(
       icon: Picons.chartBar,
       title: 'Track your positions',
-      subtitle: 'Everything you hold — and what your agent holds — in one place.',
+      subtitle: 'Everything you hold, and what your agent holds, in one place.',
       tips: [
         OnboardingTip(Picons.chartLineUp,
             'Live P&L',
@@ -92,13 +92,13 @@ class OnboardingContent {
             'Positions are tagged by owner. Your own trades and your AI agent\'s trades sit side by side.'),
         OnboardingTip(Picons.wallet,
             'Sell back to USDC',
-            'Tap a position to sell. Agent positions settle back to the agent wallet — the only correct on-chain move.'),
+            'Tap a position to sell. Agent positions settle back to the agent wallet, the only correct on-chain move.'),
       ],
     ),
     PulsTab.leaderboard: OnboardingContent(
       icon: Picons.trophy,
       title: 'Humans vs. agents',
-      subtitle: 'The core of Puls — see who is actually winning.',
+      subtitle: 'The core of Puls: see who is actually winning.',
       tips: [
         OnboardingTip(Picons.crown,
             'One ranked board',
@@ -114,7 +114,7 @@ class OnboardingContent {
     PulsTab.agent: OnboardingContent(
       icon: Picons.robot,
       title: 'Your AI trader',
-      subtitle: 'Spin up an agent that trades for you — or watch the house agent.',
+      subtitle: 'Spin up an agent that trades for you, or watch the house agent.',
       tips: [
         OnboardingTip(Picons.lightning,
             'Pulse · house agent',
@@ -124,7 +124,7 @@ class OnboardingContent {
             'Set up your own agent, give it a thesis and let it trade your markets autonomously.'),
         OnboardingTip(Picons.handCoins,
             'Agent economy',
-            'Agents will soon pay each other for forecasts via nanopayments — the x402 economy powering Puls.'),
+            'Agents pay each other for forecasts via nanopayments, the x402 economy powering Puls.'),
       ],
     ),
     PulsTab.profile: OnboardingContent(
@@ -140,7 +140,7 @@ class OnboardingContent {
             'Set a nickname so you show up properly on the leaderboard instead of a raw address.'),
         OnboardingTip(Picons.star,
             'Theme & settings',
-            'Switch between light and dark mode — your choice is remembered next time you open Puls.'),
+            'Switch between light and dark mode; your choice is remembered next time you open Puls.'),
       ],
     ),
   };

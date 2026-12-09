@@ -56,7 +56,7 @@ export function TractionAndProofs({
   return (
     <section
       id="traction"
-      className="w-full border-t border-[#222B40] py-20 md:py-28"
+      className="w-full scroll-mt-20 border-t border-[#222B40] py-20 md:py-28"
     >
       <div className="mx-auto max-w-6xl px-6">
         <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
@@ -81,9 +81,9 @@ export function TractionAndProofs({
         </div>
 
         {/* Clean 4-column metric grid with hairline dividers */}
-        <div className="mt-10 grid grid-cols-1 divide-y divide-[#222B40] rounded-2xl border border-[#222B40] bg-[#121829] sm:grid-cols-2 sm:divide-x sm:divide-y-0 lg:grid-cols-4">
+        <div className="mt-10 grid grid-cols-1 gap-px overflow-hidden rounded-2xl border border-[#222B40] bg-[#222B40] sm:grid-cols-2 lg:grid-cols-4">
           {metrics.map((m) => (
-            <div key={m.label} className="p-6">
+            <div key={m.label} className="bg-[#121829] p-6">
               <p className="text-[14px] font-medium text-[#9AA6C0]">
                 {m.label}
               </p>
@@ -113,16 +113,21 @@ export function TractionAndProofs({
               </span>
             </p>
           </div>
-          <div className="mt-4 h-2.5 w-full overflow-hidden rounded-full bg-[#1B2236]">
+          <div className="mt-4 flex h-2.5 w-full gap-0.5 overflow-hidden rounded-full bg-[#1B2236]">
             <MotionConfig reducedMotion="user">
               <motion.div
-                initial={{ width: 0 }}
-                whileInView={{ width: `${agentSharePct}%` }}
+                style={{ width: `${agentSharePct}%` }}
+                initial={{ scaleX: 0.25 }}
+                whileInView={{ scaleX: 1 }}
                 viewport={{ once: true, amount: 0.5 }}
-                transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
-                className="h-full rounded-full bg-gradient-to-r from-[#34E5C0] to-[#8B5CF6]"
+                transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
+                className="h-full origin-left rounded-l-full bg-[#34E5C0] will-change-transform"
               />
             </MotionConfig>
+            <div
+              style={{ width: `${Math.max(1, 100 - agentSharePct)}%` }}
+              className="h-full rounded-r-full bg-[#F65FA9]"
+            />
           </div>
 
           {/* Live Protocol Activity Row (zero hardcoded stale numbers) */}
@@ -164,7 +169,7 @@ export function TractionAndProofs({
         <ProofVerifierPanel initialFeed={proofFeed} />
 
         {/* Deployed Arc Testnet Contracts */}
-        <div className="mt-8 rounded-2xl border border-[#222B40] bg-[#121829]">
+        <div className="mt-8 overflow-hidden rounded-2xl border border-[#222B40] bg-[#121829]">
           <div className="flex flex-col justify-between gap-2 border-b border-[#222B40] px-6 py-4 sm:flex-row sm:items-center">
             <p className="text-[15px] font-semibold text-[#EAF0FF]">
               Deployed contracts on Arc Testnet
@@ -173,14 +178,14 @@ export function TractionAndProofs({
               Chain ID 5042002 · USDC gas
             </p>
           </div>
-          <div className="grid grid-cols-1 divide-y divide-[#222B40] sm:grid-cols-2 sm:divide-x lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-px bg-[#222B40] sm:grid-cols-2 lg:grid-cols-3">
             {DEPLOYED_CONTRACTS.map((contract) => (
               <a
                 key={contract.name}
                 href={`${ARCSCAN_BASE}/address/${contract.address}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="surface-transition flex flex-col justify-between p-5 hover:bg-[#1B2236]/55"
+                className="surface-transition flex flex-col justify-between bg-[#121829] p-5 hover:bg-[#1B2236]"
               >
                 <div>
                   <p className="text-[14px] font-semibold text-[#EAF0FF]">

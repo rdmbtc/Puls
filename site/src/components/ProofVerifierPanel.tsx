@@ -1,14 +1,15 @@
+/* eslint-disable @next/next/no-img-element */
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  Activity,
   CheckCircle2,
   ExternalLink,
   Loader2,
   Play,
   ShieldAlert,
   ShieldCheck,
-  Sparkles,
 } from "lucide-react";
 import {
   ARCSCAN_BASE,
@@ -17,6 +18,8 @@ import {
   PULS_WALRUS_REGISTRY_ADDRESS,
   SUISCAN_TESTNET_BASE,
   WALRUS_AGGREGATOR_BASE,
+  cleanAgentDisplayName,
+  getAgentAvatarSrc,
   type ProofFeedResult,
   type WalrusProofItem,
 } from "@/lib/puls-data";
@@ -373,7 +376,7 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
     : null;
 
   return (
-    <div id="proofs" className="mt-16">
+    <div id="proofs" className="mt-16 scroll-mt-20">
       <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
         <div>
           <h2 className="font-display text-[clamp(1.75rem,3vw,2.5rem)] font-bold leading-[1.15] tracking-[-0.02em] text-[#EAF0FF]">
@@ -449,7 +452,7 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
               type="button"
               onClick={runLiveAgentBet}
               disabled={demoRunning}
-              className="cta-neon inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#34E5C0] to-[#F65FA9] px-5 py-3 text-[14px] font-semibold text-[#0A0E1A] disabled:cursor-not-allowed disabled:opacity-65"
+              className="cta-neon inline-flex items-center gap-2 rounded-xl bg-[#34E5C0] px-5 py-3 text-[14px] font-semibold text-[#0A0E1A] hover:bg-[#52EBD0] disabled:cursor-not-allowed disabled:opacity-65"
             >
               {demoRunning ? (
                 <>
@@ -458,7 +461,7 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
                 </>
               ) : (
                 <>
-                  <Sparkles className="h-4 w-4" aria-hidden="true" />
+                  <Activity className="h-4 w-4" aria-hidden="true" />
                   <span>Run Live Agent Bet</span>
                 </>
               )}
@@ -501,7 +504,7 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
                         ? "text-[#34E5C0]"
                         : stage.state === "skipped"
                           ? "text-[#9AA6C0]"
-                          : "text-[#5E6A85]"
+                          : "text-[#828FA8]"
                     }`}
                   >
                     {stage.detail}
@@ -578,14 +581,14 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
         <div className="grid grid-cols-1 divide-y divide-[#222B40] lg:grid-cols-12 lg:divide-x lg:divide-y-0">
           {/* Proof Feed Table */}
           <div className="no-scrollbar overflow-x-auto lg:col-span-7">
-            <table className="w-full min-w-[540px] border-collapse text-left">
+            <table className="w-full border-collapse text-left">
               <thead>
-                <tr className="border-b border-[#222B40] text-[13px] font-medium text-[#9AA6C0]">
-                  <th className="px-5 py-3.5">Actor</th>
-                  <th className="px-5 py-3.5">Market / Receipt</th>
-                  <th className="px-5 py-3.5">Position</th>
-                  <th className="px-5 py-3.5">Walrus Blob</th>
-                  <th className="px-5 py-3.5 text-right">Action</th>
+                <tr className="border-b border-[#222B40] text-[12.5px] font-medium text-[#9AA6C0]">
+                  <th className="py-3 pl-3 pr-1 sm:pl-5 sm:pr-3">Actor</th>
+                  <th className="hidden px-3 py-3 sm:table-cell">Market / Receipt</th>
+                  <th className="px-1 py-3 whitespace-nowrap sm:px-3">Position</th>
+                  <th className="hidden px-3 py-3 xl:table-cell">Walrus Blob</th>
+                  <th className="py-3 pl-1 pr-3 text-right sm:w-[96px] sm:pl-3 sm:pr-5">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#222B40] text-[13.5px]">
@@ -595,30 +598,54 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
                   const isVerifyingRow =
                     verification.status === "verifying" &&
                     verification.blobId === proof.blobId;
+                  const actorName = cleanAgentDisplayName(proof.actor) || proof.actor;
+                  const actorAvatar = getAgentAvatarSrc(actorName);
 
                   return (
                     <tr
                       key={proof.id}
+                      tabIndex={0}
+                      aria-selected={isSelected}
                       onClick={() => setSelectedId(proof.id)}
-                      className={`surface-transition cursor-pointer ${
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          setSelectedId(proof.id);
+                        }
+                      }}
+                      className={`surface-transition cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#34E5C0] ${
                         isSelected
                           ? "bg-[#1B2236]"
                           : "hover:bg-[#1B2236]/50"
                       }`}
                     >
-                      <td className="px-5 py-3.5 font-semibold text-[#EAF0FF]">
-                        <div>{proof.actor}</div>
+                      <td className="py-3 pl-3 pr-1 font-semibold text-[#EAF0FF] sm:pl-5 sm:pr-3">
+                        <div className="flex items-center gap-2">
+                          {actorAvatar ? (
+                            <img
+                              src={actorAvatar}
+                              alt={actorName}
+                              width={20}
+                              height={20}
+                              className="h-5 w-5 shrink-0 rounded-md border border-[#303B54] object-cover"
+                            />
+                          ) : null}
+                          <span className="truncate">{actorName}</span>
+                        </div>
                         <div className="font-mono-code mt-0.5 text-[11.5px] font-normal text-[#9AA6C0]">
                           {proof.timestamp}
                         </div>
+                        <div className="mt-1 max-w-[125px] truncate text-[11.5px] font-normal text-[#9AA6C0] sm:hidden">
+                          {proof.question ?? proof.marketSlug}
+                        </div>
                       </td>
                       <td
-                        className="max-w-[230px] truncate px-5 py-3.5 text-[#9AA6C0]"
+                        className="hidden max-w-[165px] truncate px-3 py-3 text-[#9AA6C0] sm:table-cell xl:max-w-[195px]"
                         title={proof.question ?? proof.marketSlug}
                       >
                         {proof.question ?? proof.marketSlug}
                       </td>
-                      <td className="tabular-nums px-5 py-3.5">
+                      <td className="tabular-nums whitespace-nowrap px-1 py-3 text-[12.5px] sm:px-3 sm:text-[13.5px]">
                         <span
                           className={
                             proof.side === "YES"
@@ -629,10 +656,10 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
                           {proof.side} · ${proof.amountUsdc}
                         </span>
                       </td>
-                      <td className="font-mono-code px-5 py-3.5 text-[12.5px] text-[#9AA6C0]">
-                        {shortMiddle(proof.blobId, 8, 6)}
+                      <td className="font-mono-code hidden whitespace-nowrap px-3 py-3 text-[12px] text-[#9AA6C0] xl:table-cell">
+                        {shortMiddle(proof.blobId, 6, 4)}
                       </td>
-                      <td className="px-5 py-3.5 text-right">
+                      <td className="whitespace-nowrap py-3 pl-1 pr-3 text-right sm:pl-3 sm:pr-5">
                         <button
                           type="button"
                           disabled={!canVerify || isVerifyingRow}
@@ -640,7 +667,7 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
                             e.stopPropagation();
                             void verifyProof(proof);
                           }}
-                          className="surface-transition inline-flex items-center gap-1.5 rounded-lg border border-[#303B54] bg-[#0A0E1A] px-3 py-1.5 text-[12.5px] font-medium text-[#EAF0FF] hover:border-[#34E5C0] disabled:cursor-not-allowed disabled:opacity-45"
+                          className="surface-transition inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#303B54] bg-[#0A0E1A] px-2 py-1 text-[12px] font-medium text-[#EAF0FF] hover:border-[#34E5C0] disabled:cursor-not-allowed disabled:opacity-45 sm:gap-1.5 sm:px-2.5 sm:py-1.5 sm:text-[12.5px]"
                         >
                           {isVerifyingRow ? (
                             <Loader2
@@ -673,7 +700,7 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
                       Browser WebCrypto SHA-256 Inspector
                     </p>
                     <h3 className="mt-1 text-[16px] font-semibold text-[#EAF0FF]">
-                      {selectedProof.actor} · {selectedProof.timestamp}
+                      {cleanAgentDisplayName(selectedProof.actor) || selectedProof.actor} · {selectedProof.timestamp}
                     </h3>
                   </div>
 

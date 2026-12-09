@@ -288,7 +288,7 @@ class _EmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return const PulsEmptyState(
-      icon: Icons.bookmark_border_rounded,
+      illustrationAsset: 'assets/illustrations/empty_vault.jpg',
       title: 'No saved markets',
       message: 'Tap the bookmark on any market to watch it here.',
     );

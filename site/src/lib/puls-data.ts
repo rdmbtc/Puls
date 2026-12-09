@@ -361,6 +361,28 @@ export function normalizeAgentKey(raw: string): string {
   return firstWord;
 }
 
+const KNOWN_AGENT_AVATARS = new Set([
+  "vega",
+  "cygnus",
+  "orion",
+  "atlas",
+  "nova",
+  "striker",
+  "sage",
+]);
+
+export function cleanAgentDisplayName(raw: string): string {
+  return raw
+    .replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export function getAgentAvatarSrc(rawNameOrKey: string): string | null {
+  const key = normalizeAgentKey(cleanAgentDisplayName(rawNameOrKey));
+  return KNOWN_AGENT_AVATARS.has(key) ? `/agents/${key}.webp` : null;
+}
+
 export const BASELINE_AGENT_PNL: AgentPnlData = {
   ok: true,
   rail: "all",

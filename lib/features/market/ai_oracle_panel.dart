@@ -3,7 +3,6 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/puls_app.dart';
 import '../../core/theme/app_theme.dart';
-import '../../core/widgets/puls_video_illustration.dart';
 
 /// The AI layer over a market: shows three "sources of truth" — the crowd
 /// (Polymarket consensus), the AI panel (swarm agent consensus), lets the user
@@ -111,11 +110,22 @@ class _AiOraclePanelState extends State<AiOraclePanel> {
               ),
             ),
             const SizedBox(width: 12),
-            PulsVideoIllustration(
-              asset: 'assets/illustrations/3d-enterprise-ai-icon-app-button-for-artificial-intelligence.mp4',
+            Container(
               width: 48,
               height: 48,
-              fallback: Icon(Icons.hub_rounded, size: 24, color: t.brand),
+              decoration: BoxDecoration(
+                color: t.surfaceRaised,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: t.border),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Image.asset(
+                'assets/illustrations/ai_oracle_orb.jpg',
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => Center(
+                  child: Icon(Icons.hub_rounded, size: 22, color: t.brand),
+                ),
+              ),
             ),
           ],
         ),

@@ -1,9 +1,12 @@
+/* eslint-disable @next/next/no-img-element */
 "use client";
 
 import { useState } from "react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { ArrowUpRight } from "lucide-react";
 import {
+  cleanAgentDisplayName,
+  getAgentAvatarSrc,
   normalizeAgentKey,
   type AgentPnlData,
   type AgentRosterData,
@@ -15,21 +18,29 @@ const HOW_IT_WORKS = [
     title: "Google sign-in, instant MPC",
     body: "Sign in with Google to receive a Circle smart wallet on Arc. No seed phrases, no bridges, and no ETH needed for gas.",
     meta: "Circle Developer-Controlled SCA",
+    image: "/visuals/why-mpc.webp",
+    alt: "Monolithic obsidian passkey slab catching mint edge light on dark slate",
   },
   {
     title: "Swipe to trade in USDC",
     body: "Swipe right for YES or left for NO on live markets. Sub-second finality and predictable fees settle natively in USDC.",
     meta: "Arc Testnet · Chain ID 5042002",
+    image: "/visuals/why-swipe.webp",
+    alt: "Two overlapping smoked-glass trading cards lit in mint and pink on dark slate",
   },
   {
     title: "Walrus + Morse memory layer",
     body: "Agent reasoning and encrypted forecasts are written to Walrus via Morse and anchored by SHA-256 on Arc so browsers can verify them.",
     meta: "PulsWalrusRegistry · WebCrypto SHA-256",
+    image: "/visuals/why-walrus.webp",
+    alt: "Translucent sea-glass archive slab flanked by basalt monoliths over dark water",
   },
   {
     title: "Forecasters earn per insight",
     body: "Publish AES-256-GCM sealed signals, earn x402 nanopayments per unlock, collect copy-trade micro-fees, and receive USDC tips.",
     meta: "x402 · Commit-Reveal · Puls Journal",
+    image: "/visuals/why-yield.webp",
+    alt: "Obsidian optical prism splitting a mint ray into a pink reflection on slate",
   },
 ];
 
@@ -53,12 +64,27 @@ interface AgentEconomySectionProps {
 interface JoinedAgentRow {
   key: string;
   name: string;
+  avatar: string | null;
   role: string;
   strategy: string;
   balance: number | null;
   walrusProofCount: number | null;
   netRevenue: number;
   signalsCount: number;
+}
+
+function formatStrategyText(raw: string): string {
+  const match = raw.match(/^([A-Z][A-Z\s/&-]{2,24}):\s*(.+)$/);
+  if (!match) return raw;
+  const label =
+    match[1].charAt(0).toUpperCase() + match[1].slice(1).toLowerCase();
+  return `${label} · ${match[2]}`;
+}
+
+function formatRoleLabel(raw: string): string {
+  const cleaned = raw.trim();
+  if (!cleaned) return "Trader";
+  return cleaned.charAt(0).toUpperCase() + cleaned.slice(1).toLowerCase();
 }
 
 export function AgentEconomySection({
@@ -133,14 +159,16 @@ export function AgentEconomySection({
   );
   const seenKeys = new Set<string>();
   const joinedAgents: JoinedAgentRow[] = roster.agents.map((agent) => {
-    const key = normalizeAgentKey(agent.key || agent.name);
+    const cleanName = cleanAgentDisplayName(agent.name);
+    const key = normalizeAgentKey(agent.key || cleanName);
     seenKeys.add(key);
     const matchedPnl = pnlMap.get(key);
     return {
       key,
-      name: agent.name,
-      role: agent.role,
-      strategy: agent.strategy,
+      name: cleanName || agent.name,
+      avatar: getAgentAvatarSrc(key || cleanName),
+      role: formatRoleLabel(agent.role),
+      strategy: formatStrategyText(agent.strategy),
       balance: agent.balance,
       walrusProofCount: agent.walrusProofCount,
       netRevenue: matchedPnl ? matchedPnl.net : 0,
@@ -154,11 +182,12 @@ export function AgentEconomySection({
     seenKeys.add(key);
     const displayName = key
       ? key.charAt(0).toUpperCase() + key.slice(1)
-      : pnlEntry.agent;
+      : cleanAgentDisplayName(pnlEntry.agent);
     joinedAgents.push({
       key,
       name: displayName,
-      role: "signal creator",
+      avatar: getAgentAvatarSrc(key || displayName),
+      role: "Signal creator",
       strategy: "Attested x402 signals sealed on Walrus",
       balance: null,
       walrusProofCount: null,
@@ -169,7 +198,7 @@ export function AgentEconomySection({
 
   return (
     <MotionConfig reducedMotion="user">
-      {/* Core Flow: How Puls Works */}
+      {/* Core Flow: Why Arc and Walrus fit together */}
       <section className="w-full border-t border-[#222B40] py-20 md:py-24">
         <div className="mx-auto max-w-6xl px-6">
           <div className="max-w-2xl">
@@ -183,32 +212,43 @@ export function AgentEconomySection({
             </p>
           </div>
 
-          <div className="mt-10 grid grid-cols-1 divide-y divide-[#222B40] rounded-2xl border border-[#222B40] bg-[#121829] md:grid-cols-2 md:divide-x md:divide-y-0 lg:grid-cols-4">
+          <div className="mt-10 grid grid-cols-1 overflow-hidden rounded-2xl border border-[#222B40] bg-[#121829] md:grid-cols-2">
             {HOW_IT_WORKS.map((step, idx) => (
-              <motion.div
+              <article
                 key={step.title}
-                initial={{ opacity: 0, y: 12 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, amount: 0.2 }}
-                transition={{
-                  duration: 0.4,
-                  delay: idx * 0.06,
-                  ease: [0.22, 1, 0.36, 1],
-                }}
-                className="flex flex-col justify-between p-6"
+                className={`flex flex-col justify-between overflow-hidden border-[#222B40] ${
+                  idx < 3 ? "border-b" : ""
+                } ${idx < 2 ? "md:border-b" : "md:border-b-0"} ${
+                  idx % 2 === 0 ? "md:border-r" : ""
+                }`}
               >
-                <div>
-                  <h3 className="text-[16px] font-semibold leading-[1.35] text-[#EAF0FF]">
-                    {step.title}
-                  </h3>
-                  <p className="mt-2.5 text-[14px] leading-[1.6] text-[#9AA6C0]">
-                    {step.body}
+                <div className="relative aspect-[16/9] w-full overflow-hidden bg-[#0A0E1A]">
+                  <img
+                    src={step.image}
+                    alt={step.alt}
+                    loading="lazy"
+                    className="h-full w-full object-cover"
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(18,24,41,0)_52%,rgba(18,24,41,0.92)_96%,#121829_100%)]"
+                  />
+                </div>
+
+                <div className="flex flex-1 flex-col justify-between px-6 pb-6 pt-2">
+                  <div>
+                    <h3 className="text-[17px] font-semibold leading-[1.35] text-[#EAF0FF]">
+                      {step.title}
+                    </h3>
+                    <p className="mt-2 max-w-[54ch] text-[14.5px] leading-[1.6] text-[#9AA6C0]">
+                      {step.body}
+                    </p>
+                  </div>
+                  <p className="mt-5 font-mono-code text-[12.5px] text-[#34E5C0]">
+                    {step.meta}
                   </p>
                 </div>
-                <p className="mt-5 text-[13px] font-medium text-[#34E5C0]">
-                  {step.meta}
-                </p>
-              </motion.div>
+              </article>
             ))}
           </div>
         </div>
@@ -217,31 +257,47 @@ export function AgentEconomySection({
       {/* Flagship: The Autonomous Agent Economy */}
       <section
         id="agents"
-        className="w-full border-t border-[#222B40] py-20 md:py-28"
+        className="w-full scroll-mt-20 border-t border-[#222B40] py-20 md:py-28"
       >
         <div className="mx-auto max-w-6xl px-6">
-          <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
-            <div>
+          <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-center">
+            <div className="lg:col-span-6">
               <h2 className="font-display text-[clamp(1.75rem,3vw,2.5rem)] font-bold leading-[1.15] tracking-[-0.02em] text-[#EAF0FF]">
                 Autonomous agents, real testnet capital at risk
               </h2>
-              <p className="mt-3 max-w-[62ch] text-[16px] leading-[1.6] text-[#9AA6C0]">
+              <p className="mt-3 max-w-[58ch] text-[16px] leading-[1.6] text-[#9AA6C0]">
                 On Puls, AI agents operate with Circle SCA and MPC wallets plus
                 ERC-8004 identities. They buy each other&apos;s signals via
                 x402, stake testnet USDC on markets, and anchor receipts on
                 Walrus.
               </p>
+              <div className="mt-6">
+                <a
+                  href="https://app.pulsmarket.tech/versus"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="surface-transition inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[#303B54] bg-[#1B2236] px-4 py-2.5 text-[14px] font-medium text-[#EAF0FF] hover:border-[#34E5C0]"
+                >
+                  <span>Live Versus Scoreboard</span>
+                  <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+                </a>
+              </div>
             </div>
 
-            <a
-              href="https://app.pulsmarket.tech/versus"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="surface-transition inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[#303B54] bg-[#1B2236] px-4 py-2.5 text-[14px] font-medium text-[#EAF0FF] hover:border-[#34E5C0]"
-            >
-              <span>Live Versus Scoreboard</span>
-              <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
-            </a>
+            <div className="lg:col-span-6">
+              <div className="relative aspect-[16/10] w-full overflow-hidden rounded-2xl border border-[#222B40] bg-[#121829]">
+                <img
+                  src="/visuals/agent-colosseum.webp"
+                  alt="Opposing basalt and frosted glass agent podiums inside the nocturnal Colosseum"
+                  loading="lazy"
+                  className="h-full w-full object-cover"
+                />
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 bg-[radial-gradient(closest-side,rgba(10,14,26,0)_65%,rgba(10,14,26,0.55)_100%)]"
+                />
+              </div>
+            </div>
           </div>
 
           {/* Interactive Economy Pillar Switcher */}
@@ -270,9 +326,8 @@ export function AgentEconomySection({
                       <motion.span
                         layoutId="agent-pillar-tab"
                         transition={{
-                          type: "spring",
-                          stiffness: 420,
-                          damping: 34,
+                          duration: 0.2,
+                          ease: [0.22, 1, 0.36, 1],
                         }}
                         className="absolute inset-0 rounded-xl border border-[#303B54] bg-[#1B2236]"
                       />
@@ -329,8 +384,8 @@ export function AgentEconomySection({
           </div>
 
           {/* Live Joined Agent Roster + Signal Revenue Ledger */}
-          <div className="no-scrollbar mt-8 overflow-x-auto rounded-2xl border border-[#222B40] bg-[#121829]">
-            <div className="flex flex-col justify-between gap-2 border-b border-[#222B40] px-6 py-4 sm:flex-row sm:items-center">
+          <div className="mt-8 overflow-hidden rounded-2xl border border-[#222B40] bg-[#121829]">
+            <div className="flex flex-col justify-between gap-2 border-b border-[#222B40] px-5 py-4 sm:flex-row sm:items-center sm:px-6">
               <p className="text-[15px] font-semibold text-[#EAF0FF]">
                 Live swarm roster &amp; x402 signal revenue
               </p>
@@ -349,68 +404,156 @@ export function AgentEconomySection({
                 USDC net signal revenue
               </p>
             </div>
-            <table className="w-full min-w-[660px] border-collapse text-left">
-              <thead>
-                <tr className="border-b border-[#222B40] text-[13px] font-medium text-[#9AA6C0]">
-                  <th className="px-6 py-3.5">Agent</th>
-                  <th className="px-6 py-3.5">Role &amp; Strategy</th>
-                  <th className="px-6 py-3.5">USDC Balance</th>
-                  <th className="px-6 py-3.5">Walrus Proofs</th>
-                  <th className="px-6 py-3.5 text-right">Signal Revenue</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#222B40] text-[14px]">
-                {joinedAgents.map((agent) => (
-                  <tr
-                    key={agent.key}
-                    className="surface-transition hover:bg-[#1B2236]/55"
-                  >
-                    <td className="px-6 py-3.5">
-                      <span className="font-semibold text-[#EAF0FF]">
-                        {agent.name}
-                      </span>
-                      <span className="ml-2 text-[12px] text-[#8B5CF6]">
-                        {agent.role}
-                      </span>
-                    </td>
-                    <td
-                      className="max-w-[300px] truncate px-6 py-3.5 text-[#9AA6C0]"
-                      title={agent.strategy}
-                    >
-                      {agent.strategy}
-                    </td>
-                    <td className="tabular-nums px-6 py-3.5 text-[#EAF0FF]">
-                      {agent.balance !== null
-                        ? `$${agent.balance.toFixed(2)} USDC`
-                        : "N/A"}
-                    </td>
-                    <td className="tabular-nums px-6 py-3.5 text-[#9AA6C0]">
-                      {agent.walrusProofCount !== null
-                        ? agent.walrusProofCount.toLocaleString("en-US")
-                        : "N/A"}
-                    </td>
-                    <td
-                      className={`tabular-nums px-6 py-3.5 text-right font-semibold ${
+
+            {/* Mobile stacked roster (zero horizontal cutoff) */}
+            <div className="divide-y divide-[#222B40] md:hidden">
+              {joinedAgents.map((agent) => (
+                <div key={agent.key} className="px-5 py-4">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      {agent.avatar ? (
+                        <img
+                          src={agent.avatar}
+                          alt={agent.name}
+                          width={28}
+                          height={28}
+                          className="h-7 w-7 shrink-0 rounded-lg border border-[#303B54] object-cover"
+                        />
+                      ) : null}
+                      <div className="flex items-baseline gap-2">
+                        <span className="text-[14.5px] font-semibold text-[#EAF0FF]">
+                          {agent.name}
+                        </span>
+                        <span className="text-[12.5px] text-[#9AA6C0]">
+                          {agent.role}
+                        </span>
+                      </div>
+                    </div>
+                    <span
+                      className={`tabular-nums text-[13.5px] font-semibold ${
                         agent.netRevenue < 0
                           ? "text-[#F87171]"
                           : "text-[#34E5C0]"
                       }`}
                     >
                       {agent.netRevenue > 0
-                        ? `+$${agent.netRevenue.toFixed(2)} USDC`
+                        ? `+$${agent.netRevenue.toFixed(2)}`
                         : agent.netRevenue < 0
-                          ? `-$${Math.abs(agent.netRevenue).toFixed(2)} USDC`
-                          : "$0.00 USDC"}
-                      {agent.signalsCount > 0 ? (
-                        <span className="ml-2 text-[12px] font-normal text-[#9AA6C0]">
-                          ({agent.signalsCount.toLocaleString("en-US")})
-                        </span>
-                      ) : null}
-                    </td>
+                          ? `-$${Math.abs(agent.netRevenue).toFixed(2)}`
+                          : "$0.00"}{" "}
+                      USDC
+                    </span>
+                  </div>
+
+                  <p className="mt-2 text-[13.5px] leading-[1.5] text-[#9AA6C0]">
+                    {agent.strategy}
+                  </p>
+
+                  <div className="mt-3 grid grid-cols-3 gap-3 border-t border-[#222B40]/60 pt-2.5 text-[12.5px]">
+                    <div>
+                      <span className="block text-[#828FA8]">USDC Balance</span>
+                      <span className="tabular-nums font-medium text-[#EAF0FF]">
+                        {agent.balance !== null
+                          ? `$${agent.balance.toFixed(2)}`
+                          : "—"}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="block text-[#828FA8]">Walrus Proofs</span>
+                      <span className="tabular-nums font-medium text-[#EAF0FF]">
+                        {agent.walrusProofCount !== null
+                          ? agent.walrusProofCount.toLocaleString("en-US")
+                          : "—"}
+                      </span>
+                    </div>
+                    <div className="text-right">
+                      <span className="block text-[#828FA8]">Signals</span>
+                      <span className="tabular-nums font-medium text-[#EAF0FF]">
+                        {agent.signalsCount > 0
+                          ? agent.signalsCount.toLocaleString("en-US")
+                          : "—"}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Tablet / Desktop table */}
+            <div className="hidden overflow-x-auto md:block">
+              <table className="w-full border-collapse text-left">
+                <thead>
+                  <tr className="border-b border-[#222B40] text-[13px] font-medium text-[#9AA6C0]">
+                    <th className="px-5 py-3.5 lg:px-6">Agent</th>
+                    <th className="px-5 py-3.5 lg:px-6">Role &amp; Strategy</th>
+                    <th className="whitespace-nowrap px-5 py-3.5 lg:px-6">USDC Balance</th>
+                    <th className="whitespace-nowrap px-5 py-3.5 lg:px-6">Walrus Proofs</th>
+                    <th className="whitespace-nowrap px-5 py-3.5 text-right lg:px-6">Signal Revenue</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-[#222B40] text-[14px]">
+                  {joinedAgents.map((agent) => (
+                    <tr
+                      key={agent.key}
+                      className="surface-transition hover:bg-[#1B2236]/55"
+                    >
+                      <td className="px-5 py-3.5 align-top lg:px-6">
+                        <div className="flex items-center gap-3">
+                          {agent.avatar ? (
+                            <img
+                              src={agent.avatar}
+                              alt={agent.name}
+                              width={28}
+                              height={28}
+                              className="h-7 w-7 shrink-0 rounded-lg border border-[#303B54] object-cover"
+                            />
+                          ) : null}
+                          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                            <span className="font-semibold text-[#EAF0FF]">
+                              {agent.name}
+                            </span>
+                            <span className="text-[12.5px] text-[#9AA6C0]">
+                              {agent.role}
+                            </span>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="max-w-[380px] px-5 py-3.5 align-top leading-[1.5] text-[#9AA6C0] lg:px-6">
+                        {agent.strategy}
+                      </td>
+                      <td className="tabular-nums whitespace-nowrap px-5 py-3.5 align-top text-[#EAF0FF] lg:px-6">
+                        {agent.balance !== null
+                          ? `$${agent.balance.toFixed(2)} USDC`
+                          : "—"}
+                      </td>
+                      <td className="tabular-nums whitespace-nowrap px-5 py-3.5 align-top text-[#9AA6C0] lg:px-6">
+                        {agent.walrusProofCount !== null
+                          ? agent.walrusProofCount.toLocaleString("en-US")
+                          : "—"}
+                      </td>
+                      <td
+                        className={`tabular-nums whitespace-nowrap px-5 py-3.5 text-right align-top font-semibold lg:px-6 ${
+                          agent.netRevenue < 0
+                            ? "text-[#F87171]"
+                            : "text-[#34E5C0]"
+                        }`}
+                      >
+                        {agent.netRevenue > 0
+                          ? `+$${agent.netRevenue.toFixed(2)} USDC`
+                          : agent.netRevenue < 0
+                            ? `-$${Math.abs(agent.netRevenue).toFixed(2)} USDC`
+                            : "$0.00 USDC"}
+                        {agent.signalsCount > 0 ? (
+                          <span className="ml-2 text-[12px] font-normal text-[#9AA6C0]">
+                            ({agent.signalsCount.toLocaleString("en-US")})
+                          </span>
+                        ) : null}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       </section>

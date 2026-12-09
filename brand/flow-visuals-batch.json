@@ -1,0 +1,42 @@
+{
+  "project": "Puls Landing Visuals (Arc + Walrus)",
+  "styleAnchor": "Nocturnal obsidian slate (#0A0E1A / #121829), frosted architectural glass, basalt stone, subtle mint (#34E5C0) and warm pink (#F65FA9) optical edge reflections, zero text, zero logos, zero UI.",
+  "assets": [
+    {
+      "id": "why-mpc",
+      "out": "site/public/visuals/why-mpc.webp",
+      "aspect": "16:9",
+      "prompt": "Editorial studio product photograph of a sleek monolithic dark obsidian glass passkey monolith resting on matte dark navy-slate surface (#121829), with a single subtle mint (#34E5C0) optical edge reflection along one bevel. Deep nocturnal studio lighting (#0A0E1A edges), generous dark calm space around the object so it blends seamlessly into #121829. Photorealistic architectural minimalism, zero text, zero letters, zero logos, zero UI, zero icons."
+    },
+    {
+      "id": "why-swipe",
+      "out": "site/public/visuals/why-swipe.webp",
+      "aspect": "16:9",
+      "prompt": "Editorial studio photograph of two minimal smoked-obsidian glass trading cards resting overlapping at a slight angle on a matte dark navy-slate surface (#121829). The front translucent glass card catches a crisp mint (#34E5C0) bevel edge highlight, while the slightly offset rear glass card catches a warm pink (#F65FA9) bevel edge highlight. Deep nocturnal background (#0A0E1A), generous dark negative space around the cards, zero text, zero numbers, zero letters, zero logos, zero icons, photorealistic glass and anodized metal."
+    },
+    {
+      "id": "why-walrus",
+      "out": "site/public/visuals/why-walrus.webp",
+      "aspect": "16:9",
+      "prompt": "Editorial architectural studio photograph of three vertical translucent sea-glass and dark basalt archive slabs standing anchored in a shallow calm dark navy mirror pool (#121829), with a soft vertical mint (#34E5C0) optical light refraction passing cleanly through the central crystal slab. Deep nocturnal slate studio (#0A0E1A), calm unobstructed dark space around the edges, zero text, zero glyphs, zero logos, zero UI, architectural minimalism."
+    },
+    {
+      "id": "why-yield",
+      "out": "site/public/visuals/why-yield.webp",
+      "aspect": "16:9",
+      "prompt": "Editorial studio photograph of a heavy precision-cut dark obsidian glass prism resting on brushed dark slate (#121829), refracting a single narrow beam of mint (#34E5C0) light on one facet into a subtle pink (#F65FA9) optical reflection across the dark surface. Deep nocturnal #0A0E1A edges, calm atmospheric depth, zero text, zero coins, zero letters, zero logos, photorealistic physical optics."
+    },
+    {
+      "id": "agent-colosseum",
+      "out": "site/public/visuals/agent-colosseum.webp",
+      "aspect": "16:9",
+      "prompt": "Nocturnal architectural studio photograph matching deep navy (#0A0E1A) obsidian slate: two opposing minimalist dark basalt and frosted glass monolith podiums facing each other across a stepped circular slate floor, with a subtle luminous violet (#8B5CF6) and mint (#34E5C0) thin architectural light line embedded flush into the stone between them. Calm dark negative space across the upper frame, zero text, zero robots, zero holograms, zero logos."
+    },
+    {
+      "id": "sealed-alpha",
+      "out": "site/public/visuals/sealed-alpha.webp",
+      "aspect": "16:9",
+      "prompt": "Editorial studio photograph of a precision-machined dark anodized titanium and smoked-obsidian glass cryptographic vault cylinder resting horizontally on matte dark slate (#121829), sealed along a fine equatorial seam by a subtle pink (#F65FA9) optical line while a faint mint (#34E5C0) glow refracts deep inside the dark frosted core. Deep #0A0E1A edges, architectural minimalism, zero text, zero padlocks, zero letters, zero logos."
+    }
+  ]
+}

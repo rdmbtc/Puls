@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 
 import '../../core/motion.dart';
 import '../../core/theme/app_theme.dart';
-import '../../core/widgets/gradient_text.dart';
 import '../../core/widgets/puls_button.dart';
 import '../../core/widgets/tab_visibility.dart';
 import '../../core/widgets/tactile.dart';
@@ -310,47 +309,74 @@ class _GladiatorArenaScreenState extends State<GladiatorArenaScreen>
   // ── Tournament header ─────────────────────────────────────────────────────
   Widget _tournamentHeader(PulsThemeColors t) {
     return Container(
-      padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
       decoration: BoxDecoration(
         color: t.surface,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: t.border),
       ),
-      child: Column(
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
         children: [
-          const CachedGradientMask(
-            gradient: PulsColors.pulseGradient,
-            child: Text(
-              'AI GLADIATOR ARENA',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 22,
-                fontWeight: FontWeight.w900,
-                letterSpacing: 3,
+          Positioned.fill(
+            child: Image.asset(
+              'assets/illustrations/arena_clash.jpg',
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+            ),
+          ),
+          Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    t.bg.withValues(alpha: 0.72),
+                    t.surface.withValues(alpha: 0.92),
+                  ],
+                ),
               ),
             ),
           ),
-          const SizedBox(height: 4),
-          Text(
-            '4 AGENTS · \$1,000 EACH · 24H · WINNER TAKES GLORY',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: t.textSubtle,
-              fontSize: 10.5,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 1.6,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 20, 18, 18),
+            child: Column(
+              children: [
+                Text(
+                  'AI Gladiator Arena',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: PulsColors.fontDisplay,
+                    color: t.text,
+                    fontSize: 26,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.5,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '4 autonomous agents · \$1,000 each · 24h sprint',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: t.textMuted,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    _headerStat(t, 'Mode', 'SIM', t.no),
+                    _headerDivider(t),
+                    _headerStat(t, 'Prize Pool', '\$4,000', PulsColors.brandMint),
+                    _headerDivider(t),
+                    _headerStat(t, 'Your Stakes',
+                        '\$${_demoStakes.toStringAsFixed(0)}', t.text),
+                  ],
+                ),
+              ],
             ),
-          ),
-          const SizedBox(height: 14),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              _headerStat(t, 'MODE', 'SIM', t.no),
-              _headerDivider(t),
-              _headerStat(t, 'PRIZE POOL', '\$4,000', PulsColors.brandMint),
-              _headerDivider(t),
-              _headerStat(t, 'YOUR STAKES', '\$${_demoStakes.toStringAsFixed(0)}', t.text),
-            ],
           ),
         ],
       ),
@@ -753,7 +779,14 @@ class _GladiatorArenaScreenState extends State<GladiatorArenaScreen>
                         for (final e in _feed) _tickerItem(t, e),
                       ],
                     );
-                    final tape = Row(children: [row, row]);
+                    final tape = SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      physics: const NeverScrollableScrollPhysics(),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [row, row],
+                      ),
+                    );
                     return AnimatedBuilder(
                       animation: _ticker,
                       child: tape,

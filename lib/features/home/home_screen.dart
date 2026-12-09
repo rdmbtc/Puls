@@ -4,7 +4,6 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../app/puls_app.dart';
 import '../../app/puls_app_state.dart';
 import '../../core/theme/app_theme.dart';
-import '../../core/widgets/gradient_text.dart';
 import '../../core/widgets/puls_emoji_text.dart';
 import '../../core/widgets/puls_page_route.dart';
 import '../../core/widgets/skeleton.dart';
@@ -321,88 +320,49 @@ class _FeaturedHeroBanner extends StatelessWidget {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: t.surfaceRaised,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: t.border, width: 1.5),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            t.surfaceRaised,
-            t.brand.withValues(alpha: 0.05),
-          ],
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: t.brand.withValues(alpha: 0.04),
-            blurRadius: 20,
-            offset: const Offset(0, 4),
-          ),
-        ],
+      decoration: pulsCardDecoration(
+        t,
+        isDark: context.isDark,
+        raised: true,
+        radius: 16,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              const CachedGradientMask(
-                gradient: PulsColors.pulseGradient,
-                child: Icon(Icons.auto_awesome_rounded,
-                    size: 15, color: Colors.white),
-              ),
-              const SizedBox(width: 7),
               Text(
-                'FEATURED MARKET',
-                style: TextStyle(
-                    color: t.brand,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 1.2),
+                market.displayCategory,
+                style: const TextStyle(
+                  color: PulsColors.brandMint,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
               if (market.createdByAgent) ...[
-                const SizedBox(width: 8),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: PulsColors.agentPurple.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(6),
+                const SizedBox(width: 10),
+                const Text(
+                  '· Agent market',
+                  style: TextStyle(
+                    color: PulsColors.agentPurple,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
                   ),
-                  child: const PulsEmojiText('🤖 AGENT',
-                      style: TextStyle(
-                          color: PulsColors.agentPurple,
-                          fontSize: 9.5,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 0.4)),
                 ),
               ],
               const Spacer(),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: t.surface,
-                  borderRadius: BorderRadius.circular(6),
-                  border: Border.all(color: t.border),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.trending_up_rounded, color: t.yes, size: 12),
-                    const SizedBox(width: 4),
-                    Text(
-                      market.volume,
-                      style: TextStyle(
-                          color: t.textMuted,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600),
-                    ),
-                  ],
+              Text(
+                '${market.volume} vol',
+                style: TextStyle(
+                  color: t.textMuted,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  fontFeatures: PulsColors.tabularFigures,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
           GestureDetector(
             onTap: () => Navigator.of(context).push(
               pulsRoute(
@@ -414,10 +374,12 @@ class _FeaturedHeroBanner extends StatelessWidget {
             child: Text(
               market.question,
               style: TextStyle(
+                fontFamily: PulsColors.fontDisplay,
                 color: t.text,
-                fontSize: 22,
-                fontWeight: FontWeight.w800,
-                letterSpacing: -0.5,
+                fontSize: 24,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.4,
+                height: 1.18,
               ),
             ),
           ),
@@ -499,20 +461,10 @@ class _WebTrendingCardState extends State<_WebTrendingCard> {
           duration: const Duration(milliseconds: 180),
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color:
-                _hovered ? t.surfaceRaised : t.surface.withValues(alpha: 0.6),
+            color: _hovered ? t.surfaceRaised : t.surface,
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
-                color: _hovered ? t.brand.withValues(alpha: 0.4) : t.border),
-            boxShadow: _hovered
-                ? [
-                    BoxShadow(
-                      color: t.brand.withValues(alpha: 0.05),
-                      blurRadius: 12,
-                      offset: const Offset(0, 4),
-                    )
-                  ]
-                : [],
+                color: _hovered ? t.borderStrong : t.border),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,

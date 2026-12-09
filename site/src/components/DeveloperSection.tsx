@@ -99,7 +99,7 @@ export function DeveloperSection() {
     <MotionConfig reducedMotion="user">
       <section
         id="developers"
-        className="w-full border-t border-[#222B40] py-20 md:py-28"
+        className="w-full scroll-mt-20 border-t border-[#222B40] py-20 md:py-28"
       >
         <div className="mx-auto max-w-6xl px-6">
           <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:items-start">
@@ -114,7 +114,7 @@ export function DeveloperSection() {
               <div
                 role="tablist"
                 aria-label="Developer tools"
-                className="mt-8 inline-flex flex-wrap rounded-xl border border-[#303B54] bg-[#121829] p-1"
+                className="mt-8 inline-flex flex-wrap gap-0.5 rounded-xl border border-[#303B54] bg-[#121829] p-1"
               >
                 {DEV_TABS.map((item, idx) => {
                   const active = idx === activeIndex;
@@ -128,7 +128,7 @@ export function DeveloperSection() {
                         setActiveIndex(idx);
                         setCopied(false);
                       }}
-                      className={`relative rounded-lg px-3.5 py-2 text-[14px] font-medium transition-colors duration-150 ${
+                      className={`relative whitespace-nowrap rounded-lg px-3 py-1.5 text-[13px] font-medium transition-colors duration-150 ${
                         active
                           ? "text-[#EAF0FF]"
                           : "text-[#9AA6C0] hover:text-[#EAF0FF]"
@@ -138,9 +138,8 @@ export function DeveloperSection() {
                         <motion.span
                           layoutId="dev-tab-pill"
                           transition={{
-                            type: "spring",
-                            stiffness: 420,
-                            damping: 34,
+                            duration: 0.2,
+                            ease: [0.22, 1, 0.36, 1],
                           }}
                           className="absolute inset-0 rounded-lg bg-[#1B2236]"
                         />
@@ -241,7 +240,7 @@ export function DeveloperSection() {
                   </p>
                 </div>
                 <ArrowUpRight
-                  className="mt-0.5 h-4 w-4 shrink-0 text-[#5E6A85] transition-colors group-hover:text-[#34E5C0]"
+                  className="mt-0.5 h-4 w-4 shrink-0 text-[#828FA8] transition-colors group-hover:text-[#34E5C0]"
                   aria-hidden="true"
                 />
               </a>

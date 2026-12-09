@@ -444,10 +444,10 @@ class _PortfolioScreenState extends State<PortfolioScreen> {
       body = Padding(
         padding: const EdgeInsets.all(24),
         child: PulsEmptyState(
-          icon: Icons.account_balance_wallet_outlined,
+          illustrationAsset: 'assets/onboarding/slide_agents.jpg',
           title: 'Sign in to see your portfolio',
           message:
-              'One tap — a Circle MPC wallet on Arc Network is created for you automatically.',
+              'One tap creates a Circle MPC wallet on Arc Network automatically.',
           actionLabel: 'Connect with Google',
           actionIcon: Icons.login_rounded,
           onAction: () => WalletServiceScope.of(context).signInWithGoogle(),
@@ -561,8 +561,8 @@ class _PortfolioScreenState extends State<PortfolioScreen> {
               child: Padding(
                 padding: EdgeInsets.symmetric(horizontal: pad),
                 child: PulsEmptyState(
-                  icon: Icons.bar_chart_rounded,
-                  title: 'No positions yet — swipe on a market to start.',
+                  illustrationAsset: 'assets/illustrations/empty_vault.jpg',
+                  title: 'No positions yet',
                   message: 'Buy YES or NO on any prediction to get started.',
                   actionLabel: 'Browse markets',
                   actionIcon: Icons.explore_rounded,

@@ -37,7 +37,7 @@ export function Footer() {
             href="https://app.pulsmarket.tech"
             target="_blank"
             rel="noopener noreferrer"
-            className="cta-neon inline-flex items-center justify-center rounded-xl bg-gradient-to-r from-[#34E5C0] to-[#F65FA9] px-7 py-3.5 text-[15px] font-semibold text-[#0A0E1A]"
+            className="cta-neon inline-flex items-center justify-center rounded-xl bg-[#34E5C0] px-7 py-3.5 text-[15px] font-semibold text-[#0A0E1A] hover:bg-[#52EBD0]"
           >
             Launch Puls App
           </a>
@@ -53,12 +53,13 @@ export function Footer() {
                 alt="Puls mark"
                 width={22}
                 height={22}
+                loading="eager"
                 className="rounded-md"
               />
               <span className="font-display font-semibold text-[#EAF0FF]">
                 Puls
               </span>
-              <span className="text-[#5E6A85]">·</span>
+              <span className="text-[#828FA8]">·</span>
               <span className="text-[#9AA6C0]">Built on Arc + Walrus</span>
             </div>
 
@@ -77,7 +78,7 @@ export function Footer() {
             </div>
           </div>
 
-          <div className="flex flex-col items-center justify-between gap-3 border-t border-[#222B40]/60 pt-5 text-[13px] text-[#5E6A85] sm:flex-row">
+          <div className="flex flex-col items-center justify-between gap-3 border-t border-[#222B40]/60 pt-5 text-[13px] text-[#828FA8] sm:flex-row">
             <p>
               Arc is a trademark of Circle Internet Group, Inc. and/or its
               affiliates. Testnet product; tokens have no monetary value.

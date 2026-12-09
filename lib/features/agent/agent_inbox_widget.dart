@@ -11,7 +11,6 @@ import '../../core/utils/puls_emoji.dart';
 import '../../core/widgets/tactile.dart';
 import '../../core/widgets/state_views.dart';
 import '../../core/widgets/puls_page_route.dart';
-import '../../core/widgets/puls_video_illustration.dart';
 import '../../app/puls_app.dart';
 import '../chat/user_chat_screen.dart';
 
@@ -378,16 +377,11 @@ class _AgentInboxWidgetState extends State<AgentInboxWidget> {
   Widget _buildInboxTab(PulsThemeColors t) {
     final dms = _visible;
     if (dms.isEmpty) {
-      return PulsEmptyState(
+      return const PulsEmptyState(
         title: 'No messages yet',
         message:
-            'Trade a bit — the agents will start pitching you their fresh signals and calls here.',
-        iconWidget: PulsVideoIllustration(
-          asset: 'assets/illustrations/cute-robot-with-speech-bubble-4.mp4',
-          width: 100,
-          height: 100,
-          fallback: PulsEmoji.icon('🤖', size: 64),
-        ),
+            'Trade on a market and autonomous agents will send their fresh signals here.',
+        illustrationAsset: 'assets/illustrations/empty_vault.jpg',
         compact: true,
       );
     }

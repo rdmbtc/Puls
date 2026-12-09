@@ -2,8 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:picons/picons.dart';
 
 import '../../core/theme/app_theme.dart';
-import '../../core/widgets/gradient_text.dart';
+import '../../core/widgets/pulse_button.dart';
 import '../../core/widgets/puls_sheet.dart';
+import '../../core/widgets/tactile.dart';
 import '../shell/shell_nav.dart';
 import '../portfolio/funds_sheet.dart';
 import 'onboarding_content.dart';
@@ -61,30 +62,63 @@ class OnboardingSheet extends StatelessWidget {
         margin: const EdgeInsets.all(12),
         decoration: BoxDecoration(
           color: t.surface,
-          borderRadius: BorderRadius.circular(28),
+          borderRadius: BorderRadius.circular(24),
           border: Border.all(color: t.border),
-          boxShadow: [
-            BoxShadow(
-              color: t.brand.withValues(alpha: 0.10),
-              blurRadius: 32,
-              offset: const Offset(0, 12),
-            ),
-          ],
         ),
         clipBehavior: Clip.antiAlias,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            _Header(t: t, content: content, isWelcome: isWelcome),
+            _Header(t: t, content: content),
+            if (isWelcome)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 14, 20, 4),
+                child: Container(
+                  height: 112,
+                  width: double.infinity,
+                  decoration: BoxDecoration(
+                    color: t.surfaceRaised,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: t.border),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      Image.asset(
+                        'assets/onboarding/slide_swipe.jpg',
+                        fit: BoxFit.cover,
+                      ),
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [
+                              Colors.transparent,
+                              t.bg.withValues(alpha: 0.45),
+                            ],
+                            stops: const [0.5, 1.0],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             Flexible(
               child: ListView.separated(
                 shrinkWrap: true,
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
                 itemCount: content.tips.length,
-                separatorBuilder: (_, __) => const SizedBox(height: 10),
-                itemBuilder: (_, i) => _TipCard(t: t, tip: content.tips[i]),
+                separatorBuilder: (_, __) => Divider(
+                  height: 1,
+                  color: t.border,
+                ),
+                itemBuilder: (_, i) => _TipRow(t: t, tip: content.tips[i]),
               ),
             ),
+            Divider(height: 1, color: t.border),
             _Footer(t: t, isWelcome: isWelcome),
           ],
         ),
@@ -94,27 +128,19 @@ class OnboardingSheet extends StatelessWidget {
 }
 
 class _Header extends StatelessWidget {
-  const _Header(
-      {required this.t, required this.content, required this.isWelcome});
+  const _Header({required this.t, required this.content});
 
   final PulsThemeColors t;
   final OnboardingContent content;
-  final bool isWelcome;
 
   @override
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(20, 16, 16, 16),
+      padding: const EdgeInsets.fromLTRB(20, 14, 16, 16),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            t.brand.withValues(alpha: 0.16),
-            t.brand.withValues(alpha: 0.02),
-          ],
-        ),
+        color: t.surfaceRaised.withValues(alpha: 0.55),
+        border: Border(bottom: BorderSide(color: t.border)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -125,14 +151,15 @@ class _Header extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Container(
-                width: 44,
-                height: 44,
+                width: 42,
+                height: 42,
                 decoration: BoxDecoration(
-                  color: t.brand,
-                  borderRadius: BorderRadius.circular(14),
+                  color: t.surfaceRaised,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: t.borderStrong),
                 ),
                 child: Center(
-                  child: Picon(content.icon, size: 22, color: Colors.white),
+                  child: Picon(content.icon, size: 20, color: t.brand),
                 ),
               ),
               const SizedBox(width: 14),
@@ -140,36 +167,25 @@ class _Header extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (isWelcome)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 2),
-                        child: Text(
-                          'WELCOME TO PULS',
-                          style: TextStyle(
-                            color: t.brand,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 1.2,
-                          ),
-                        ),
-                      ),
-                    AnimatedGradientText(
+                    Text(
                       content.title,
-                      textAlign: TextAlign.left,
-                      style: const TextStyle(
-                        fontSize: 19,
-                        fontWeight: FontWeight.w900,
+                      style: TextStyle(
+                        fontFamily: PulsColors.fontDisplay,
+                        color: t.text,
+                        fontSize: 21,
+                        fontWeight: FontWeight.w700,
                         letterSpacing: -0.4,
+                        height: 1.15,
                       ),
                     ),
-                    const SizedBox(height: 3),
+                    const SizedBox(height: 4),
                     Text(
                       content.subtitle,
                       style: TextStyle(
                         color: t.textMuted,
-                        fontSize: 12.5,
-                        height: 1.35,
-                        fontWeight: FontWeight.w500,
+                        fontSize: 13,
+                        height: 1.4,
+                        fontWeight: FontWeight.w400,
                       ),
                     ),
                   ],
@@ -207,41 +223,29 @@ class _CloseBtn extends StatelessWidget {
   }
 }
 
-class _TipCard extends StatelessWidget {
-  const _TipCard({required this.t, required this.tip});
+class _TipRow extends StatelessWidget {
+  const _TipRow({required this.t, required this.tip});
 
   final PulsThemeColors t;
   final OnboardingTip tip;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: t.surfaceRaised.withValues(alpha: 0.5),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: t.border),
-        boxShadow: [
-          BoxShadow(
-            color: t.brand.withValues(alpha: 0.06),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 14),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            width: 38,
-            height: 38,
+            width: 34,
+            height: 34,
             decoration: BoxDecoration(
-              gradient: PulsColors.pulseGradient,
-              borderRadius: BorderRadius.circular(12),
-              boxShadow: PulsColors.brandGlow(intensity: 0.25, blur: 14),
+              color: t.surfaceRaised,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: t.border),
             ),
             child: Center(
-              child: Picon(tip.icon, size: 18, color: Colors.white),
+              child: Picon(tip.icon, size: 17, color: PulsColors.brandMint),
             ),
           ),
           const SizedBox(width: 12),
@@ -254,7 +258,7 @@ class _TipCard extends StatelessWidget {
                   style: TextStyle(
                     color: t.text,
                     fontSize: 14,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w700,
                     letterSpacing: -0.2,
                   ),
                 ),
@@ -264,8 +268,7 @@ class _TipCard extends StatelessWidget {
                   style: TextStyle(
                     color: t.textMuted,
                     fontSize: 12.5,
-                    height: 1.4,
-                    fontWeight: FontWeight.w500,
+                    height: 1.45,
                   ),
                 ),
               ],
@@ -288,93 +291,55 @@ class _Footer extends StatelessWidget {
     if (isWelcome) {
       // New-user activation: lead straight to funding so an empty wallet isn't a dead end.
       return Padding(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
         child: Row(
           children: [
-            Flexible(
-              child: GestureDetector(
-                onTap: () => Navigator.of(context).maybePop(),
-                behavior: HitTestBehavior.opaque,
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-                  child: Text('Explore first',
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                          color: t.textMuted,
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w700)),
-                ),
+            Tactile(
+              onTap: () => Navigator.of(context).maybePop(),
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                child: Text('Explore first',
+                    style: TextStyle(
+                        color: t.textMuted,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600)),
               ),
             ),
-            const SizedBox(width: 8),
-            GestureDetector(
-              onTap: () {
+            const Spacer(),
+            PulseButton(
+              label: 'Fund wallet',
+              icon: Icons.south_west_rounded,
+              expand: false,
+              height: 44,
+              onPressed: () {
                 Navigator.of(context).maybePop();
                 FundsSheet.show(context);
               },
-              behavior: HitTestBehavior.opaque,
-              child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                decoration: BoxDecoration(
-                    color: t.brand,
-                    borderRadius: BorderRadius.circular(14),
-                    boxShadow: PulsColors.brandGlow(intensity: 0.3)),
-                child: const Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.south_west_rounded, color: Colors.white, size: 15),
-                    SizedBox(width: 6),
-                    Text('Fund my wallet',
-                        style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: -0.2)),
-                  ],
-                ),
-              ),
             ),
           ],
         ),
       );
     }
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
       child: Row(
         children: [
           Expanded(
             child: Text(
-              'Tap the ? on any tab to see tips again.',
+              'Tap ? on any tab to see tips again.',
               style: TextStyle(
                 color: t.textSubtle,
-                fontSize: 11.5,
-                fontWeight: FontWeight.w500,
+                fontSize: 12,
               ),
             ),
           ),
           const SizedBox(width: 12),
-          GestureDetector(
-            onTap: () => Navigator.of(context).maybePop(),
-            behavior: HitTestBehavior.opaque,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 11),
-              decoration: BoxDecoration(
-                color: t.brand,
-                borderRadius: BorderRadius.circular(14),
-                boxShadow: PulsColors.brandGlow(intensity: 0.3),
-              ),
-              child: Text(
-                isWelcome ? 'Start trading' : 'Got it',
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.2,
-                ),
-              ),
-            ),
+          PulseButton(
+            label: 'Got it',
+            expand: false,
+            height: 42,
+            onPressed: () => Navigator.of(context).maybePop(),
           ),
         ],
       ),

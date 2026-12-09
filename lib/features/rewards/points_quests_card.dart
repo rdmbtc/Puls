@@ -4,8 +4,6 @@ import '../../core/widgets/puls_snack.dart';
 import '../../app/puls_app.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/puls_emoji.dart';
-import '../../core/widgets/puls_emoji_text.dart';
-import '../../core/widgets/puls_svg_illustration.dart';
 import '../../core/widgets/count_up_text.dart';
 import '../../core/widgets/confetti_burst.dart';
 
@@ -137,17 +135,18 @@ class _PointsQuestsCardState extends State<PointsQuestsCard> {
               if (claimable.isEmpty && pending.isEmpty)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 16),
-                  child: Column(
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      const PulsSvgIllustration(
-                        asset: 'assets/illustrations/lucent-chatbot-high-fives-and-answers-the-question.svg',
-                        height: 80,
-                      ),
-                      const SizedBox(height: 12),
-                      PulsEmojiText(
-                        'All quests complete — nice. New ones each season. 🏆',
-                        style: TextStyle(color: t.textMuted, fontSize: 12.5),
-                        textAlign: TextAlign.center,
+                      const Icon(Icons.check_circle_outline_rounded,
+                          size: 20, color: PulsColors.brandMint),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          'All quests complete. New ones arrive each season.',
+                          style: TextStyle(color: t.textMuted, fontSize: 12.5),
+                          textAlign: TextAlign.center,
+                        ),
                       ),
                     ],
                   ),
