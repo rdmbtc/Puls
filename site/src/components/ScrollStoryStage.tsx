@@ -477,7 +477,7 @@ export function ScrollStoryStage({ metricsSlot }: { metricsSlot?: ReactNode }) {
             {/* Z-Sandwiched Opening Cover Content (between z-scene and z-mid/z-near, constrained to 100vw so mobile never clips) */}
             <div
               ref={c1Ref}
-              className="pointer-events-auto absolute inset-y-0 left-1/2 z-10 flex w-[100vw] -translate-x-1/2 flex-col items-center justify-center px-6 pb-[6dvh] text-center"
+              className="pointer-events-auto absolute inset-y-0 left-1/2 z-10 flex w-[100vw] -translate-x-1/2 flex-col items-center justify-center px-6 pb-[16dvh] text-center"
             >
               <div className="mx-auto w-full max-w-5xl">
                 <h1 className="font-display text-[clamp(2rem,min(5.0vw,8.2dvh),4.75rem)] font-bold leading-[1.06] tracking-[-0.03em] text-[#EAF0FF]">
