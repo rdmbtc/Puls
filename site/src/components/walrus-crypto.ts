@@ -129,3 +129,163 @@ export function decodeBlobPayload(bytes: ArrayBuffer): {
     };
   }
 }
+
+export interface ArcRegistryCheckResult {
+  status: "anchored" | "not_anchored" | "unavailable";
+  anchored: boolean | null;
+  rpcLatencyMs: number;
+  marketId: string;
+  error?: string;
+}
+
+const IS_ANCHORED_SELECTOR = "0x6bcd1399"; // isAnchored(uint256,bytes32)
+const DEFAULT_ARC_RPC_PROXY = "https://puls-api.mercenta.xyz/api/rpc-proxy";
+const DEFAULT_REGISTRY_ADDRESS = "0x50cbe4a7803797fec7e6a3542f38de2ed5bb81f6";
+
+export async function checkArcRegistryAnchored(
+  marketId: string | undefined,
+  sha256Hex: string,
+  registryAddress: string = DEFAULT_REGISTRY_ADDRESS
+): Promise<ArcRegistryCheckResult> {
+  const cleanMarketId = (marketId ?? "").trim();
+  const cleanHash = normalizeHexHash(sha256Hex).replace(/^0x/, "");
+
+  if (!/^\d+$/.test(cleanMarketId) || !/^[0-9a-f]{64}$/.test(cleanHash)) {
+    return {
+      status: "unavailable",
+      anchored: null,
+      rpcLatencyMs: 0,
+      marketId: cleanMarketId,
+      error: "Missing numeric marketId or 32-byte SHA-256 hash",
+    };
+  }
+
+  const marketHex = BigInt(cleanMarketId).toString(16).padStart(64, "0");
+  const callData = `${IS_ANCHORED_SELECTOR}${marketHex}${cleanHash}`;
+  const started = performance.now();
+
+  try {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 12000);
+    const res = await fetch(DEFAULT_ARC_RPC_PROXY, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      cache: "no-store",
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "eth_call",
+        params: [
+          {
+            to: registryAddress || DEFAULT_REGISTRY_ADDRESS,
+            data: callData,
+          },
+          "latest",
+        ],
+      }),
+      signal: controller.signal,
+    }).finally(() => window.clearTimeout(timer));
+
+    const rpcLatencyMs = Math.max(1, Math.round(performance.now() - started));
+    if (!res.ok) {
+      return {
+        status: "unavailable",
+        anchored: null,
+        rpcLatencyMs,
+        marketId: cleanMarketId,
+        error: `Arc RPC proxy returned HTTP ${res.status}`,
+      };
+    }
+
+    const body = (await res.json()) as {
+      result?: string;
+      error?: { message?: string };
+    };
+    if (body.error || typeof body.result !== "string" || !body.result.startsWith("0x")) {
+      return {
+        status: "unavailable",
+        anchored: null,
+        rpcLatencyMs,
+        marketId: cleanMarketId,
+        error: body.error?.message ?? "Invalid eth_call result from Arc RPC",
+      };
+    }
+
+    const anchored = BigInt(body.result) === BigInt(1);
+    return {
+      status: anchored ? "anchored" : "not_anchored",
+      anchored,
+      rpcLatencyMs,
+      marketId: cleanMarketId,
+    };
+  } catch (err) {
+    return {
+      status: "unavailable",
+      anchored: null,
+      rpcLatencyMs: Math.max(1, Math.round(performance.now() - started)),
+      marketId: cleanMarketId,
+      error: err instanceof Error ? err.message : "Arc eth_call failed",
+    };
+  }
+}
+
+export interface SingleByteTamperResult {
+  tamperedBytes: ArrayBuffer;
+  byteOffset: number;
+  originalChar: string;
+  tamperedChar: string;
+}
+
+export function tamperSingleByte(buffer: ArrayBuffer): SingleByteTamperResult {
+  const copy = new Uint8Array(buffer.slice(0));
+  const text = new TextDecoder("utf-8", { fatal: false }).decode(copy);
+
+  // Prefer mutating a safe ASCII letter/digit inside a meaningful JSON string value
+  // so the tampered JSON stays cleanly readable on screen.
+  let targetOffset = -1;
+  const preferredKeys = ['"side":"', '"side": "', '"reasoning":"', '"reasoning": "', '"slug":"', '"slug": "', '"agentKey":"', '"agentKey": "'];
+  for (const key of preferredKeys) {
+    const pos = text.indexOf(key);
+    if (pos >= 0) {
+      const candidate = pos + key.length;
+      if (candidate < copy.length && copy[candidate] >= 0x30 && copy[candidate] <= 0x7a) {
+        targetOffset = candidate;
+        break;
+      }
+    }
+  }
+
+  if (targetOffset < 0) {
+    for (let i = Math.min(12, copy.length - 1); i < copy.length; i++) {
+      const b = copy[i];
+      const isAlphaNum =
+        (b >= 0x30 && b <= 0x39) ||
+        (b >= 0x41 && b <= 0x5a) ||
+        (b >= 0x61 && b <= 0x7a);
+      if (isAlphaNum) {
+        targetOffset = i;
+        break;
+      }
+    }
+  }
+
+  if (targetOffset < 0) {
+    targetOffset = Math.max(0, copy.length - 1);
+  }
+
+  const origByte = copy[targetOffset];
+  let nextByte = origByte + 1;
+  if (origByte === 0x39 || origByte === 0x5a || origByte === 0x7a) {
+    nextByte = origByte - 1;
+  } else if (origByte < 0x30 || origByte > 0x7a) {
+    nextByte = origByte ^ 0x01;
+  }
+  copy[targetOffset] = nextByte;
+
+  return {
+    tamperedBytes: copy.buffer,
+    byteOffset: targetOffset,
+    originalChar: String.fromCharCode(origByte),
+    tamperedChar: String.fromCharCode(nextByte),
+  };
+}

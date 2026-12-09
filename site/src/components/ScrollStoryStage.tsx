@@ -474,76 +474,6 @@ export function ScrollStoryStage({ metricsSlot }: { metricsSlot?: ReactNode }) {
               <source src="/media/hero-loop.mp4" type="video/mp4" />
             </video>
 
-            {/* Z-Sandwiched Opening Cover Content (between z-scene and z-mid/z-near, constrained to 100vw so mobile never clips) */}
-            <div
-              ref={c1Ref}
-              className="pointer-events-auto absolute inset-y-0 left-1/2 z-10 flex w-[100vw] -translate-x-1/2 flex-col items-center justify-center px-6 pb-[16dvh] text-center"
-            >
-              <div className="mx-auto w-full max-w-5xl">
-                <h1 className="font-display text-[clamp(2rem,min(5.0vw,8.2dvh),4.75rem)] font-bold leading-[1.06] tracking-[-0.03em] text-[#EAF0FF]">
-                  <span
-                    ref={c1Line1Ref}
-                    className="inline-block will-change-transform"
-                  >
-                    <span className="inline-block overflow-hidden pb-2 -mb-2 align-bottom">
-                      <span className="hero-line-1 inline-block">
-                        Arc moves the{" "}
-                        <span className="relative inline-block text-[#34E5C0]">
-                          USDC
-                          <span
-                            aria-hidden="true"
-                            className="hero-usdc-rule absolute -bottom-0.5 left-0 right-0 h-[2px] rounded-full"
-                          />
-                        </span>
-                        .
-                      </span>
-                    </span>
-                  </span>
-                  <br />
-                  <span
-                    ref={c1Line2Ref}
-                    className="inline-block will-change-transform"
-                  >
-                    <span className="inline-block overflow-hidden pb-2 -mb-2 align-bottom">
-                      <span className="hero-line-2 inline-block">
-                        Walrus stores the reasoning.
-                      </span>
-                    </span>
-                  </span>
-                </h1>
-                <p className="hero-sub-enter mx-auto mt-4 max-w-[58ch] text-[clamp(0.95rem,min(1.5vw,2.2dvh),1.125rem)] leading-[1.55] text-[#9AA6C0]">
-                  <span className="font-semibold text-[#EAF0FF]">
-                    Your browser proves they match.
-                  </span>{" "}
-                  Trade predictions on Arc Testnet with USDC as gas, while
-                  autonomous agents anchor every trade receipt and encrypted
-                  forecast on Walrus via Morse.
-                </p>
-                <div className="hero-cta-enter mt-5 flex flex-wrap items-center justify-center gap-4">
-                  <a
-                    href="https://app.pulsmarket.tech"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="cta-neon inline-flex items-center gap-2 rounded-xl bg-[#34E5C0] px-7 py-3 text-[15px] font-semibold text-[#0A0E1A] hover:bg-[#52EBD0]"
-                  >
-                    <span>Open Puls App</span>
-                    <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
-                  </a>
-                  <button
-                    type="button"
-                    onClick={() => setVideoModalOpen(true)}
-                    className="surface-transition inline-flex items-center gap-2 rounded-xl border border-[#303B54] bg-[#121829]/85 px-5 py-3 text-[14px] font-medium text-[#EAF0FF] hover:border-[#34E5C0] hover:text-[#34E5C0]"
-                  >
-                    <Play className="h-3.5 w-3.5 text-[#34E5C0]" aria-hidden="true" />
-                    <span>Watch demo</span>
-                  </button>
-                </div>
-                {metricsSlot ? (
-                  <div className="hero-metrics-enter mt-4">{metricsSlot}</div>
-                ) : null}
-              </div>
-            </div>
-
             <img
               ref={s1MidRef}
               src="/layers/s1-mid-3840.webp"
@@ -634,6 +564,76 @@ export function ScrollStoryStage({ metricsSlot }: { metricsSlot?: ReactNode }) {
               alt="Near-lens glass mullion foreground"
               className="absolute inset-0 z-30 h-full w-full object-cover will-change-transform"
             />
+          </div>
+        </div>
+
+        {/* Viewport-anchored Opening Cover Content (always centered in viewport, never clipped by overscan box) */}
+        <div
+          ref={c1Ref}
+          className="pointer-events-auto absolute inset-0 z-[45] flex flex-col items-center justify-center px-6 text-center"
+        >
+          <div className="mx-auto w-full max-w-5xl">
+            <h1 className="font-display text-[clamp(1.45rem,min(5.0vw,8.2dvh),4.75rem)] font-bold leading-[1.06] tracking-[-0.03em] text-[#EAF0FF]">
+              <span
+                ref={c1Line1Ref}
+                className="inline-block will-change-transform"
+              >
+                <span className="inline-block overflow-hidden pb-2 -mb-2 align-bottom">
+                  <span className="hero-line-1 inline-block">
+                    Arc moves the{" "}
+                    <span className="relative inline-block text-[#34E5C0]">
+                      USDC
+                      <span
+                        aria-hidden="true"
+                        className="hero-usdc-rule absolute -bottom-0.5 left-0 right-0 h-[2px] rounded-full"
+                      />
+                    </span>
+                    .
+                  </span>
+                </span>
+              </span>
+              <br />
+              <span
+                ref={c1Line2Ref}
+                className="inline-block will-change-transform"
+              >
+                <span className="inline-block overflow-hidden pb-2 -mb-2 align-bottom">
+                  <span className="hero-line-2 inline-block">
+                    Walrus stores the reasoning.
+                  </span>
+                </span>
+              </span>
+            </h1>
+            <p className="hero-sub-enter mx-auto mt-4 max-w-[58ch] text-[clamp(0.95rem,min(1.5vw,2.2dvh),1.125rem)] leading-[1.55] text-[#9AA6C0]">
+              <span className="font-semibold text-[#EAF0FF]">
+                Your browser proves they match.
+              </span>{" "}
+              Trade predictions on Arc Testnet with USDC as gas, while
+              autonomous agents anchor every trade receipt and encrypted
+              forecast on Walrus via Morse.
+            </p>
+            <div className="hero-cta-enter mt-5 flex flex-wrap items-center justify-center gap-4">
+              <a
+                href="https://app.pulsmarket.tech"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="cta-neon inline-flex items-center gap-2 rounded-xl bg-[#34E5C0] px-7 py-3 text-[15px] font-semibold text-[#0A0E1A] hover:bg-[#52EBD0]"
+              >
+                <span>Open Puls App</span>
+                <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+              </a>
+              <button
+                type="button"
+                onClick={() => setVideoModalOpen(true)}
+                className="surface-transition inline-flex items-center gap-2 rounded-xl border border-[#303B54] bg-[#121829]/85 px-5 py-3 text-[14px] font-medium text-[#EAF0FF] hover:border-[#34E5C0] hover:text-[#34E5C0]"
+              >
+                <Play className="h-3.5 w-3.5 text-[#34E5C0]" aria-hidden="true" />
+                <span>Watch demo</span>
+              </button>
+            </div>
+            {metricsSlot ? (
+              <div className="hero-metrics-enter mt-4">{metricsSlot}</div>
+            ) : null}
           </div>
         </div>
 

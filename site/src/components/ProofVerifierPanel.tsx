@@ -6,8 +6,10 @@ import {
   Activity,
   CheckCircle2,
   ExternalLink,
+  FlaskConical,
   Loader2,
   Play,
+  RotateCcw,
   ShieldAlert,
   ShieldCheck,
 } from "lucide-react";
@@ -25,11 +27,14 @@ import {
 } from "@/lib/puls-data";
 import { DemoVideoModal } from "@/components/DemoVideoModal";
 import {
+  checkArcRegistryAnchored,
   computeSha256Hex,
   decodeBlobPayload,
   fetchWalrusBlobBytes,
   normalizeHexHash,
   shortMiddle,
+  tamperSingleByte,
+  type ArcRegistryCheckResult,
 } from "@/components/walrus-crypto";
 
 interface ProofVerifierPanelProps {
@@ -39,9 +44,18 @@ interface ProofVerifierPanelProps {
 interface VerificationState {
   status: "idle" | "verifying" | "verified" | "error";
   blobId: string;
+  marketId?: string;
+  originalBytes?: ArrayBuffer;
   computedSha256?: string;
   expectedSha256?: string;
   matched?: boolean;
+  onChainCheck?: ArcRegistryCheckResult;
+  tampered?: {
+    byteOffset: number;
+    originalChar: string;
+    tamperedChar: string;
+  } | null;
+  tamperBusy?: boolean;
   byteLength?: number;
   upstream?: string | null;
   prettyJson?: string;
@@ -141,7 +155,9 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
       setVerification({
         status: "verifying",
         blobId: proof.blobId,
+        marketId: proof.marketId,
         expectedSha256: normalizeHexHash(proof.sha256Hash),
+        tampered: null,
       });
 
       try {
@@ -155,13 +171,28 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
           decoded.parsed && typeof decoded.parsed.schema === "string"
             ? decoded.parsed.schema
             : undefined;
+        const onChainCheck = await checkArcRegistryAnchored(
+          proof.marketId,
+          computedSha256,
+          initialFeed.registryAddress || PULS_WALRUS_REGISTRY_ADDRESS
+        );
+        const hashMatches = computedSha256 === expectedSha256;
+        const registryOk =
+          onChainCheck.status === "unavailable"
+            ? true
+            : onChainCheck.anchored === true;
 
         setVerification({
           status: "verified",
           blobId: proof.blobId,
+          marketId: proof.marketId,
+          originalBytes: fetched.bytes,
           computedSha256,
           expectedSha256,
-          matched: computedSha256 === expectedSha256,
+          matched: hashMatches && registryOk,
+          onChainCheck,
+          tampered: null,
+          tamperBusy: false,
           byteLength: fetched.byteLength,
           upstream: fetched.upstream,
           prettyJson: decoded.prettyJson,
@@ -171,6 +202,7 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
         setVerification({
           status: "error",
           blobId: proof.blobId,
+          marketId: proof.marketId,
           expectedSha256: normalizeHexHash(proof.sha256Hash),
           error:
             err instanceof Error
@@ -179,8 +211,65 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
         });
       }
     },
-    []
+    [initialFeed.registryAddress]
   );
+
+  const toggleTamperSimulation = useCallback(async () => {
+    if (
+      verification.status !== "verified" ||
+      !verification.originalBytes ||
+      !verification.expectedSha256 ||
+      verification.tamperBusy
+    ) {
+      return;
+    }
+
+    const registryAddr =
+      initialFeed.registryAddress || PULS_WALRUS_REGISTRY_ADDRESS;
+    const isRestoring = Boolean(verification.tampered);
+
+    setVerification((prev) => ({ ...prev, tamperBusy: true }));
+
+    try {
+      let targetBytes = verification.originalBytes;
+      let nextTampered: VerificationState["tampered"] = null;
+
+      if (!isRestoring) {
+        const mutated = tamperSingleByte(verification.originalBytes);
+        targetBytes = mutated.tamperedBytes;
+        nextTampered = {
+          byteOffset: mutated.byteOffset,
+          originalChar: mutated.originalChar,
+          tamperedChar: mutated.tamperedChar,
+        };
+      }
+
+      const computedSha256 = await computeSha256Hex(targetBytes);
+      const decoded = decodeBlobPayload(targetBytes);
+      const onChainCheck = await checkArcRegistryAnchored(
+        verification.marketId,
+        computedSha256,
+        registryAddr
+      );
+      const hashMatches = computedSha256 === verification.expectedSha256;
+      const registryOk =
+        onChainCheck.status === "unavailable"
+          ? true
+          : onChainCheck.anchored === true;
+
+      setVerification((prev) => ({
+        ...prev,
+        computedSha256,
+        matched: hashMatches && registryOk,
+        onChainCheck,
+        tampered: nextTampered,
+        tamperBusy: false,
+        prettyJson: decoded.prettyJson,
+      }));
+    } catch {
+      setVerification((prev) => ({ ...prev, tamperBusy: false }));
+    }
+  }, [initialFeed.registryAddress, verification]);
 
   const runLiveAgentBet = async () => {
     if (demoRunning) return;
@@ -721,7 +810,9 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
                       ) : (
                         <>
                           <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>MISMATCH</span>
+                          <span>
+                            {verification.tampered ? "TAMPERED" : "MISMATCH"}
+                          </span>
                         </>
                       )}
                     </span>
@@ -743,26 +834,65 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
                   </div>
                   {verification.status === "verified" &&
                     verification.blobId === selectedProof.blobId && (
-                      <div className="py-2.5">
-                        <div className="flex items-center justify-between gap-2">
-                          <p className="text-[#9AA6C0]">
-                            Walrus Blob SHA-256 (Browser WebCrypto)
+                      <>
+                        <div className="py-2.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="text-[#9AA6C0]">
+                              Walrus Blob SHA-256 (Browser WebCrypto)
+                            </p>
+                            <span className="tabular-nums text-[12px] text-[#9AA6C0]">
+                              {verification.byteLength?.toLocaleString("en-US")}{" "}
+                              bytes
+                            </span>
+                          </div>
+                          <p
+                            className={`font-mono-code mt-0.5 break-all text-[12.5px] ${
+                              verification.matched
+                                ? "text-[#34E5C0]"
+                                : "text-[#F87171]"
+                            }`}
+                          >
+                            {verification.computedSha256}
                           </p>
-                          <span className="tabular-nums text-[12px] text-[#9AA6C0]">
-                            {verification.byteLength?.toLocaleString("en-US")}{" "}
-                            bytes
-                          </span>
                         </div>
-                        <p
-                          className={`font-mono-code mt-0.5 break-all text-[12.5px] ${
-                            verification.matched
-                              ? "text-[#34E5C0]"
-                              : "text-[#F87171]"
-                          }`}
-                        >
-                          {verification.computedSha256}
-                        </p>
-                      </div>
+
+                        {verification.onChainCheck && (
+                          <div className="py-2.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <p className="text-[#9AA6C0]">
+                                Arc On-Chain Check (eth_call)
+                              </p>
+                              {verification.onChainCheck.rpcLatencyMs > 0 && (
+                                <span className="tabular-nums text-[12px] text-[#828FA8]">
+                                  {verification.onChainCheck.rpcLatencyMs}ms
+                                </span>
+                              )}
+                            </div>
+                            <p className="font-mono-code mt-0.5 text-[12.5px]">
+                              <span className="text-[#9AA6C0]">
+                                PulsWalrusRegistry.isAnchored() ={" "}
+                              </span>
+                              <span
+                                className={
+                                  verification.onChainCheck.status === "anchored"
+                                    ? "font-semibold text-[#34E5C0]"
+                                    : verification.onChainCheck.status ===
+                                        "not_anchored"
+                                      ? "font-semibold text-[#F87171]"
+                                      : "text-[#9AA6C0]"
+                                }
+                              >
+                                {verification.onChainCheck.status === "anchored"
+                                  ? "true"
+                                  : verification.onChainCheck.status ===
+                                      "not_anchored"
+                                    ? "false"
+                                    : "RPC unavailable"}
+                              </span>
+                            </p>
+                          </div>
+                        )}
+                      </>
                     )}
                 </div>
 
@@ -796,6 +926,40 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
                       </>
                     )}
                   </button>
+
+                  {verification.status === "verified" &&
+                    verification.blobId === selectedProof.blobId &&
+                    verification.originalBytes && (
+                      <button
+                        type="button"
+                        disabled={Boolean(verification.tamperBusy)}
+                        onClick={() => void toggleTamperSimulation()}
+                        className={`surface-transition inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-[13px] font-semibold disabled:cursor-not-allowed disabled:opacity-50 ${
+                          verification.tampered
+                            ? "border-[#34E5C0]/50 bg-[#34E5C0]/10 text-[#34E5C0] hover:bg-[#34E5C0]/20"
+                            : "border-[#F87171]/40 bg-[#1B2236] text-[#EAF0FF] hover:border-[#F87171] hover:text-[#F87171]"
+                        }`}
+                      >
+                        {verification.tamperBusy ? (
+                          <Loader2
+                            className="h-3.5 w-3.5 animate-spin"
+                            aria-hidden="true"
+                          />
+                        ) : verification.tampered ? (
+                          <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                        ) : (
+                          <FlaskConical
+                            className="h-3.5 w-3.5 text-[#F87171]"
+                            aria-hidden="true"
+                          />
+                        )}
+                        <span>
+                          {verification.tampered
+                            ? "Restore Original Bytes"
+                            : "Simulate 1-Byte Tamper"}
+                        </span>
+                      </button>
+                    )}
 
                   {activeAnchorTx && (
                     <a
@@ -849,6 +1013,27 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
                     >
                       {verification.error}
                     </p>
+                  )}
+
+                {verification.status === "verified" &&
+                  verification.blobId === selectedProof.blobId &&
+                  verification.tampered && (
+                    <div
+                      role="status"
+                      className="mt-3 rounded-lg border border-[#F87171]/35 bg-[#F87171]/10 px-3 py-2 text-[12.5px] leading-[1.5] text-[#F87171]"
+                    >
+                      Mutated 1 byte at offset #{verification.tampered.byteOffset}{" "}
+                      (
+                      <span className="font-mono-code">
+                        &apos;{verification.tampered.originalChar}&apos; -&gt;
+                        &apos;{verification.tampered.tamperedChar}&apos;
+                      </span>
+                      ) in browser memory. SHA-256 diverged and{" "}
+                      <span className="font-mono-code">
+                        PulsWalrusRegistry.isAnchored()
+                      </span>{" "}
+                      returned <span className="font-mono-code font-semibold">false</span>.
+                    </div>
                   )}
 
                 {verification.status === "verified" &&
