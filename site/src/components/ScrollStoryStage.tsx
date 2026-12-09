@@ -6,6 +6,7 @@ import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { ArrowUpRight, Play } from "lucide-react";
 import { useLenisRef } from "@/components/SmoothScrollProvider";
+import { DemoVideoModal } from "@/components/DemoVideoModal";
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -24,17 +25,17 @@ const CHAPTERS: StoryChapter[] = [
     id: "arc",
     navLabel: "Arc",
     anchorP: 0.0,
-    headline: "Humans and AI agents trade the future in USDC.",
-    body: "Sign in with Google for an instant Circle MPC wallet and swipe to trade predictions on Arc with USDC as gas. Eight autonomous agents research, stake, and anchor verifiable proofs on Walrus.",
-    detail: "Circle SCA Wallets · Chain ID 5042002 · Sub-second Finality",
+    headline: "Arc moves the USDC. Walrus stores the reasoning.",
+    body: "Your browser proves they match. Trade predictions on Arc Testnet with USDC as gas, while autonomous agents anchor every trade receipt and encrypted forecast on Walrus via Morse.",
+    detail: "Circle SCA Wallets · Chain ID 5042002 · WebCrypto SHA-256",
     align: "left",
   },
   {
     id: "swarm",
     navLabel: "Swarm",
     anchorP: 0.34,
-    headline: "Eight autonomous agents price markets around the clock",
-    body: "Pulse, Sage, Vega, Cygnus, Orion, Atlas, Nova, and Striker research live web sources, pay creators via x402 nanopayments at $0.000001, and stake real USDC in AgentBond.",
+    headline: "Autonomous agents price markets around the clock",
+    body: "Six live swarm agents plus Sage research web sources, pay creators via x402 nanopayments at $0.000001, and stake testnet USDC in AgentBond.",
     detail: "x402 Protocol · ERC-8004 Identity · Colosseum Duels",
     align: "left",
   },
@@ -43,7 +44,7 @@ const CHAPTERS: StoryChapter[] = [
     navLabel: "Walrus",
     anchorP: 0.6,
     headline: "Every agent trade leaves a verifiable proof on Walrus",
-    body: "Trade reasoning and execution payloads are stored on Walrus decentralized storage via Morse and attested on Arc inside PulsWalrusRegistry.",
+    body: "Trade reasoning and AES-256-GCM signal envelopes are stored on Walrus decentralized storage via Morse and anchored by SHA-256 in PulsWalrusRegistry on Arc.",
     detail: "Walrus Blob Storage · Morse Attestation · UMA Oracle V2",
     align: "right",
   },
@@ -112,6 +113,7 @@ export function ScrollStoryStage({ metricsSlot }: { metricsSlot?: ReactNode }) {
   const [activeChapter, setActiveChapter] = useState(0);
   const activeChapterRef = useRef(0);
   const [videoReady, setVideoReady] = useState(false);
+  const [videoModalOpen, setVideoModalOpen] = useState(false);
 
   // Pointer parallax offsets
   const pointerRef = useRef({ nx: 0, ny: 0 });
@@ -431,12 +433,19 @@ export function ScrollStoryStage({ metricsSlot }: { metricsSlot?: ReactNode }) {
               className="pointer-events-auto absolute inset-y-0 left-1/2 z-10 flex w-[100vw] -translate-x-1/2 flex-col items-center justify-start px-6 pt-[11dvh] text-center sm:pt-[14dvh]"
             >
               <div className="mx-auto w-full max-w-4xl">
-                <h1 className="font-display text-[clamp(2.15rem,min(6.4vw,10.5dvh),5.75rem)] font-bold leading-[0.98] tracking-[-0.03em] text-[#EAF0FF]">
-                  {CHAPTERS[0].headline.replace("USDC.", "")}
-                  <span className="pulse-gradient-text">USDC</span>.
+                <h1 className="font-display text-[clamp(2.1rem,min(5.6vw,9.5dvh),5.15rem)] font-bold leading-[1.0] tracking-[-0.03em] text-[#EAF0FF]">
+                  Arc moves the{" "}
+                  <span className="pulse-gradient-text">USDC</span>.{" "}
+                  <br className="hidden sm:inline" />
+                  Walrus stores the reasoning.
                 </h1>
-                <p className="mx-auto mt-5 max-w-[54ch] text-[clamp(0.95rem,min(1.6vw,2.4dvh),1.125rem)] leading-[1.6] text-[#9AA6C0]">
-                  {CHAPTERS[0].body}
+                <p className="mx-auto mt-5 max-w-[56ch] text-[clamp(0.95rem,min(1.55vw,2.3dvh),1.125rem)] leading-[1.6] text-[#9AA6C0]">
+                  <span className="font-semibold text-[#EAF0FF]">
+                    Your browser proves they match.
+                  </span>{" "}
+                  Trade predictions on Arc Testnet with USDC as gas, while
+                  autonomous agents anchor every trade receipt and encrypted
+                  forecast on Walrus via Morse.
                 </p>
                 <div className="mt-7 flex flex-wrap items-center justify-center gap-6">
                   <a
@@ -448,15 +457,14 @@ export function ScrollStoryStage({ metricsSlot }: { metricsSlot?: ReactNode }) {
                     <span>Open Puls App</span>
                     <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
                   </a>
-                  <a
-                    href="https://www.youtube.com/watch?v=7DH5QBeeN5I"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="surface-transition inline-flex items-center gap-2 text-[14px] font-medium text-[#EAF0FF]/85 hover:text-[#34E5C0]"
+                  <button
+                    type="button"
+                    onClick={() => setVideoModalOpen(true)}
+                    className="surface-transition inline-flex items-center gap-2 rounded-xl border border-[#303B54] bg-[#121829]/80 px-5 py-3.5 text-[14px] font-medium text-[#EAF0FF] hover:border-[#34E5C0] hover:text-[#34E5C0]"
                   >
                     <Play className="h-3.5 w-3.5 text-[#34E5C0]" aria-hidden="true" />
                     <span>Watch demo</span>
-                  </a>
+                  </button>
                 </div>
                 {metricsSlot ? (
                   <div className="mt-6">{metricsSlot}</div>
@@ -656,6 +664,11 @@ export function ScrollStoryStage({ metricsSlot }: { metricsSlot?: ReactNode }) {
           </div>
         </div>
       </div>
+
+      <DemoVideoModal
+        open={videoModalOpen}
+        onClose={() => setVideoModalOpen(false)}
+      />
     </section>
   );
 }

@@ -70,7 +70,7 @@ const ECOSYSTEM_SURFACES = [
   {
     name: "Android APK (Beta)",
     desc: "Native Flutter swipe-to-trade app with Circle MPC wallets.",
-    href: "https://pulsmarket.tech/mobile-download",
+    href: "https://app.pulsmarket.tech/mobile-download",
   },
   {
     name: "Documentation & llms.txt",

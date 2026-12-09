@@ -8,8 +8,8 @@ import { Menu, X, ArrowUpRight } from "lucide-react";
 const NAV_ITEMS = [
   { id: "story", label: "Story", href: "#story" },
   { id: "agents", label: "Agents", href: "#agents" },
-  { id: "traction", label: "Traction", href: "#traction" },
   { id: "proofs", label: "Proofs", href: "#proofs" },
+  { id: "signals", label: "Signals", href: "#signals" },
   { id: "developers", label: "Developers", href: "#developers" },
 ] as const;
 

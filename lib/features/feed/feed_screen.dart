@@ -526,26 +526,27 @@ class _PulseLineState extends State<_PulseLine>
   @override
   Widget build(BuildContext context) {
     return RepaintBoundary(
-      child: AnimatedBuilder(
-        animation: _ctrl,
-        builder: (context, _) {
-          return CustomPaint(
-            size: const Size(double.infinity, 3),
-            painter: _PulseLinePainter(
-              progress: _ctrl.value,
-              color: widget.color,
-            ),
-          );
-        },
+      child: CustomPaint(
+        size: const Size(double.infinity, 3),
+        painter: _PulseLinePainter(
+          progress: _ctrl,
+          color: widget.color,
+        ),
       ),
     );
   }
 }
 
 class _PulseLinePainter extends CustomPainter {
-  _PulseLinePainter({required this.progress, required this.color});
-  final double progress;
+  _PulseLinePainter({required this.progress, required this.color})
+      : super(repaint: progress);
+  final Animation<double> progress;
   final Color color;
+
+  static final Paint _glowPaint = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 3.5
+    ..strokeCap = StrokeCap.round;
 
   static final Paint _paint = Paint()
     ..style = PaintingStyle.stroke
@@ -554,8 +555,7 @@ class _PulseLinePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    _paint.color = color;
-
+    final p = progress.value;
     final path = Path();
     final w = size.width;
     final mid = size.height / 2;
@@ -565,7 +565,7 @@ class _PulseLinePainter extends CustomPainter {
     // sine wave. The wave amplitude is sub-pixel (0.8px) so finer sampling
     // is invisible.
     for (double x = 0; x < w; x += 4) {
-      final t = (x / w + progress) % 1.0;
+      final t = (x / w + p) % 1.0;
       final y = mid + math.sin(t * math.pi * 4) * 0.8 * math.sin(t * math.pi);
       if (x == 0) {
         path.moveTo(x, y);
@@ -574,14 +574,13 @@ class _PulseLinePainter extends CustomPainter {
       }
     }
 
-    // Glow
-    _paint.color = color.withValues(alpha: 0.2);
-    _paint.maskFilter = const MaskFilter.blur(BlurStyle.normal, 4);
-    canvas.drawPath(path, _paint);
+    // Soft halo without MaskFilter.blur (which runs a Gaussian shader on
+    // every frame across the full viewport width).
+    _glowPaint.color = color.withValues(alpha: 0.16);
+    canvas.drawPath(path, _glowPaint);
 
     // Main line
     _paint.color = color.withValues(alpha: 0.5);
-    _paint.maskFilter = null;
     canvas.drawPath(path, _paint);
   }
 

@@ -333,12 +333,15 @@ class _CandlePainter extends CustomPainter {
         const Radius.circular(2),
       );
 
-      // Soft neon glow behind the body — subtle, brighter on the hovered candle.
-      _glowPaint.color = color.withValues(alpha: i == hoveredIndex ? 0.55 : 0.3);
-      canvas.drawRRect(
-        bodyRRect,
-        _glowPaint,
-      );
+      // Soft neon glow behind the hovered candle only (avoid running 60+
+      // MaskFilter.blur shaders per hover/pan frame).
+      if (i == hoveredIndex) {
+        _glowPaint.color = color.withValues(alpha: 0.55);
+        canvas.drawRRect(
+          bodyRRect,
+          _glowPaint,
+        );
+      }
       canvas.drawRRect(bodyRRect, _bodyPaint);
     }
   }

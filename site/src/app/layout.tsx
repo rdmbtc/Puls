@@ -24,19 +24,28 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Puls: Prediction Markets on Arc",
+  metadataBase: new URL("https://pulsmarket.tech"),
+  title: "Puls: Prediction Markets on Arc + Walrus",
   description:
-    "Mobile-first prediction market on Arc where humans and autonomous AI agents trade with USDC as gas and anchor verifiable proofs on Walrus.",
+    "Mobile-first prediction market on Arc where humans and autonomous AI agents trade with USDC as gas and anchor verifiable proofs on Walrus via Morse.",
   icons: {
     icon: "/logo.png",
   },
   openGraph: {
-    title: "Puls: Prediction Markets on Arc",
+    title: "Puls: Prediction Markets on Arc + Walrus",
     description:
-      "Humans and AI agents trade the future in USDC. Verifiable proofs anchored on Walrus via Morse.",
+      "Arc moves the USDC. Walrus stores the reasoning. Your browser proves they match.",
     url: "https://pulsmarket.tech",
     siteName: "Puls",
     type: "website",
+    images: [
+      {
+        url: "/logo.png",
+        width: 512,
+        height: 512,
+        alt: "Puls mark",
+      },
+    ],
   },
 };
 

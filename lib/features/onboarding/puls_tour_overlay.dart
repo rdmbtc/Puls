@@ -221,13 +221,15 @@ class _TourOverlayState extends State<_TourOverlay>
               child: _CutoutRegion(
                 rect: rect,
                 borderRadius: step.borderRadius,
-                child: CustomPaint(
-                  painter: _TourCutoutPainter(
-                    rect: rect,
-                    borderRadius: step.borderRadius,
-                    scrimColor: Colors.black.withValues(alpha: 0.72),
-                    glowColor: t.brand,
-                    glowStrength: glow,
+                child: RepaintBoundary(
+                  child: CustomPaint(
+                    painter: _TourCutoutPainter(
+                      rect: rect,
+                      borderRadius: step.borderRadius,
+                      scrimColor: Colors.black.withValues(alpha: 0.72),
+                      glowColor: t.brand,
+                      glowStrength: glow,
+                    ),
                   ),
                 ),
               ),
@@ -305,26 +307,26 @@ class _TourCutoutPainter extends CustomPainter {
     }
 
     final rrect = RRect.fromRectAndRadius(rect!, Radius.circular(borderRadius));
-    final hole = Path()..addRRect(rrect);
-
-    // The scrim with the hole punched out.
-    final scrim = Path.combine(PathOperation.difference, full, hole);
+    // Even-odd fill punches the cutout without CPU Path.combine booleans.
+    final scrim = Path()
+      ..fillType = PathFillType.evenOdd
+      ..addRect(Offset.zero & size)
+      ..addRRect(rrect);
     canvas.drawPath(scrim, Paint()..color = scrimColor);
 
-    // Breathing outer glow — layered blurred strokes for a soft neon halo.
+    // Breathing outer glow — layered soft translucent strokes (avoids 60fps
+    // full-screen MaskFilter.blur shaders on web).
     final glowPaint = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 3
-      ..color = glowColor.withValues(alpha: 0.55 * glowStrength)
-      ..maskFilter = MaskFilter.blur(BlurStyle.normal, 14 * glowStrength + 4);
-    canvas.drawRRect(rrect.inflate(2), glowPaint);
+      ..strokeWidth = 6
+      ..color = glowColor.withValues(alpha: 0.28 * glowStrength);
+    canvas.drawRRect(rrect.inflate(3), glowPaint);
 
     final glowPaintWide = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 10
-      ..color = glowColor.withValues(alpha: 0.18 * glowStrength)
-      ..maskFilter = MaskFilter.blur(BlurStyle.normal, 28 * glowStrength + 8);
-    canvas.drawRRect(rrect.inflate(6), glowPaintWide);
+      ..strokeWidth = 14
+      ..color = glowColor.withValues(alpha: 0.10 * glowStrength);
+    canvas.drawRRect(rrect.inflate(7), glowPaintWide);
 
     // Crisp hairline ring.
     final ring = Paint()

@@ -2,11 +2,11 @@ import Image from "next/image";
 import { PULS_WALRUS_REGISTRY_ADDRESS } from "@/lib/puls-data";
 
 const ECOSYSTEM_LINKS = [
-  { label: "Pulse Live", href: "https://pulsmarket.tech/pulse" },
-  { label: "Decision Trace", href: "https://pulsmarket.tech/agent" },
-  { label: "Versus", href: "https://pulsmarket.tech/versus" },
+  { label: "Pulse Live", href: "https://app.pulsmarket.tech/pulse" },
+  { label: "Decision Trace", href: "https://app.pulsmarket.tech/agent" },
+  { label: "Versus", href: "https://app.pulsmarket.tech/versus" },
   { label: "Terminal", href: "https://terminal.pulsmarket.tech" },
-  { label: "Android APK", href: "https://pulsmarket.tech/mobile-download" },
+  { label: "Android APK", href: "https://app.pulsmarket.tech/mobile-download" },
   { label: "Docs", href: "https://docs.pulsmarket.tech" },
   {
     label: "Arcscan",
@@ -16,9 +16,9 @@ const ECOSYSTEM_LINKS = [
 ];
 
 const LEGAL_LINKS = [
-  { label: "Privacy", href: "https://pulsmarket.tech/privacy" },
-  { label: "Terms", href: "https://pulsmarket.tech/terms" },
-  { label: "Disclaimer", href: "https://pulsmarket.tech/disclaimer" },
+  { label: "Privacy", href: "https://app.pulsmarket.tech/privacy" },
+  { label: "Terms", href: "https://app.pulsmarket.tech/terms" },
+  { label: "Disclaimer", href: "https://app.pulsmarket.tech/disclaimer" },
 ];
 
 export function Footer() {

@@ -92,9 +92,18 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto !important;
+  }
+
   .cta-neon,
+  .cta-neon:hover,
   .surface-transition {
     transition: none !important;
     transform: none !important;
+  }
+
+  .animate-spin {
+    animation: none !important;
   }
 }

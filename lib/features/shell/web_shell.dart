@@ -35,6 +35,7 @@ class _WebShellState extends State<WebShell>
   int _index = 0;
   late final AnimationController _transCtrl;
   late final Animation<double> _fadeAnim;
+  late final Animation<Offset> _slideAnim;
 
   final _pages = [
     DeferredTabBuilder(
@@ -86,6 +87,10 @@ class _WebShellState extends State<WebShell>
       value: 1.0,
     );
     _fadeAnim = CurvedAnimation(parent: _transCtrl, curve: Curves.easeOut);
+    _slideAnim = Tween<Offset>(
+      begin: const Offset(0.02, 0),
+      end: Offset.zero,
+    ).animate(_fadeAnim);
     maybeShowWelcome(this);
   }
 
@@ -146,70 +151,73 @@ class _WebShellState extends State<WebShell>
           children: [
             // ── Single layered background (pages above are transparent, so this
             //    is the ONLY background — no double-bg behind the island nav). ──
-            // Base canvas.
-            Positioned.fill(child: ColoredBox(color: canvas)),
-            // Mint glow, upper-left.
+            // Wrapped in a single RepaintBoundary so the gradients, DotGridPainter
+            // (~2k circles) and FilmGrain rasterize into one cached GPU texture.
             Positioned.fill(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: RadialGradient(
-                    center: const Alignment(-0.85, -0.95),
-                    radius: 1.1,
-                    colors: [mintGlow, canvas.withValues(alpha: 0.0)],
-                    stops: const [0.0, 0.55],
-                  ),
-                ),
-              ),
-            ),
-            // Pink glow, upper-right.
-            Positioned.fill(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: RadialGradient(
-                    center: const Alignment(0.9, -0.85),
-                    radius: 1.2,
-                    colors: [pinkGlow, canvas.withValues(alpha: 0.0)],
-                    stops: const [0.0, 0.6],
-                  ),
-                ),
-              ),
-            ),
-            // Soft vertical settle so content lower down sits on calm canvas.
-            Positioned.fill(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [canvas.withValues(alpha: 0.0), canvas],
-                    stops: const [0.45, 1.0],
-                  ),
-                ),
-              ),
-            ),
-            // Soft indigo depth orb, center-bottom — breaks the flat canvas.
-            Positioned.fill(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: RadialGradient(
-                    center: const Alignment(0.1, 0.95),
-                    radius: 1.3,
-                    colors: [
-                      isDark
-                          ? const Color(0xFF6366F1).withValues(alpha: 0.07)
-                          : const Color(0xFF6366F1).withValues(alpha: 0.05),
-                      canvas.withValues(alpha: 0.0),
+              child: IgnorePointer(
+                child: RepaintBoundary(
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      // Base canvas.
+                      ColoredBox(color: canvas),
+                      // Mint glow, upper-left.
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: RadialGradient(
+                            center: const Alignment(-0.85, -0.95),
+                            radius: 1.1,
+                            colors: [mintGlow, canvas.withValues(alpha: 0.0)],
+                            stops: const [0.0, 0.55],
+                          ),
+                        ),
+                      ),
+                      // Pink glow, upper-right.
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: RadialGradient(
+                            center: const Alignment(0.9, -0.85),
+                            radius: 1.2,
+                            colors: [pinkGlow, canvas.withValues(alpha: 0.0)],
+                            stops: const [0.0, 0.6],
+                          ),
+                        ),
+                      ),
+                      // Soft vertical settle so content lower down sits on calm canvas.
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [canvas.withValues(alpha: 0.0), canvas],
+                            stops: const [0.45, 1.0],
+                          ),
+                        ),
+                      ),
+                      // Soft indigo depth orb, center-bottom — breaks the flat canvas.
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: RadialGradient(
+                            center: const Alignment(0.1, 0.95),
+                            radius: 1.3,
+                            colors: [
+                              isDark
+                                  ? const Color(0xFF6366F1).withValues(alpha: 0.07)
+                                  : const Color(0xFF6366F1).withValues(alpha: 0.05),
+                              canvas.withValues(alpha: 0.0),
+                            ],
+                            stops: const [0.0, 0.6],
+                          ),
+                        ),
+                      ),
+                      CustomPaint(painter: DotGridPainter(color: dotColor, radius: 1.0)),
+                      // Fixed film grain — physical paper feel, never repaints.
+                      const FilmGrain(),
                     ],
-                    stops: const [0.0, 0.6],
                   ),
                 ),
               ),
             ),
-            Positioned.fill(
-              child: CustomPaint(painter: DotGridPainter(color: dotColor, radius: 1.0)),
-            ),
-            // Fixed film grain — physical paper feel, never repaints.
-            const FilmGrain(),
             // ── Shell: top island nav · content · footer ───────────────────
             Column(
               children: [
@@ -225,10 +233,7 @@ class _WebShellState extends State<WebShell>
                   child: FadeTransition(
                     opacity: _fadeAnim,
                     child: SlideTransition(
-                      position: Tween<Offset>(
-                        begin: const Offset(0.02, 0),
-                        end: Offset.zero,
-                      ).animate(_fadeAnim),
+                      position: _slideAnim,
                       // Embedded pages set backgroundColor: Colors.transparent
                       // so the shell gradient above is the single background
                       // (fixes the double-background behind the island nav).

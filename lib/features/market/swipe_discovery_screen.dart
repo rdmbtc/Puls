@@ -50,8 +50,9 @@ class _SwipeDiscoveryScreenState extends State<SwipeDiscoveryScreen>
   /// Index of the top-of-deck card.
   int _index = 0;
 
-  /// Live drag offset of the top card.
-  Offset _drag = Offset.zero;
+  /// Live drag offset of the top card — ValueNotifier so 60fps drags never
+  /// rebuild the Scaffold, AppBar, or underlying card image/text trees.
+  final ValueNotifier<Offset> _drag = ValueNotifier<Offset>(Offset.zero);
   bool _dragging = false;
 
   /// Fling-out / snap-back animation.
@@ -70,7 +71,7 @@ class _SwipeDiscoveryScreenState extends State<SwipeDiscoveryScreen>
       duration: const Duration(milliseconds: 320),
     )..addListener(() {
         if (_animOffset != null) {
-          setState(() => _drag = _animOffset!.value);
+          _drag.value = _animOffset!.value;
         }
       })
       ..addStatusListener((status) {
@@ -81,6 +82,7 @@ class _SwipeDiscoveryScreenState extends State<SwipeDiscoveryScreen>
   @override
   void dispose() {
     _anim.dispose();
+    _drag.dispose();
     super.dispose();
   }
 
@@ -88,13 +90,13 @@ class _SwipeDiscoveryScreenState extends State<SwipeDiscoveryScreen>
   Market get _topMarket => widget.markets[_index];
 
   /// Signed horizontal progress: -1 (full NO) .. +1 (full YES).
-  double get _hProgress =>
-      (_drag.dx / _swipeThreshold).clamp(-1.0, 1.0);
+  double _hProgressFor(Offset drag) =>
+      (drag.dx / _swipeThreshold).clamp(-1.0, 1.0);
 
   /// Upward progress: 0 .. 1 (only counts when mostly-vertical drag).
-  double get _upProgress {
-    if (_drag.dy >= 0 || _drag.dx.abs() > _drag.dy.abs()) return 0;
-    return (-_drag.dy / _skipThreshold).clamp(0.0, 1.0);
+  double _upProgressFor(Offset drag) {
+    if (drag.dy >= 0 || drag.dx.abs() > drag.dy.abs()) return 0;
+    return (-drag.dy / _skipThreshold).clamp(0.0, 1.0);
   }
 
   // ── Gestures ────────────────────────────────────────────────────────────────
@@ -106,20 +108,21 @@ class _SwipeDiscoveryScreenState extends State<SwipeDiscoveryScreen>
 
   void _onPanUpdate(DragUpdateDetails d) {
     if (!_dragging) return;
-    setState(() => _drag += d.delta);
+    _drag.value += d.delta;
   }
 
   void _onPanEnd(DragEndDetails d) {
     if (!_dragging) return;
     _dragging = false;
     final v = d.velocity.pixelsPerSecond;
+    final drag = _drag.value;
 
     // Decide the outcome from position + fling velocity.
-    if (_upProgress >= 1 || (v.dy < -900 && _drag.dy < -40)) {
+    if (_upProgressFor(drag) >= 1 || (v.dy < -900 && drag.dy < -40)) {
       _flingOut(_SwipeResult.skip);
-    } else if (_hProgress >= 1 || (v.dx > 900 && _drag.dx > 40)) {
+    } else if (_hProgressFor(drag) >= 1 || (v.dx > 900 && drag.dx > 40)) {
       _flingOut(_SwipeResult.yes);
-    } else if (_hProgress <= -1 || (v.dx < -900 && _drag.dx < -40)) {
+    } else if (_hProgressFor(drag) <= -1 || (v.dx < -900 && drag.dx < -40)) {
       _flingOut(_SwipeResult.no);
     } else {
       _snapBack();
@@ -128,13 +131,14 @@ class _SwipeDiscoveryScreenState extends State<SwipeDiscoveryScreen>
 
   void _flingOut(_SwipeResult result) {
     final size = MediaQuery.sizeOf(context);
+    final drag = _drag.value;
     final Offset target = switch (result) {
-      _SwipeResult.yes => Offset(size.width * 1.3, _drag.dy * 1.5),
-      _SwipeResult.no => Offset(-size.width * 1.3, _drag.dy * 1.5),
-      _SwipeResult.skip => Offset(_drag.dx * 1.2, -size.height * 1.1),
+      _SwipeResult.yes => Offset(size.width * 1.3, drag.dy * 1.5),
+      _SwipeResult.no => Offset(-size.width * 1.3, drag.dy * 1.5),
+      _SwipeResult.skip => Offset(drag.dx * 1.2, -size.height * 1.1),
     };
     _pendingResult = result;
-    _animOffset = Tween(begin: _drag, end: target).animate(
+    _animOffset = Tween(begin: drag, end: target).animate(
       CurvedAnimation(parent: _anim, curve: Curves.easeInCubic),
     );
     _anim.forward(from: 0);
@@ -142,7 +146,7 @@ class _SwipeDiscoveryScreenState extends State<SwipeDiscoveryScreen>
 
   void _snapBack() {
     _pendingResult = null;
-    _animOffset = Tween(begin: _drag, end: Offset.zero).animate(
+    _animOffset = Tween(begin: _drag.value, end: Offset.zero).animate(
       CurvedAnimation(parent: _anim, curve: Curves.easeOutBack),
     );
     _anim.forward(from: 0);
@@ -154,12 +158,12 @@ class _SwipeDiscoveryScreenState extends State<SwipeDiscoveryScreen>
     _animOffset = null;
     if (result == null) {
       // Snap-back finished.
-      setState(() => _drag = Offset.zero);
+      _drag.value = Offset.zero;
       return;
     }
     final market = _topMarket;
+    _drag.value = Offset.zero;
     setState(() {
-      _drag = Offset.zero;
       _index++;
     });
     switch (result) {
@@ -177,7 +181,7 @@ class _SwipeDiscoveryScreenState extends State<SwipeDiscoveryScreen>
   void _actionSwipe(_SwipeResult result) {
     if (_deckEmpty || _anim.isAnimating) return;
     // Seed a small offset so the rotation direction looks natural.
-    _drag = switch (result) {
+    _drag.value = switch (result) {
       _SwipeResult.yes => const Offset(40, -8),
       _SwipeResult.no => const Offset(-40, -8),
       _SwipeResult.skip => const Offset(0, -40),
@@ -221,40 +225,59 @@ class _SwipeDiscoveryScreenState extends State<SwipeDiscoveryScreen>
   }
 
   Widget _deck(PulsThemeColors t) {
+    // Pre-build the static card widgets outside the drag ValueListenableBuilder
+    // so 60fps drags only update transforms and stamp/wash overlays.
+    final underCards = <({int depth, Widget card})>[];
+    for (var depth = 2; depth >= 1; depth--) {
+      final i = _index + depth;
+      if (i >= widget.markets.length) continue;
+      underCards.add((
+        depth: depth,
+        card: RepaintBoundary(
+          child: IgnorePointer(
+            child: _MarketCard(
+              market: widget.markets[i],
+              hProgress: 0,
+              upProgress: 0,
+            ),
+          ),
+        ),
+      ));
+    }
+    final topCardBase = RepaintBoundary(
+      child: _MarketCard(
+        market: _topMarket,
+        hProgress: 0,
+        upProgress: 0,
+      ),
+    );
+
     return Column(
       children: [
         Expanded(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final cards = <Widget>[];
+            child: ValueListenableBuilder<Offset>(
+              valueListenable: _drag,
+              builder: (context, drag, _) {
+                final hProg = _hProgressFor(drag);
+                final upProg = _upProgressFor(drag);
+                final dragAmount = math.max(hProg.abs(), upProg);
+                final yesOpacity = hProg.clamp(0.0, 1.0);
+                final noOpacity = (-hProg).clamp(0.0, 1.0);
 
-                // Under-cards (up to 2), scaled/offset; the next card grows
-                // toward full size as the top card is dragged away.
-                final dragAmount = math.max(
-                  _hProgress.abs(),
-                  _upProgress,
-                );
-                for (var depth = 2; depth >= 1; depth--) {
-                  final i = _index + depth;
-                  if (i >= widget.markets.length) continue;
-                  final settle = depth == 1 ? dragAmount : 0.0;
-                  final scale = 1 - 0.05 * (depth - settle);
-                  final dy = 14.0 * (depth - settle);
+                final cards = <Widget>[];
+                for (final entry in underCards) {
+                  final settle = entry.depth == 1 ? dragAmount : 0.0;
+                  final scale = 1 - 0.05 * (entry.depth - settle);
+                  final dy = 14.0 * (entry.depth - settle);
                   cards.add(
                     Positioned.fill(
                       child: Transform.translate(
                         offset: Offset(0, dy),
                         child: Transform.scale(
                           scale: scale,
-                          child: IgnorePointer(
-                            child: _MarketCard(
-                              market: widget.markets[i],
-                              hProgress: 0,
-                              upProgress: 0,
-                            ),
-                          ),
+                          child: entry.card,
                         ),
                       ),
                     ),
@@ -262,10 +285,7 @@ class _SwipeDiscoveryScreenState extends State<SwipeDiscoveryScreen>
                 }
 
                 // Top card with gesture handling.
-                final angle = 0.10 *
-                    _hProgress *
-                    // Rotate around the grab side for a natural feel.
-                    (_drag.dy > 0 ? 1 : 1);
+                final angle = 0.10 * hProg;
                 cards.add(
                   Positioned.fill(
                     child: GestureDetector(
@@ -273,13 +293,21 @@ class _SwipeDiscoveryScreenState extends State<SwipeDiscoveryScreen>
                       onPanUpdate: _onPanUpdate,
                       onPanEnd: _onPanEnd,
                       child: Transform.translate(
-                        offset: _drag,
+                        offset: drag,
                         child: Transform.rotate(
                           angle: angle,
-                          child: _MarketCard(
-                            market: _topMarket,
-                            hProgress: _hProgress,
-                            upProgress: _upProgress,
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              topCardBase,
+                              if (yesOpacity > 0 || noOpacity > 0 || upProg > 0)
+                                _SwipeOverlayLayer(
+                                  t: t,
+                                  yesOpacity: yesOpacity,
+                                  noOpacity: noOpacity,
+                                  upProgress: upProg,
+                                ),
+                            ],
                           ),
                         ),
                       ),
@@ -633,6 +661,88 @@ class _MarketCard extends StatelessWidget {
           size: 72,
           color: Colors.white.withValues(alpha: 0.12),
         ),
+      ),
+    );
+  }
+}
+
+/// Lightweight drag-progress overlay (wash + stamp) layered above the
+/// RepaintBoundary-cached [_MarketCard] so 60fps drags never repaint the card.
+class _SwipeOverlayLayer extends StatelessWidget {
+  const _SwipeOverlayLayer({
+    required this.t,
+    required this.yesOpacity,
+    required this.noOpacity,
+    required this.upProgress,
+  });
+
+  final PulsThemeColors t;
+  final double yesOpacity;
+  final double noOpacity;
+  final double upProgress;
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (yesOpacity > 0) ...[
+            _wash(t.yes, yesOpacity),
+            Positioned(
+              top: 40,
+              left: 24,
+              child: _Stamp(
+                label: 'YES',
+                color: t.yes,
+                opacity: yesOpacity,
+                angle: -0.26,
+              ),
+            ),
+          ],
+          if (noOpacity > 0) ...[
+            _wash(t.no, noOpacity),
+            Positioned(
+              top: 40,
+              right: 24,
+              child: _Stamp(
+                label: 'NO',
+                color: t.no,
+                opacity: noOpacity,
+                angle: 0.26,
+              ),
+            ),
+          ],
+          if (upProgress > 0) ...[
+            _wash(Colors.white, upProgress * 0.5),
+            Positioned(
+              top: 40,
+              left: 0,
+              right: 0,
+              child: Center(
+                child: _Stamp(
+                  label: 'SKIP',
+                  color: Colors.white,
+                  opacity: upProgress,
+                  angle: 0,
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _wash(Color color, double opacity) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.28 * opacity),
+        border: Border.all(
+          color: color.withValues(alpha: 0.9 * opacity),
+          width: 4,
+        ),
+        borderRadius: BorderRadius.circular(28),
       ),
     );
   }

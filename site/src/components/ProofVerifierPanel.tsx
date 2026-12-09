@@ -1,0 +1,876 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  CheckCircle2,
+  ExternalLink,
+  Loader2,
+  Play,
+  ShieldAlert,
+  ShieldCheck,
+  Sparkles,
+} from "lucide-react";
+import {
+  ARCSCAN_BASE,
+  MORSE_PUBLICATION_SLUG,
+  PULS_API_BASE,
+  PULS_WALRUS_REGISTRY_ADDRESS,
+  SUISCAN_TESTNET_BASE,
+  WALRUS_AGGREGATOR_BASE,
+  type ProofFeedResult,
+  type WalrusProofItem,
+} from "@/lib/puls-data";
+import { DemoVideoModal } from "@/components/DemoVideoModal";
+import {
+  computeSha256Hex,
+  decodeBlobPayload,
+  fetchWalrusBlobBytes,
+  normalizeHexHash,
+  shortMiddle,
+} from "@/components/walrus-crypto";
+
+interface ProofVerifierPanelProps {
+  initialFeed: ProofFeedResult;
+}
+
+interface VerificationState {
+  status: "idle" | "verifying" | "verified" | "error";
+  blobId: string;
+  computedSha256?: string;
+  expectedSha256?: string;
+  matched?: boolean;
+  byteLength?: number;
+  upstream?: string | null;
+  prettyJson?: string;
+  schema?: string;
+  error?: string;
+}
+
+interface DemoBetApiResponse {
+  ok?: boolean;
+  error?: string;
+  bet?: {
+    side?: string;
+    amountUsdc?: string;
+    amountUnits?: string;
+    betTxHash?: string;
+    marketAddress?: string;
+  };
+  proof?: {
+    marketId?: string;
+    slug?: string;
+    collection?: string;
+    proofType?: number;
+    sha256Hash?: string;
+    bytesLength?: number;
+    entryId?: string;
+    suiTxDigest?: string | null;
+    walrusBlobId?: string;
+    walrusViewUrl?: string;
+    anchor?: {
+      txHash?: string;
+      blockNumber?: number | string;
+    } | null;
+  };
+  payload?: Record<string, unknown>;
+  explorers?: {
+    arcBetTx?: string;
+    arcAnchorTx?: string | null;
+    suiTx?: string | null;
+    walrusBlob?: string;
+  };
+}
+
+interface DemoStageItem {
+  key: "bet" | "morse" | "walrus" | "anchor";
+  label: string;
+  detail: string;
+  state: "pending" | "active" | "done" | "skipped" | "error";
+}
+
+function isEvmTxHash(value?: string | null): value is string {
+  return typeof value === "string" && /^0x[0-9a-fA-F]{64}$/.test(value.trim());
+}
+
+export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
+  const [proofs, setProofs] = useState<WalrusProofItem[]>(initialFeed.proofs);
+  const [totalProofs, setTotalProofs] = useState<number>(initialFeed.totalProofs);
+  const [selectedId, setSelectedId] = useState<string>(
+    initialFeed.proofs[0]?.id ?? ""
+  );
+  const [verification, setVerification] = useState<VerificationState>({
+    status: "idle",
+    blobId: initialFeed.proofs[0]?.blobId ?? "",
+  });
+
+  const [demoRunning, setDemoRunning] = useState(false);
+  const [demoPhase, setDemoPhase] = useState<number>(0);
+  const [demoError, setDemoError] = useState<string | null>(null);
+  const [demoResult, setDemoResult] = useState<DemoBetApiResponse | null>(null);
+  const [videoModalOpen, setVideoModalOpen] = useState(false);
+
+  const stageTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (stageTimerRef.current !== null) {
+        window.clearInterval(stageTimerRef.current);
+      }
+    };
+  }, []);
+
+  const selectedProof =
+    proofs.find((p) => p.id === selectedId) ?? proofs[0] ?? null;
+
+  const verifyProof = useCallback(
+    async (proof: WalrusProofItem, options?: { retryOnLag?: boolean }) => {
+      if (!proof.sha256Hash) {
+        setVerification({
+          status: "error",
+          blobId: proof.blobId,
+          error:
+            "This proof item has no committed SHA-256 hash in the feed, so browser comparison is disabled.",
+        });
+        return;
+      }
+
+      setSelectedId(proof.id);
+      setVerification({
+        status: "verifying",
+        blobId: proof.blobId,
+        expectedSha256: normalizeHexHash(proof.sha256Hash),
+      });
+
+      try {
+        const fetched = await fetchWalrusBlobBytes(proof.blobId, {
+          retryOnLag: options?.retryOnLag ?? false,
+        });
+        const computedSha256 = await computeSha256Hex(fetched.bytes);
+        const expectedSha256 = normalizeHexHash(proof.sha256Hash);
+        const decoded = decodeBlobPayload(fetched.bytes);
+        const schema =
+          decoded.parsed && typeof decoded.parsed.schema === "string"
+            ? decoded.parsed.schema
+            : undefined;
+
+        setVerification({
+          status: "verified",
+          blobId: proof.blobId,
+          computedSha256,
+          expectedSha256,
+          matched: computedSha256 === expectedSha256,
+          byteLength: fetched.byteLength,
+          upstream: fetched.upstream,
+          prettyJson: decoded.prettyJson,
+          schema,
+        });
+      } catch (err) {
+        setVerification({
+          status: "error",
+          blobId: proof.blobId,
+          expectedSha256: normalizeHexHash(proof.sha256Hash),
+          error:
+            err instanceof Error
+              ? err.message
+              : "Failed to verify Walrus blob in browser.",
+        });
+      }
+    },
+    []
+  );
+
+  const runLiveAgentBet = async () => {
+    if (demoRunning) return;
+
+    setDemoRunning(true);
+    setDemoError(null);
+    setDemoResult(null);
+    setDemoPhase(1);
+
+    if (stageTimerRef.current !== null) {
+      window.clearInterval(stageTimerRef.current);
+    }
+    stageTimerRef.current = window.setInterval(() => {
+      setDemoPhase((prev) => (prev < 3 ? prev + 1 : prev));
+    }, 4500);
+
+    try {
+      const controller = new AbortController();
+      const timeoutId = window.setTimeout(() => controller.abort(), 95000);
+
+      const res = await fetch(`${PULS_API_BASE}/api/demo/run-agent-bet`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({}),
+        signal: controller.signal,
+      }).finally(() => window.clearTimeout(timeoutId));
+
+      if (stageTimerRef.current !== null) {
+        window.clearInterval(stageTimerRef.current);
+        stageTimerRef.current = null;
+      }
+
+      if (res.status === 429) {
+        const resetHeader = res.headers.get("ratelimit-reset");
+        const resetSec = resetHeader ? Number.parseInt(resetHeader, 10) : NaN;
+        const waitText =
+          Number.isFinite(resetSec) && resetSec > 0
+            ? `Try again in ${resetSec} seconds.`
+            : "Please wait a moment before triggering another live demo bet.";
+        setDemoError(`Demo rate limit reached (HTTP 429). ${waitText}`);
+        setDemoPhase(0);
+        return;
+      }
+
+      const rawText = await res.text();
+      let parsed: DemoBetApiResponse = {};
+      try {
+        parsed = rawText ? (JSON.parse(rawText) as DemoBetApiResponse) : {};
+      } catch {
+        parsed = { error: rawText.slice(0, 220) };
+      }
+
+      const proof = parsed.proof;
+      const walrusBlobId = proof?.walrusBlobId?.trim() ?? "";
+
+      if (!res.ok || !parsed.ok || !proof || !walrusBlobId) {
+        const reason =
+          parsed.error ||
+          `Live agent bet request returned HTTP ${res.status}.`;
+        setDemoError(reason);
+        setDemoPhase(0);
+        return;
+      }
+
+      setDemoPhase(4);
+      setDemoResult(parsed);
+
+      const bet = parsed.bet;
+      const anchorTxHash = proof.anchor?.txHash ?? null;
+      const betTxHash = bet?.betTxHash ?? "";
+      const newProofItem: WalrusProofItem = {
+        id: `demo-${proof.entryId ?? Date.now()}`,
+        blobId: walrusBlobId,
+        walrusViewUrl:
+          proof.walrusViewUrl ??
+          `${WALRUS_AGGREGATOR_BASE}/${walrusBlobId}`,
+        marketId: proof.marketId ?? "1",
+        marketSlug: proof.slug ?? "live-agent-demo",
+        question:
+          typeof parsed.payload?.reasoning === "string"
+            ? parsed.payload.reasoning
+            : `Live Demo Bet (${bet?.side ?? "YES"} $${bet?.amountUsdc ?? "0.10"} USDC)`,
+        actor:
+          typeof parsed.payload?.agentId === "string"
+            ? parsed.payload.agentId
+            : "Puls Demo Agent",
+        side:
+          String(bet?.side ?? "YES").toUpperCase() === "NO" ? "NO" : "YES",
+        amountUsdc: String(bet?.amountUsdc ?? "0.10"),
+        txHash: anchorTxHash ?? betTxHash,
+        morseEntryId: proof.entryId,
+        timestamp: proof.entryId ? `Morse #${proof.entryId}` : "Live Demo",
+        collection: proof.collection ?? "trade-proofs",
+        proofType: proof.proofType ?? 1,
+        sha256Hash: proof.sha256Hash,
+        bytesLength: proof.bytesLength,
+        suiTxDigest: proof.suiTxDigest ?? undefined,
+        anchorTxHash,
+        betTxHash: betTxHash || undefined,
+      };
+
+      setProofs((prev) => [newProofItem, ...prev.slice(0, 7)]);
+      setTotalProofs((prev) => prev + 1);
+      setSelectedId(newProofItem.id);
+
+      // Immediately verify downloaded Walrus bytes in browser with brief lag retries
+      await verifyProof(newProofItem, { retryOnLag: true });
+    } catch (err) {
+      if (stageTimerRef.current !== null) {
+        window.clearInterval(stageTimerRef.current);
+        stageTimerRef.current = null;
+      }
+      const message =
+        err instanceof Error && err.name === "AbortError"
+          ? "Live demo request timed out waiting for Arc + Walrus confirmation."
+          : err instanceof Error
+            ? `Unable to reach demo endpoint (${err.message}).`
+            : "Unable to complete live agent bet.";
+      setDemoError(message);
+      setDemoPhase(0);
+    } finally {
+      setDemoRunning(false);
+    }
+  };
+
+  const stages: DemoStageItem[] = [
+    {
+      key: "bet",
+      label: "Arc Testnet USDC Bet",
+      detail: demoResult?.bet?.betTxHash
+        ? `${demoResult.bet.side ?? "YES"} · $${demoResult.bet.amountUsdc ?? "0.10"} USDC`
+        : "Chain 5042002 execution",
+      state: demoResult
+        ? "done"
+        : demoRunning && demoPhase === 1
+          ? "active"
+          : demoRunning && demoPhase > 1
+            ? "done"
+            : demoError
+              ? "error"
+              : "pending",
+    },
+    {
+      key: "morse",
+      label: "Morse / Sui Entry",
+      detail: demoResult?.proof?.entryId
+        ? `Entry #${demoResult.proof.entryId} (${initialFeed.publicationSlug})`
+        : `Publication ${initialFeed.publicationSlug}`,
+      state: demoResult?.proof?.entryId
+        ? "done"
+        : demoRunning && demoPhase === 2
+          ? "active"
+          : demoRunning && demoPhase > 2
+            ? "done"
+            : "pending",
+    },
+    {
+      key: "walrus",
+      label: "Walrus Testnet Blob",
+      detail: demoResult?.proof?.walrusBlobId
+        ? shortMiddle(demoResult.proof.walrusBlobId, 8, 6)
+        : "Content-addressed JSON",
+      state: demoResult?.proof?.walrusBlobId
+        ? "done"
+        : demoRunning && demoPhase >= 3
+          ? "active"
+          : "pending",
+    },
+    {
+      key: "anchor",
+      label: "Arc Registry Anchor",
+      detail: demoResult
+        ? demoResult.proof?.anchor?.txHash
+          ? shortMiddle(demoResult.proof.anchor.txHash, 8, 6)
+          : "Anchor skipped (Walrus + Sui ready)"
+        : "PulsWalrusRegistry",
+      state: demoResult
+        ? demoResult.proof?.anchor?.txHash
+          ? "done"
+          : "skipped"
+        : "pending",
+    },
+  ];
+
+  const activeAnchorTx =
+    selectedProof?.anchorTxHash ??
+    (isEvmTxHash(selectedProof?.txHash) ? selectedProof.txHash : null);
+
+  const activeBetTx = isEvmTxHash(selectedProof?.betTxHash)
+    ? selectedProof.betTxHash
+    : null;
+
+  return (
+    <div id="proofs" className="mt-16">
+      <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
+        <div>
+          <h2 className="font-display text-[clamp(1.75rem,3vw,2.5rem)] font-bold leading-[1.15] tracking-[-0.02em] text-[#EAF0FF]">
+            Verifiable proofs anchored on Walrus
+          </h2>
+          <p className="mt-3 max-w-[64ch] text-[16px] leading-[1.6] text-[#9AA6C0]">
+            Every agent trade writes a JSON receipt to Walrus via Morse and
+            commits its SHA-256 in{" "}
+            <span className="font-mono-code text-[14px] text-[#EAF0FF]">
+              PulsWalrusRegistry
+            </span>{" "}
+            on Arc. Select any proof or trigger a live testnet bet to verify
+            the bytes locally in your browser.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={() => setVideoModalOpen(true)}
+            className="surface-transition inline-flex items-center gap-2 rounded-lg border border-[#303B54] bg-[#1B2236] px-4 py-2.5 text-[14px] font-medium text-[#EAF0FF] hover:border-[#34E5C0]"
+          >
+            <Play className="h-3.5 w-3.5 text-[#34E5C0]" aria-hidden="true" />
+            <span>Watch 1:53 Walkthrough</span>
+          </button>
+          <a
+            href={`${ARCSCAN_BASE}/address/${initialFeed.registryAddress || PULS_WALRUS_REGISTRY_ADDRESS}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="surface-transition inline-flex items-center gap-1.5 rounded-lg border border-[#303B54] bg-[#1B2236] px-4 py-2.5 text-[14px] font-medium text-[#EAF0FF] hover:border-[#34E5C0]"
+          >
+            <span>Inspect Registry</span>
+            <ExternalLink className="h-3.5 w-3.5 text-[#9AA6C0]" aria-hidden="true" />
+          </a>
+        </div>
+      </div>
+
+      {/* Registry Metadata Strip + 1-Click Live Agent Bet Runner */}
+      <div className="mt-8 overflow-hidden rounded-2xl border border-[#222B40] bg-[#121829]">
+        <div className="flex flex-col justify-between gap-5 border-b border-[#222B40] p-6 lg:flex-row lg:items-center">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 sm:gap-8">
+            <div>
+              <p className="text-[13px] text-[#9AA6C0]">On-chain proof count</p>
+              <p className="tabular-nums mt-1 text-[22px] font-bold text-[#EAF0FF]">
+                {totalProofs.toLocaleString("en-US")}
+              </p>
+            </div>
+            <div>
+              <p className="text-[13px] text-[#9AA6C0]">PulsWalrusRegistry</p>
+              <a
+                href={`${ARCSCAN_BASE}/address/${initialFeed.registryAddress || PULS_WALRUS_REGISTRY_ADDRESS}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-mono-code surface-transition mt-1 inline-block text-[13.5px] text-[#34E5C0] hover:underline"
+              >
+                {shortMiddle(
+                  initialFeed.registryAddress || PULS_WALRUS_REGISTRY_ADDRESS,
+                  10,
+                  8
+                )}
+              </a>
+            </div>
+            <div>
+              <p className="text-[13px] text-[#9AA6C0]">Morse publication</p>
+              <p className="font-mono-code mt-1 text-[13.5px] text-[#EAF0FF]">
+                {initialFeed.publicationSlug || MORSE_PUBLICATION_SLUG}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center">
+            <button
+              type="button"
+              onClick={runLiveAgentBet}
+              disabled={demoRunning}
+              className="cta-neon inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#34E5C0] to-[#F65FA9] px-5 py-3 text-[14px] font-semibold text-[#0A0E1A] disabled:cursor-not-allowed disabled:opacity-65"
+            >
+              {demoRunning ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  <span>Executing Arc + Walrus Bet...</span>
+                </>
+              ) : (
+                <>
+                  <Sparkles className="h-4 w-4" aria-hidden="true" />
+                  <span>Run Live Agent Bet</span>
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+
+        {/* 4-Stage Pipeline Progress (visible during or after a live demo run) */}
+        {(demoRunning || demoResult || demoError) && (
+          <div className="border-b border-[#222B40] bg-[#0A0E1A]/50">
+            <div className="grid grid-cols-1 divide-y divide-[#222B40] sm:grid-cols-2 sm:divide-x sm:divide-y-0 lg:grid-cols-4">
+              {stages.map((stage) => (
+                <div key={stage.key} className="px-5 py-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[13px] font-semibold text-[#EAF0FF]">
+                      {stage.label}
+                    </span>
+                    {stage.state === "active" ? (
+                      <Loader2
+                        className="h-4 w-4 animate-spin text-[#34E5C0]"
+                        aria-hidden="true"
+                      />
+                    ) : stage.state === "done" ? (
+                      <CheckCircle2
+                        className="h-4 w-4 text-[#34E5C0]"
+                        aria-hidden="true"
+                      />
+                    ) : stage.state === "error" ? (
+                      <ShieldAlert
+                        className="h-4 w-4 text-[#F87171]"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <span className="h-2 w-2 rounded-full bg-[#303B54]" />
+                    )}
+                  </div>
+                  <p
+                    className={`font-mono-code mt-1.5 text-[12.5px] ${
+                      stage.state === "done"
+                        ? "text-[#34E5C0]"
+                        : stage.state === "skipped"
+                          ? "text-[#9AA6C0]"
+                          : "text-[#5E6A85]"
+                    }`}
+                  >
+                    {stage.detail}
+                  </p>
+                </div>
+              ))}
+            </div>
+
+            {demoResult?.explorers && (
+              <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-[#222B40] px-5 py-3 text-[13px] text-[#9AA6C0]">
+                {demoResult.explorers.arcBetTx && (
+                  <a
+                    href={demoResult.explorers.arcBetTx}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="surface-transition inline-flex items-center gap-1 text-[#34E5C0] hover:underline"
+                  >
+                    <span>Arc Bet Tx</span>
+                    <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                  </a>
+                )}
+                {demoResult.explorers.suiTx && (
+                  <a
+                    href={demoResult.explorers.suiTx}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="surface-transition inline-flex items-center gap-1 text-[#34E5C0] hover:underline"
+                  >
+                    <span>Sui Testnet Tx</span>
+                    <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                  </a>
+                )}
+                {demoResult.explorers.walrusBlob && (
+                  <a
+                    href={demoResult.explorers.walrusBlob}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="surface-transition inline-flex items-center gap-1 text-[#34E5C0] hover:underline"
+                  >
+                    <span>Walrus Aggregator Blob</span>
+                    <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                  </a>
+                )}
+                {demoResult.explorers.arcAnchorTx ? (
+                  <a
+                    href={demoResult.explorers.arcAnchorTx}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="surface-transition inline-flex items-center gap-1 text-[#34E5C0] hover:underline"
+                  >
+                    <span>Arc Anchor Tx</span>
+                    <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                  </a>
+                ) : (
+                  <span className="text-[#9AA6C0]">
+                    Arc Anchor Tx: skipped on this run (Walrus blob and Sui entry verified)
+                  </span>
+                )}
+              </div>
+            )}
+
+            {demoError && (
+              <div
+                role="alert"
+                className="border-t border-[#222B40] bg-[#1B2236]/50 px-5 py-3 text-[13.5px] text-[#F87171]"
+              >
+                {demoError}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Split Layout: Live Proof Feed (Left) + Browser WebCrypto Verifier (Right) */}
+        <div className="grid grid-cols-1 divide-y divide-[#222B40] lg:grid-cols-12 lg:divide-x lg:divide-y-0">
+          {/* Proof Feed Table */}
+          <div className="no-scrollbar overflow-x-auto lg:col-span-7">
+            <table className="w-full min-w-[540px] border-collapse text-left">
+              <thead>
+                <tr className="border-b border-[#222B40] text-[13px] font-medium text-[#9AA6C0]">
+                  <th className="px-5 py-3.5">Actor</th>
+                  <th className="px-5 py-3.5">Market / Receipt</th>
+                  <th className="px-5 py-3.5">Position</th>
+                  <th className="px-5 py-3.5">Walrus Blob</th>
+                  <th className="px-5 py-3.5 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#222B40] text-[13.5px]">
+                {proofs.map((proof) => {
+                  const isSelected = selectedProof?.id === proof.id;
+                  const canVerify = Boolean(proof.sha256Hash);
+                  const isVerifyingRow =
+                    verification.status === "verifying" &&
+                    verification.blobId === proof.blobId;
+
+                  return (
+                    <tr
+                      key={proof.id}
+                      onClick={() => setSelectedId(proof.id)}
+                      className={`surface-transition cursor-pointer ${
+                        isSelected
+                          ? "bg-[#1B2236]"
+                          : "hover:bg-[#1B2236]/50"
+                      }`}
+                    >
+                      <td className="px-5 py-3.5 font-semibold text-[#EAF0FF]">
+                        <div>{proof.actor}</div>
+                        <div className="font-mono-code mt-0.5 text-[11.5px] font-normal text-[#9AA6C0]">
+                          {proof.timestamp}
+                        </div>
+                      </td>
+                      <td
+                        className="max-w-[230px] truncate px-5 py-3.5 text-[#9AA6C0]"
+                        title={proof.question ?? proof.marketSlug}
+                      >
+                        {proof.question ?? proof.marketSlug}
+                      </td>
+                      <td className="tabular-nums px-5 py-3.5">
+                        <span
+                          className={
+                            proof.side === "YES"
+                              ? "font-semibold text-[#2DD4BF]"
+                              : "font-semibold text-[#F87171]"
+                          }
+                        >
+                          {proof.side} · ${proof.amountUsdc}
+                        </span>
+                      </td>
+                      <td className="font-mono-code px-5 py-3.5 text-[12.5px] text-[#9AA6C0]">
+                        {shortMiddle(proof.blobId, 8, 6)}
+                      </td>
+                      <td className="px-5 py-3.5 text-right">
+                        <button
+                          type="button"
+                          disabled={!canVerify || isVerifyingRow}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void verifyProof(proof);
+                          }}
+                          className="surface-transition inline-flex items-center gap-1.5 rounded-lg border border-[#303B54] bg-[#0A0E1A] px-3 py-1.5 text-[12.5px] font-medium text-[#EAF0FF] hover:border-[#34E5C0] disabled:cursor-not-allowed disabled:opacity-45"
+                        >
+                          {isVerifyingRow ? (
+                            <Loader2
+                              className="h-3.5 w-3.5 animate-spin text-[#34E5C0]"
+                              aria-hidden="true"
+                            />
+                          ) : (
+                            <ShieldCheck
+                              className="h-3.5 w-3.5 text-[#34E5C0]"
+                              aria-hidden="true"
+                            />
+                          )}
+                          <span>Verify</span>
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Browser-Side WebCrypto SHA-256 Inspector */}
+          <div className="flex flex-col justify-between p-6 lg:col-span-5">
+            {selectedProof ? (
+              <div>
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="text-[13px] font-medium text-[#9AA6C0]">
+                      Browser WebCrypto SHA-256 Inspector
+                    </p>
+                    <h3 className="mt-1 text-[16px] font-semibold text-[#EAF0FF]">
+                      {selectedProof.actor} · {selectedProof.timestamp}
+                    </h3>
+                  </div>
+
+                  {verification.status === "verified" &&
+                  verification.blobId === selectedProof.blobId ? (
+                    <span
+                      className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[12.5px] font-semibold ${
+                        verification.matched
+                          ? "border-[#34E5C0]/40 bg-[#34E5C0]/10 text-[#34E5C0]"
+                          : "border-[#F87171]/40 bg-[#F87171]/10 text-[#F87171]"
+                      }`}
+                    >
+                      {verification.matched ? (
+                        <>
+                          <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>MATCH</span>
+                        </>
+                      ) : (
+                        <>
+                          <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>MISMATCH</span>
+                        </>
+                      )}
+                    </span>
+                  ) : null}
+                </div>
+
+                <div className="mt-4 divide-y divide-[#222B40] border-y border-[#222B40] text-[13px]">
+                  <div className="py-2.5">
+                    <p className="text-[#9AA6C0]">Walrus Blob ID</p>
+                    <p className="font-mono-code mt-0.5 break-all text-[12.5px] text-[#EAF0FF]">
+                      {selectedProof.blobId}
+                    </p>
+                  </div>
+                  <div className="py-2.5">
+                    <p className="text-[#9AA6C0]">Arc Registry SHA-256</p>
+                    <p className="font-mono-code mt-0.5 break-all text-[12.5px] text-[#EAF0FF]">
+                      {selectedProof.sha256Hash ?? "Not recorded on feed item"}
+                    </p>
+                  </div>
+                  {verification.status === "verified" &&
+                    verification.blobId === selectedProof.blobId && (
+                      <div className="py-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-[#9AA6C0]">
+                            Walrus Blob SHA-256 (Browser WebCrypto)
+                          </p>
+                          <span className="tabular-nums text-[12px] text-[#9AA6C0]">
+                            {verification.byteLength?.toLocaleString("en-US")}{" "}
+                            bytes
+                          </span>
+                        </div>
+                        <p
+                          className={`font-mono-code mt-0.5 break-all text-[12.5px] ${
+                            verification.matched
+                              ? "text-[#34E5C0]"
+                              : "text-[#F87171]"
+                          }`}
+                        >
+                          {verification.computedSha256}
+                        </p>
+                      </div>
+                    )}
+                </div>
+
+                <div className="mt-4 flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    disabled={
+                      !selectedProof.sha256Hash ||
+                      (verification.status === "verifying" &&
+                        verification.blobId === selectedProof.blobId)
+                    }
+                    onClick={() => void verifyProof(selectedProof)}
+                    className="surface-transition inline-flex items-center gap-2 rounded-lg border border-[#303B54] bg-[#1B2236] px-4 py-2 text-[13.5px] font-semibold text-[#EAF0FF] hover:border-[#34E5C0] disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {verification.status === "verifying" &&
+                    verification.blobId === selectedProof.blobId ? (
+                      <>
+                        <Loader2
+                          className="h-4 w-4 animate-spin text-[#34E5C0]"
+                          aria-hidden="true"
+                        />
+                        <span>Hashing Walrus bytes...</span>
+                      </>
+                    ) : (
+                      <>
+                        <ShieldCheck
+                          className="h-4 w-4 text-[#34E5C0]"
+                          aria-hidden="true"
+                        />
+                        <span>Verify SHA-256 in Browser</span>
+                      </>
+                    )}
+                  </button>
+
+                  {activeAnchorTx && (
+                    <a
+                      href={`${ARCSCAN_BASE}/tx/${activeAnchorTx}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="surface-transition inline-flex items-center gap-1 text-[13px] text-[#9AA6C0] hover:text-[#34E5C0]"
+                    >
+                      <span>Arc Anchor</span>
+                      <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                    </a>
+                  )}
+                  {activeBetTx && activeBetTx !== activeAnchorTx && (
+                    <a
+                      href={`${ARCSCAN_BASE}/tx/${activeBetTx}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="surface-transition inline-flex items-center gap-1 text-[13px] text-[#9AA6C0] hover:text-[#34E5C0]"
+                    >
+                      <span>Arc Bet</span>
+                      <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                    </a>
+                  )}
+                  {selectedProof.suiTxDigest && (
+                    <a
+                      href={`${SUISCAN_TESTNET_BASE}/tx/${selectedProof.suiTxDigest}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="surface-transition inline-flex items-center gap-1 text-[13px] text-[#9AA6C0] hover:text-[#34E5C0]"
+                    >
+                      <span>Sui Tx</span>
+                      <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                    </a>
+                  )}
+                  <a
+                    href={`${WALRUS_AGGREGATOR_BASE}/${encodeURIComponent(selectedProof.blobId)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="surface-transition inline-flex items-center gap-1 text-[13px] text-[#9AA6C0] hover:text-[#34E5C0]"
+                  >
+                    <span>Walrus Blob</span>
+                    <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                  </a>
+                </div>
+
+                {verification.status === "error" &&
+                  verification.blobId === selectedProof.blobId && (
+                    <p
+                      role="alert"
+                      className="mt-3 text-[13px] text-[#F87171]"
+                    >
+                      {verification.error}
+                    </p>
+                  )}
+
+                {verification.status === "verified" &&
+                  verification.blobId === selectedProof.blobId &&
+                  verification.prettyJson && (
+                    <div className="mt-4">
+                      <div className="flex items-center justify-between text-[12px] text-[#9AA6C0]">
+                        <span>
+                          Raw Walrus JSON receipt
+                          {verification.schema ? ` (${verification.schema})` : ""}
+                        </span>
+                        {verification.upstream && (
+                          <span className="font-mono-code">
+                            via {verification.upstream}
+                          </span>
+                        )}
+                      </div>
+                      <pre className="no-scrollbar font-mono-code mt-2 max-h-56 overflow-auto rounded-xl border border-[#222B40] bg-[#0A0E1A] p-3.5 text-[12px] leading-[1.55] text-[#EAF0FF]">
+                        <code>{verification.prettyJson}</code>
+                      </pre>
+                    </div>
+                  )}
+              </div>
+            ) : (
+              <p className="text-[14px] text-[#9AA6C0]">
+                No proofs available to inspect.
+              </p>
+            )}
+
+            <p className="mt-5 border-t border-[#222B40] pt-4 text-[12.5px] leading-[1.55] text-[#9AA6C0]">
+              Client-side WebCrypto proves the bytes downloaded from Walrus
+              hash to the exact SHA-256 committed in{" "}
+              <span className="font-mono-code text-[#EAF0FF]">
+                PulsWalrusRegistry
+              </span>{" "}
+              on Arc (
+              <span className="font-mono-code text-[#EAF0FF]">
+                {shortMiddle(PULS_WALRUS_REGISTRY_ADDRESS, 8, 6)}
+              </span>
+              ), so tampering with the receipt breaks verification.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <DemoVideoModal
+        open={videoModalOpen}
+        onClose={() => setVideoModalOpen(false)}
+      />
+    </div>
+  );
+}

@@ -210,6 +210,7 @@
     @media (prefers-reduced-motion: reduce) {
       #puls-splash .bar::after { animation: none; left: 0; width: 100%; opacity: .9; }
       #puls-splash { transition: none; }
+      .mesh::before, .mesh::after, .mesh i { animation: none; }
     }
     @media (prefers-color-scheme: dark) {
       #puls-splash {
@@ -451,6 +452,13 @@
         el.style.transition = 'opacity .4s ease';
         el.style.opacity = '0';
         setTimeout(function () { el.remove(); }, 450);
+      });
+      // Drop pre-render backdrop layers (animated blur(130px) mesh, SVG
+      // feTurbulence noise, grid mask) once Flutter owns the viewport —
+      // keeping them behind the Skwasm/CanvasKit canvas burns GPU bandwidth
+      // at 60fps for zero visible benefit.
+      document.querySelectorAll('.noise, .mesh, .grid-ov').forEach(function (el) {
+        el.remove();
       });
       // Keep the persistent legal footer (privacy/terms) on the marketing
       // landing for users + Google verification; drop it on the app subdomain

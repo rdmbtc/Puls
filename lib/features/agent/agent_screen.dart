@@ -711,34 +711,47 @@ class _AgentScreenState extends State<AgentScreen>
           children: [
             ZoomIn(
               duration: const Duration(milliseconds: 500),
-              child: Container(
-                width: 140,
-                height: 140,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: t.brand.withValues(alpha: 0.1),
-                  boxShadow: [
-                    BoxShadow(
-                      color: t.brand.withValues(alpha: 0.2),
-                      blurRadius: 30,
-                      spreadRadius: 5,
-                    )
-                  ],
-                  border: Border.all(
-                    color: t.brand.withValues(alpha: 0.5),
-                    width: 2,
-                  ),
-                ),
-                alignment: Alignment.center,
-                child: PulsEmoji.icon('🤖', size: 80),
-              )
-                  .animate(
-                      onPlay: (controller) => controller.repeat(reverse: true))
-                  .shimmer(
-                      duration: 2000.ms,
-                      color: Colors.white.withValues(alpha: 0.4))
-                  .scaleXY(
-                      end: 1.05, duration: 2000.ms, curve: Curves.easeInOut),
+              child: Builder(
+                builder: (context) {
+                  Widget orb = Container(
+                    width: 140,
+                    height: 140,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: t.brand.withValues(alpha: 0.1),
+                      boxShadow: [
+                        BoxShadow(
+                          color: t.brand.withValues(alpha: 0.2),
+                          blurRadius: 30,
+                          spreadRadius: 5,
+                        )
+                      ],
+                      border: Border.all(
+                        color: t.brand.withValues(alpha: 0.5),
+                        width: 2,
+                      ),
+                    ),
+                    alignment: Alignment.center,
+                    child: PulsEmoji.icon('🤖', size: 80),
+                  );
+                  if (!context.reduceMotion) {
+                    orb = RepaintBoundary(
+                      child: orb
+                          .animate(
+                              onPlay: (controller) =>
+                                  controller.repeat(reverse: true))
+                          .shimmer(
+                              duration: 2000.ms,
+                              color: Colors.white.withValues(alpha: 0.4))
+                          .scaleXY(
+                              end: 1.05,
+                              duration: 2000.ms,
+                              curve: Curves.easeInOut),
+                    );
+                  }
+                  return orb;
+                },
+              ),
             ),
             const SizedBox(height: 20),
             FadeInUp(
@@ -1003,12 +1016,14 @@ class _AgentScreenState extends State<AgentScreen>
       ),
     );
 
-    if (isPremium && isSelected) {
-      content = content
-          .animate(onPlay: (controller) => controller.repeat(reverse: true))
-          .shimmer(
-              duration: 2000.ms, color: Colors.white.withValues(alpha: 0.3))
-          .elevation(end: 4, color: t.brand);
+    if (isPremium && isSelected && !context.reduceMotion) {
+      content = RepaintBoundary(
+        child: content
+            .animate(onPlay: (controller) => controller.repeat(reverse: true))
+            .shimmer(
+                duration: 2000.ms, color: Colors.white.withValues(alpha: 0.3))
+            .elevation(end: 4, color: t.brand),
+      );
     }
 
     return Tactile(

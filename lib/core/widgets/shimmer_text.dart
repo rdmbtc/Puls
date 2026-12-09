@@ -108,22 +108,23 @@ class _ShimmerTextState extends State<ShimmerText>
       );
     }
 
-    final label = AnimatedBuilder(
-      animation: _shimmer,
-      builder: (context, child) {
-        final x = _shimmer.value * 2 - 1; // -1 .. 1
-        return ShaderMask(
-          blendMode: BlendMode.srcIn,
-          shaderCallback: (rect) => LinearGradient(
-            begin: Alignment(x - 0.6, 0),
-            end: Alignment(x + 0.6, 0),
-            colors: [base, highlight, base],
-            stops: const [0.35, 0.5, 0.65],
-          ).createShader(rect),
-          child: child,
-        );
-      },
-      child: AnimatedSwitcher(
+    final label = RepaintBoundary(
+      child: AnimatedBuilder(
+        animation: _shimmer,
+        builder: (context, child) {
+          final x = _shimmer.value * 2 - 1; // -1 .. 1
+          return ShaderMask(
+            blendMode: BlendMode.srcIn,
+            shaderCallback: (rect) => LinearGradient(
+              begin: Alignment(x - 0.6, 0),
+              end: Alignment(x + 0.6, 0),
+              colors: [base, highlight, base],
+              stops: const [0.35, 0.5, 0.65],
+            ).createShader(rect),
+            child: child,
+          );
+        },
+        child: AnimatedSwitcher(
         duration: const Duration(milliseconds: 350),
         transitionBuilder: (c, anim) => FadeTransition(
           opacity: anim,
@@ -139,6 +140,7 @@ class _ShimmerTextState extends State<ShimmerText>
           key: ValueKey(_idx),
           style: style,
         ),
+      ),
       ),
     );
 

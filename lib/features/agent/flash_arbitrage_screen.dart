@@ -3,7 +3,9 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../core/motion.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/tab_visibility.dart';
 import '../../core/widgets/tactile.dart';
 
 /// ── Flash Arbitrage Copilot ────────────────────────────────────────────────
@@ -73,14 +75,15 @@ class _FlashArbitrageScreenState extends State<FlashArbitrageScreen>
   double _sessionProfit = 0;
   int _executedCount = 0;
 
-  // Card drag state
-  double _dragX = 0;
+  // Card drag state — ValueNotifier so 60fps horizontal drags never rebuild
+  // the screen or back-stack cards.
+  final ValueNotifier<double> _dragX = ValueNotifier<double>(0.0);
   bool _snapping = false;
 
   late final AnimationController _pulse = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 900),
-  )..repeat(reverse: true);
+  );
 
   late final AnimationController _burst = AnimationController(
     vsync: this,
@@ -105,12 +108,13 @@ class _FlashArbitrageScreenState extends State<FlashArbitrageScreen>
   @override
   void initState() {
     super.initState();
+    TabVisibility.ensureListening();
     _queue.addAll([_spawn(), _spawn(), _spawn()]);
     // 1s repaint cadence: remaining is derived from expiresAt, so a slower
     // tick costs 4x fewer whole-screen rebuilds with no visible difference
     // on an 18-36s countdown (the bar moves ~0.25% per tick).
     _tick = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!mounted) return;
+      if (!mounted || !TabVisibility.visible) return;
       // Expire timed-out cards
       final expired =
           _queue.where((o) => o.remaining == Duration.zero).toList();
@@ -121,9 +125,19 @@ class _FlashArbitrageScreenState extends State<FlashArbitrageScreen>
       }
     });
     _spawner = Timer.periodic(const Duration(seconds: 7), (_) {
-      if (!mounted) return;
+      if (!mounted || !TabVisibility.visible) return;
       if (_queue.length < 4) setState(() => _queue.add(_spawn()));
     });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (context.reduceMotion) {
+      _pulse.stop();
+    } else if (!_pulse.isAnimating) {
+      _pulse.repeat(reverse: true);
+    }
   }
 
   _ArbOpportunity _spawn() {
@@ -152,24 +166,25 @@ class _FlashArbitrageScreenState extends State<FlashArbitrageScreen>
     _spawner?.cancel();
     _pulse.dispose();
     _burst.dispose();
+    _dragX.dispose();
     super.dispose();
   }
 
   // ── Actions ───────────────────────────────────────────────────────────────
   void _reject() {
     if (_queue.isEmpty) return;
+    _dragX.value = 0;
     setState(() {
       _queue.removeAt(0);
-      _dragX = 0;
     });
   }
 
   Future<void> _approve() async {
     if (_queue.isEmpty) return;
     final op = _queue.first;
+    _dragX.value = 0;
     setState(() {
       _queue.removeAt(0);
-      _dragX = 0;
       _executing = op;
       _phase = _Phase.executing;
       _execStep = 0;
@@ -372,83 +387,96 @@ class _FlashArbitrageScreenState extends State<FlashArbitrageScreen>
                 child: GestureDetector(
                   onHorizontalDragUpdate: (d) {
                     if (_snapping) return;
-                    setState(() => _dragX += d.delta.dx);
+                    _dragX.value += d.delta.dx;
                   },
                   onHorizontalDragEnd: (d) async {
                     final threshold = w * 0.32;
-                    if (_dragX > threshold) {
+                    final currentDrag = _dragX.value;
+                    if (currentDrag > threshold) {
                       await _flingOut(w, right: true);
                       _approve();
-                    } else if (_dragX < -threshold) {
+                    } else if (currentDrag < -threshold) {
                       await _flingOut(w, right: false);
                       _reject();
                     } else {
-                      setState(() {
-                        _snapping = true;
-                        _dragX = 0;
-                      });
+                      setState(() => _snapping = true);
+                      _dragX.value = 0;
                       Future<void>.delayed(const Duration(milliseconds: 220))
                           .then((_) {
                         if (mounted) setState(() => _snapping = false);
                       });
                     }
                   },
-                  child: AnimatedContainer(
-                    duration: _snapping
-                        ? const Duration(milliseconds: 220)
-                        : Duration.zero,
-                    curve: Curves.easeOutCubic,
-                    transform: Matrix4.identity()
-                      ..translate(_dragX)
-                      ..rotateZ(_dragX / w * 0.12),
-                    transformAlignment: Alignment.center,
-                    child: Stack(
-                      children: [
-                        _ArbCard(op: _queue.first, pulse: _pulse),
-                        // Swipe overlays
-                        if (_dragX.abs() > 12)
-                          Positioned.fill(
-                            child: IgnorePointer(
-                              child: Container(
-                                alignment: _dragX > 0
-                                    ? Alignment.topLeft
-                                    : Alignment.topRight,
-                                padding: const EdgeInsets.all(22),
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(22),
-                                  color: (_dragX > 0 ? t.yes : t.no).withValues(
-                                    alpha: (_dragX.abs() / w * 0.35)
-                                        .clamp(0.0, 0.22),
-                                  ),
-                                ),
-                                child: Transform.rotate(
-                                  angle: _dragX > 0 ? -0.2 : 0.2,
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 14, vertical: 7),
-                                    decoration: BoxDecoration(
-                                      border: Border.all(
-                                        color: _dragX > 0 ? t.yes : t.no,
-                                        width: 2.5,
-                                      ),
-                                      borderRadius: BorderRadius.circular(10),
+                  child: ValueListenableBuilder<double>(
+                    valueListenable: _dragX,
+                    child: RepaintBoundary(
+                      child: _ArbCard(op: _queue.first, pulse: _pulse),
+                    ),
+                    builder: (context, dragX, cardChild) {
+                      final matrix = Matrix4.translationValues(dragX, 0, 0)
+                        ..rotateZ(dragX / w * 0.12);
+                      final stack = Stack(
+                        children: [
+                          cardChild!,
+                          // Swipe overlays
+                          if (dragX.abs() > 12)
+                            Positioned.fill(
+                              child: IgnorePointer(
+                                child: Container(
+                                  alignment: dragX > 0
+                                      ? Alignment.topLeft
+                                      : Alignment.topRight,
+                                  padding: const EdgeInsets.all(22),
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(22),
+                                    color: (dragX > 0 ? t.yes : t.no).withValues(
+                                      alpha: (dragX.abs() / w * 0.35)
+                                          .clamp(0.0, 0.22),
                                     ),
-                                    child: Text(
-                                      _dragX > 0 ? 'APPROVE' : 'REJECT',
-                                      style: TextStyle(
-                                        color: _dragX > 0 ? t.yes : t.no,
-                                        fontSize: 22,
-                                        fontWeight: FontWeight.w900,
-                                        letterSpacing: 2.5,
+                                  ),
+                                  child: Transform.rotate(
+                                    angle: dragX > 0 ? -0.2 : 0.2,
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 14, vertical: 7),
+                                      decoration: BoxDecoration(
+                                        border: Border.all(
+                                          color: dragX > 0 ? t.yes : t.no,
+                                          width: 2.5,
+                                        ),
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                      child: Text(
+                                        dragX > 0 ? 'APPROVE' : 'REJECT',
+                                        style: TextStyle(
+                                          color: dragX > 0 ? t.yes : t.no,
+                                          fontSize: 22,
+                                          fontWeight: FontWeight.w900,
+                                          letterSpacing: 2.5,
+                                        ),
                                       ),
                                     ),
                                   ),
                                 ),
                               ),
                             ),
-                          ),
-                      ],
-                    ),
+                        ],
+                      );
+                      if (_snapping) {
+                        return AnimatedContainer(
+                          duration: const Duration(milliseconds: 220),
+                          curve: Curves.easeOutCubic,
+                          transform: matrix,
+                          transformAlignment: Alignment.center,
+                          child: stack,
+                        );
+                      }
+                      return Transform(
+                        transform: matrix,
+                        alignment: Alignment.center,
+                        child: stack,
+                      );
+                    },
                   ),
                 ),
               ),
@@ -460,10 +488,8 @@ class _FlashArbitrageScreenState extends State<FlashArbitrageScreen>
   }
 
   Future<void> _flingOut(double w, {required bool right}) async {
-    setState(() {
-      _snapping = true;
-      _dragX = right ? w * 1.3 : -w * 1.3;
-    });
+    setState(() => _snapping = true);
+    _dragX.value = right ? w * 1.3 : -w * 1.3;
     await Future<void>.delayed(const Duration(milliseconds: 190));
     if (mounted) setState(() => _snapping = false);
   }
@@ -511,41 +537,44 @@ class _FlashArbitrageScreenState extends State<FlashArbitrageScreen>
           // Approve
           Expanded(
             flex: 2,
-            child: AnimatedBuilder(
-              animation: _pulse,
-              builder: (_, __) => Tactile(
-                onTap: _approve,
-                behavior: HitTestBehavior.opaque,
-                child: Container(
-                  height: 58,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    gradient: PulsColors.pulseGradient,
-                    borderRadius: BorderRadius.circular(18),
-                    boxShadow: [
-                      BoxShadow(
-                        color: PulsColors.brandMint
-                            .withValues(alpha: 0.3 + 0.2 * _pulse.value),
-                        blurRadius: 20 + 8 * _pulse.value,
-                        offset: const Offset(0, 6),
+            child: RepaintBoundary(
+              child: AnimatedBuilder(
+                animation: _pulse,
+                child: const Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(Icons.bolt_rounded, color: Colors.white, size: 22),
+                    SizedBox(width: 8),
+                    Text(
+                      'APPROVE & EXECUTE',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 1.4,
                       ),
-                    ],
-                  ),
-                  child: const Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.bolt_rounded, color: Colors.white, size: 22),
-                      SizedBox(width: 8),
-                      Text(
-                        'APPROVE & EXECUTE',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 1.4,
+                    ),
+                  ],
+                ),
+                builder: (_, child) => Tactile(
+                  onTap: _approve,
+                  behavior: HitTestBehavior.opaque,
+                  child: Container(
+                    height: 58,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      gradient: PulsColors.pulseGradient,
+                      borderRadius: BorderRadius.circular(18),
+                      boxShadow: [
+                        BoxShadow(
+                          color: PulsColors.brandMint
+                              .withValues(alpha: 0.28 + 0.22 * _pulse.value),
+                          blurRadius: 24,
+                          offset: const Offset(0, 6),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
+                    child: child,
                   ),
                 ),
               ),
@@ -571,28 +600,31 @@ class _FlashArbitrageScreenState extends State<FlashArbitrageScreen>
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            AnimatedBuilder(
-              animation: _pulse,
-              builder: (_, __) => Container(
-                height: 92,
-                width: 92,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: PulsColors.pulseGradient,
-                  boxShadow: [
-                    BoxShadow(
-                      color: PulsColors.brandPink
-                          .withValues(alpha: 0.3 + 0.3 * _pulse.value),
-                      blurRadius: 36 + 16 * _pulse.value,
-                    ),
-                  ],
-                ),
+            RepaintBoundary(
+              child: AnimatedBuilder(
+                animation: _pulse,
                 child: const Padding(
                   padding: EdgeInsets.all(26),
                   child: CircularProgressIndicator(
                     strokeWidth: 3,
                     valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
                   ),
+                ),
+                builder: (_, child) => Container(
+                  height: 92,
+                  width: 92,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: PulsColors.pulseGradient,
+                    boxShadow: [
+                      BoxShadow(
+                        color: PulsColors.brandPink
+                            .withValues(alpha: 0.3 + 0.3 * _pulse.value),
+                        blurRadius: 40,
+                      ),
+                    ],
+                  ),
+                  child: child,
                 ),
               ),
             ),

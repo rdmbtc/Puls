@@ -3,9 +3,11 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../core/motion.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/gradient_text.dart';
 import '../../core/widgets/puls_button.dart';
+import '../../core/widgets/tab_visibility.dart';
 import '../../core/widgets/tactile.dart';
 
 /// ── AI Gladiator Arena ─────────────────────────────────────────────────────
@@ -63,7 +65,7 @@ class _GladiatorArenaScreenState extends State<GladiatorArenaScreen>
   late final AnimationController _ticker = AnimationController(
     vsync: this,
     duration: const Duration(seconds: 22),
-  )..repeat();
+  );
 
   late final List<_Gladiator> _agents = [
     _Gladiator(
@@ -156,6 +158,7 @@ class _GladiatorArenaScreenState extends State<GladiatorArenaScreen>
   @override
   void initState() {
     super.initState();
+    TabVisibility.ensureListening();
     // Seed the feed
     _feed.addAll([
       _FeedEvent(_agents[1], 'STRIKER takes the lead with a \$310 YES sweep', true),
@@ -165,9 +168,19 @@ class _GladiatorArenaScreenState extends State<GladiatorArenaScreen>
     ]);
 
     _simTimer = Timer.periodic(const Duration(milliseconds: 2400), (_) {
-      if (!mounted) return;
+      if (!mounted || !TabVisibility.visible) return;
       _simulateTick();
     });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (context.reduceMotion) {
+      _ticker.stop();
+    } else if (!_ticker.isAnimating) {
+      _ticker.repeat();
+    }
   }
 
   void _simulateTick() {

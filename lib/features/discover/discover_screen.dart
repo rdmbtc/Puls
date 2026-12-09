@@ -9,11 +9,11 @@ import '../../core/widgets/fade_net_image.dart';
 
 import '../../app/puls_app_state.dart';
 import '../../core/theme/app_theme.dart';
-import '../../core/motion.dart';
 import '../../core/utils/puls_emoji.dart';
 import '../../core/utils/trade_math.dart';
 import '../../core/widgets/gradient_text.dart';
 import '../../core/widgets/puls_emoji_text.dart';
+import '../../core/widgets/puls_fade_in.dart';
 import '../../core/widgets/skeleton.dart';
 import '../../core/widgets/puls_sparkline.dart';
 import '../../data/models/market.dart';
@@ -402,9 +402,8 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 100),
       sliver: SliverList.builder(
         itemCount: gridMarkets.length,
-        itemBuilder: (context, i) => FadeInUp(
-          delay: Duration(milliseconds: 100 + i * 40),
-          duration: const Duration(milliseconds: 300),
+        itemBuilder: (context, i) => PulsFadeIn(
+          key: ValueKey(gridMarkets[i].id),
           child: Padding(
             padding: const EdgeInsets.only(bottom: 12),
             child: _MarketCard(
@@ -428,13 +427,11 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
 
     final gridSliver = SliverPadding(
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 40),
-      sliver: SliverToBoxAdapter(
-        child: _MarketBento(
-          markets: gridMarkets,
-          t: t,
-          isWatchlisted: appState.isWatchlisted,
-          onWatchlist: appState.toggleWatchlist,
-        ),
+      sliver: _MarketBentoSliver(
+        markets: gridMarkets,
+        t: t,
+        isWatchlisted: appState.isWatchlisted,
+        onWatchlist: appState.toggleWatchlist,
       ),
     );
 
@@ -460,8 +457,8 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   }
 }
 
-class _MarketBento extends StatelessWidget {
-  const _MarketBento({
+class _MarketBentoSliver extends StatelessWidget {
+  const _MarketBentoSliver({
     required this.markets,
     required this.t,
     required this.isWatchlisted,
@@ -488,23 +485,10 @@ class _MarketBento extends StatelessWidget {
         ),
       ),
     );
-    if (context.reduceMotion) return card;
-    return TweenAnimationBuilder<double>(
+    return PulsFadeIn(
       key: ValueKey(market.id),
-      duration: Duration(milliseconds: 480 + (index % 6) * 65),
-      curve: PulsCurves.easeOutMagical,
-      tween: Tween(begin: 0, end: 1),
-      builder: (context, value, child) => Opacity(
-        opacity: value,
-        child: Transform.translate(
-          offset: Offset(0, 18 * (1 - value)),
-          child: Transform.scale(
-            scale: 0.975 + value * 0.025,
-            alignment: Alignment.bottomCenter,
-            child: child,
-          ),
-        ),
-      ),
+      duration: Duration(milliseconds: 240 + (index % 3) * 45),
+      slideOffset: 0.03,
       child: card,
     );
   }
@@ -513,53 +497,59 @@ class _MarketBento extends StatelessWidget {
   Widget build(BuildContext context) {
     const gap = 16.0;
     const groupHeight = 456.0;
-    final groups = <Widget>[];
-    for (var start = 0; start < markets.length; start += 3) {
-      final count = (markets.length - start).clamp(0, 3);
-      final reversed = (start ~/ 3).isOdd;
-      Widget group;
-      if (count == 1) {
-        group = SizedBox(height: 286, child: _card(context, start));
-      } else if (count == 2) {
-        group = SizedBox(
-          height: 286,
-          child: Row(
-            children: [
-              Expanded(child: _card(context, start)),
-              const SizedBox(width: gap),
-              Expanded(child: _card(context, start + 1)),
-            ],
+    final groupCount = (markets.length / 3).ceil();
+
+    return SliverList.builder(
+      itemCount: groupCount,
+      itemBuilder: (context, groupIndex) {
+        final start = groupIndex * 3;
+        final count = (markets.length - start).clamp(0, 3);
+        final reversed = groupIndex.isOdd;
+        Widget group;
+        if (count == 1) {
+          group = SizedBox(height: 286, child: _card(context, start));
+        } else if (count == 2) {
+          group = SizedBox(
+            height: 286,
+            child: Row(
+              children: [
+                Expanded(child: _card(context, start)),
+                const SizedBox(width: gap),
+                Expanded(child: _card(context, start + 1)),
+              ],
+            ),
+          );
+        } else {
+          final large = Expanded(
+            flex: 2,
+            child: SizedBox(height: groupHeight, child: _card(context, start)),
+          );
+          final stack = Expanded(
+            child: Column(
+              children: [
+                Expanded(child: _card(context, start + 1)),
+                const SizedBox(height: gap),
+                Expanded(child: _card(context, start + 2)),
+              ],
+            ),
+          );
+          group = SizedBox(
+            height: groupHeight,
+            child: Row(
+              children: reversed
+                  ? [stack, const SizedBox(width: gap), large]
+                  : [large, const SizedBox(width: gap), stack],
+            ),
+          );
+        }
+        return Padding(
+          padding: EdgeInsets.only(
+            bottom: groupIndex < groupCount - 1 ? gap : 0,
           ),
+          child: group,
         );
-      } else {
-        final large = Expanded(
-          flex: 2,
-          child: SizedBox(height: groupHeight, child: _card(context, start)),
-        );
-        final stack = Expanded(
-          child: Column(
-            children: [
-              Expanded(child: _card(context, start + 1)),
-              const SizedBox(height: gap),
-              Expanded(child: _card(context, start + 2)),
-            ],
-          ),
-        );
-        group = SizedBox(
-          height: groupHeight,
-          child: Row(
-            children: reversed
-                ? [stack, const SizedBox(width: gap), large]
-                : [large, const SizedBox(width: gap), stack],
-          ),
-        );
-      }
-      groups.add(group);
-      if (start + count < markets.length) {
-        groups.add(const SizedBox(height: gap));
-      }
-    }
-    return Column(children: groups);
+      },
+    );
   }
 }
 
@@ -590,11 +580,17 @@ class _MarketCardState extends State<_MarketCard> {
   @override
   void initState() {
     super.initState();
-    _loadSparkline();
+    final cached = PriceHistoryService.cachedFor(widget.market);
+    if (cached != null) {
+      _sparkline = cached;
+      _sparkLoading = false;
+    } else {
+      _loadSparkline();
+    }
   }
 
   Future<void> _loadSparkline() async {
-    final prices = await PriceHistoryService.fetch(widget.market.clobTokenId);
+    final prices = await PriceHistoryService.fetchForMarket(widget.market);
     if (mounted) {
       setState(() {
         _sparkline = prices;

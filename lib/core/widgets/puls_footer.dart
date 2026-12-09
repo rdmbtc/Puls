@@ -407,39 +407,39 @@ class _PulseDotState extends State<_PulseDot>
         decoration: BoxDecoration(color: widget.color, shape: BoxShape.circle),
       );
     }
-    return AnimatedBuilder(
-      animation: _c,
-      builder: (context, _) {
-        final v = _c.value;
-        return SizedBox(
-          width: 8,
-          height: 8,
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              Opacity(
-                opacity: (1 - v) * 0.5,
-                child: Container(
+    return RepaintBoundary(
+      child: SizedBox(
+        width: 8,
+        height: 8,
+        child: AnimatedBuilder(
+          animation: _c,
+          builder: (context, child) {
+            final v = _c.value;
+            return Stack(
+              alignment: Alignment.center,
+              children: [
+                Container(
                   width: 8 + v * 8,
                   height: 8 + v * 8,
                   decoration: BoxDecoration(
-                    color: widget.color,
+                    color: widget.color.withValues(alpha: (1 - v) * 0.5),
                     shape: BoxShape.circle,
                   ),
                 ),
-              ),
-              Container(
-                width: 8,
-                height: 8,
-                decoration: BoxDecoration(
-                  color: widget.color,
-                  shape: BoxShape.circle,
-                ),
-              ),
-            ],
+                child!,
+              ],
+            );
+          },
+          child: Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(
+              color: widget.color,
+              shape: BoxShape.circle,
+            ),
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 }

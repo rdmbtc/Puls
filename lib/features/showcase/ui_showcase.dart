@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../core/motion.dart';
 import '../../core/theme/app_theme.dart';
 
 /// Standalone showcase page — NOT integrated into the app shell.
@@ -385,16 +386,23 @@ class _PulseShowcaseState extends State<_PulseShowcase>
   final _random = math.Random();
   double _amplitude = 0.6;
   Color _lineColor = const Color(0xFF2D8A56);
-  double _phase = 0;
 
   @override
   void initState() {
     super.initState();
-    _ctrl = AnimationController(vsync: this, duration: const Duration(seconds: 4))
-      ..repeat();
-    _ctrl.addListener(() => setState(() => _phase = _ctrl.value));
+    _ctrl = AnimationController(vsync: this, duration: const Duration(seconds: 4));
     // Simulate market movement
     _simulateMarket();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (context.reduceMotion) {
+      _ctrl.stop();
+    } else if (!_ctrl.isAnimating) {
+      _ctrl.repeat();
+    }
   }
 
   void _simulateMarket() {
@@ -418,8 +426,7 @@ class _PulseShowcaseState extends State<_PulseShowcase>
 
   @override
   Widget build(BuildContext context) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(16),
+    return RepaintBoundary(
       child: Container(
         height: 120,
         decoration: BoxDecoration(
@@ -427,10 +434,11 @@ class _PulseShowcaseState extends State<_PulseShowcase>
           borderRadius: BorderRadius.circular(16),
           border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
         ),
+        clipBehavior: Clip.antiAlias,
         child: CustomPaint(
           size: const Size(double.infinity, 120),
           painter: _PulsePainter(
-            phase: _phase,
+            phase: _ctrl,
             amplitude: _amplitude,
             color: _lineColor,
           ),
@@ -445,9 +453,9 @@ class _PulsePainter extends CustomPainter {
     required this.phase,
     required this.amplitude,
     required this.color,
-  });
+  }) : super(repaint: phase);
 
-  final double phase;
+  final Animation<double> phase;
   final double amplitude;
   final Color color;
 
@@ -458,20 +466,20 @@ class _PulsePainter extends CustomPainter {
       ..strokeWidth = 2.5
       ..strokeCap = StrokeCap.round;
 
-    // Glow layer
+    // Soft halo without MaskFilter.blur (avoids per-frame Gaussian shader).
     final glowPaint = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 6
-      ..strokeCap = StrokeCap.round
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8);
+      ..strokeWidth = 6.5
+      ..strokeCap = StrokeCap.round;
 
     final path = Path();
     final glowPath = Path();
     final mid = size.height / 2;
     final w = size.width;
+    final p = phase.value;
 
-    for (double x = 0; x < w; x += 1) {
-      final t = (x / w) + phase;
+    for (double x = 0; x < w; x += 3) {
+      final t = (x / w) + p;
       final normX = (t % 1.0);
 
       // Heartbeat waveform: flat → spike → flat → small dip → repeat
@@ -523,7 +531,7 @@ class _PulsePainter extends CustomPainter {
 
     // Draw leading dot
     final dotX = w * 0.85;
-    final dotT = (dotX / w + phase) % 1.0;
+    final dotT = (dotX / w + p) % 1.0;
     double dotY = 0;
     if (dotT < 0.1) {
       dotY = 0;

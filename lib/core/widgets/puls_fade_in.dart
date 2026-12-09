@@ -31,15 +31,26 @@ class _PulsFadeInState extends State<PulsFadeIn>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
   late final Animation<double> _animation;
+  late final Animation<Offset> _slideAnimation;
+  bool _started = false;
 
   @override
   void initState() {
     super.initState();
     _controller = AnimationController(vsync: this, duration: widget.duration);
     _animation = CurvedAnimation(parent: _controller, curve: widget.curve);
+    _slideAnimation = Tween<Offset>(
+      begin: Offset(0, widget.slideOffset),
+      end: Offset.zero,
+    ).animate(_animation);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
     if (!context.reduceMotion) {
-      // Jump straight to the end so the child is fully visible immediately;
-      // then animate to it anyway is a no-op. Reduce-motion = static child.
       _controller.forward();
     } else {
       _controller.value = 1.0;
@@ -57,10 +68,7 @@ class _PulsFadeInState extends State<PulsFadeIn>
     return FadeTransition(
       opacity: _animation,
       child: SlideTransition(
-        position: Tween<Offset>(
-          begin: Offset(0, widget.slideOffset),
-          end: Offset.zero,
-        ).animate(_animation),
+        position: _slideAnimation,
         child: widget.child,
       ),
     );

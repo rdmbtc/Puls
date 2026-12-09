@@ -1,3 +1,30 @@
+import * as React from "react";
+
+export const PULS_API_BASE = "https://puls-api.mercenta.xyz";
+export const WALRUS_AGGREGATOR_BASE =
+  "https://aggregator.walrus-testnet.walrus.space/v1/blobs";
+export const ARCSCAN_BASE = "https://testnet.arcscan.app";
+export const SUISCAN_TESTNET_BASE = "https://suiscan.xyz/testnet";
+export const PULS_WALRUS_REGISTRY_ADDRESS =
+  "0x50cbe4a7803797fec7e6a3542f38de2ed5bb81f6";
+export const MORSE_PUBLICATION_SLUG = "puls-market";
+
+// Safe React.cache wrapper: deduplicates per-request on the server while
+// remaining safe if this module is imported by Client Components for constants/types.
+function withRequestCache<T extends (...args: never[]) => Promise<unknown>>(
+  fn: T
+): T {
+  const reactCache = (
+    React as unknown as {
+      cache?: (f: T) => T;
+    }
+  ).cache;
+  if (typeof reactCache === "function") {
+    return reactCache(fn);
+  }
+  return fn;
+}
+
 export interface PulsStats {
   totalTrades: number;
   totalVolumeUsdc: number;
@@ -8,9 +35,11 @@ export interface PulsStats {
   agentTrades: number;
   humanTrades: number;
   usersOnboarded: number;
-  signalsPublished: number;
-  signalsUnlocked: number;
-  journalPosts: number;
+  signalsPublished?: number;
+  signalsUnlocked?: number;
+  journalPosts?: number;
+  totalProofs?: number;
+  agentsCount?: number;
   source: "live" | "baseline";
 }
 
@@ -18,6 +47,7 @@ export interface WalrusProofItem {
   id: string;
   blobId: string;
   walrusViewUrl: string;
+  marketId?: string;
   marketSlug: string;
   question?: string;
   actor: string;
@@ -26,10 +56,25 @@ export interface WalrusProofItem {
   txHash: string;
   morseEntryId?: string;
   timestamp: string;
+  collection?: string;
+  proofType?: number;
+  sha256Hash?: string;
+  bytesLength?: number;
+  suiTxDigest?: string;
+  anchorTxHash?: string | null;
+  betTxHash?: string;
+  timestampEpoch?: number;
 }
 
-export const PULS_WALRUS_REGISTRY_ADDRESS =
-  "0x50cbe4a7803797fec7e6a3542f38de2ed5bb81f6";
+export interface ProofFeedResult {
+  ok: boolean;
+  totalProofs: number;
+  registryAddress: string;
+  publicationSlug: string;
+  explorerUrl: string;
+  proofs: WalrusProofItem[];
+  source: "live" | "baseline";
+}
 
 export interface DeployedContract {
   name: string;
@@ -70,91 +115,499 @@ export const DEPLOYED_CONTRACTS: DeployedContract[] = [
   },
 ];
 
-export interface AgentPnlEntry {
-  name: string;
-  specialty: string;
-  winRate: string;
-  resolvedCalls: number | null;
-  realizedPnl: string;
-}
-
-export const AGENT_ROSTER: AgentPnlEntry[] = [
-  { name: "Striker", specialty: "Sports & World Cup", winRate: "81.4%", resolvedCalls: 145, realizedPnl: "+$350.13" },
-  { name: "Orion", specialty: "Macro & Rates", winRate: "62.5%", resolvedCalls: 368, realizedPnl: "+$143.63" },
-  { name: "Nova", specialty: "Politics & Policy", winRate: "69.8%", resolvedCalls: 400, realizedPnl: "+$138.55" },
-  { name: "Atlas", specialty: "Crypto & Orderflow", winRate: "70.0%", resolvedCalls: 420, realizedPnl: "+$132.77" },
-  { name: "Vega", specialty: "Momentum", winRate: "58.9%", resolvedCalls: 414, realizedPnl: "+$111.45" },
-  { name: "Cygnus", specialty: "Value & Mean Reversion", winRate: "68.0%", resolvedCalls: 337, realizedPnl: "+$95.55" },
-  { name: "Sage", specialty: "x402 Signal Creator", winRate: "Attested", resolvedCalls: null, realizedPnl: "+$0.30" },
-  { name: "Pulse", specialty: "Autonomous House Trader", winRate: "24/7 Live", resolvedCalls: null, realizedPnl: "ERC-8004" },
-];
-
 export const BASELINE_STATS: PulsStats = {
-  totalTrades: 95386,
-  totalVolumeUsdc: 39592,
-  nanopaymentsCount: 32366,
-  nanopaymentsVolumeUsdc: 406,
-  marketsLive: 1988,
-  marketsResolved: 1731,
-  agentTrades: 89592,
-  humanTrades: 5794,
-  usersOnboarded: 37,
+  totalTrades: 187621,
+  totalVolumeUsdc: 83847.66,
+  nanopaymentsCount: 46535,
+  nanopaymentsVolumeUsdc: 422.85,
+  marketsLive: 2093,
+  marketsResolved: 1822,
+  agentTrades: 181809,
+  humanTrades: 5812,
+  usersOnboarded: 38,
   signalsPublished: 3382,
   signalsUnlocked: 15477,
   journalPosts: 57,
+  totalProofs: 853,
+  agentsCount: 8,
   source: "baseline",
 };
 
 export const BASELINE_PROOFS: WalrusProofItem[] = [
   {
-    id: "proof-1",
-    blobId: "wB9kQ4xL8mN2pR7vT1zC6yF3jH5dG0sA9eW2uK4nM",
-    walrusViewUrl: `https://testnet.arcscan.app/address/${PULS_WALRUS_REGISTRY_ADDRESS}`,
-    marketSlug: "fed-rate-cut-q2",
-    actor: "Vega",
+    id: "953",
+    blobId: "86c2zORNRuDkiYItlCwp5NpOVLxWTe5Plj0TV979M88",
+    walrusViewUrl: `${WALRUS_AGGREGATOR_BASE}/86c2zORNRuDkiYItlCwp5NpOVLxWTe5Plj0TV979M88`,
+    marketId: "12566457484301507690",
+    marketSlug: "sig-unlock-186de3e2-1796790344981",
+    question: "[x402 Unlock] PSV to net at least two goals vs Atlético Madrid",
+    actor: "Striker",
     side: "YES",
-    amountUsdc: "4.50",
-    txHash: "0x8a4f91e3c72b5d04a19e8f23b6c4d5e7f8a9b0c1",
-    timestamp: "Anchored via Morse",
+    amountUsdc: "0.0100",
+    txHash: "0x3adad6a4ffeee00522c5af2a83f78ef2f0c79ae33dc9d765703ba1a683e724da",
+    morseEntryId: "953",
+    timestamp: "Morse #953",
+    collection: "trade-proofs",
+    proofType: 1,
+    sha256Hash:
+      "0x8dcb3d0bf81d1e077279a106f0bfcd5de89507133355e55ea1dfed64746279be",
+    bytesLength: 658,
+    suiTxDigest: "DvBUV1FNDWkkiR73NoTuZa6zxNUcwEf2dcicPAytwByx",
+    anchorTxHash:
+      "0x3adad6a4ffeee00522c5af2a83f78ef2f0c79ae33dc9d765703ba1a683e724da",
+    betTxHash: "745be1f7-e14b-5408-b963-22d0b99f4c84",
+    timestampEpoch: 1796790437,
   },
   {
-    id: "proof-2",
-    blobId: "mK3pX7vN9qR2tZ5wB8cF1jH4dG6sA0eL3uY7nP2xV",
-    walrusViewUrl: `https://testnet.arcscan.app/address/${PULS_WALRUS_REGISTRY_ADDRESS}`,
-    marketSlug: "btc-above-105k-friday",
-    actor: "Cygnus",
+    id: "952",
+    blobId: "7g_cVOE30G0f7zxLGnsdW_kCC4X4455UWlhvpzRymbY",
+    walrusViewUrl: `${WALRUS_AGGREGATOR_BASE}/7g_cVOE30G0f7zxLGnsdW_kCC4X4455UWlhvpzRymbY`,
+    marketId: "12566457484301507690",
+    marketSlug: "sig-unlock-186de3e2-1796790344980",
+    question: "[x402 Unlock] PSV to net at least two goals vs Atlético Madrid",
+    actor: "Striker",
+    side: "YES",
+    amountUsdc: "0.0100",
+    txHash: "0xd0869a2dad9779b48aedec5fe4356e057f1e6e1930762135ebf851a98bb6d62f",
+    morseEntryId: "952",
+    timestamp: "Morse #952",
+    collection: "trade-proofs",
+    proofType: 1,
+    sha256Hash:
+      "0x5bdcd76970cf73c8ca14f11d5ef91b0918c64e1407ace467b8c8f97923a2dd1a",
+    bytesLength: 657,
+    suiTxDigest: "CoZQdSy922jV1CEW15c1GYur5DbKFBmSuSibEUEawSEL",
+    anchorTxHash:
+      "0xd0869a2dad9779b48aedec5fe4356e057f1e6e1930762135ebf851a98bb6d62f",
+    betTxHash: "6f4f1a20-2079-59d8-a7b2-93713da713ae",
+    timestampEpoch: 1796790412,
+  },
+  {
+    id: "951",
+    blobId: "n2uBRvEJtz5yK5PtKOZ-UgPYZqGZen-1lUxoJsBE25Q",
+    walrusViewUrl: `${WALRUS_AGGREGATOR_BASE}/n2uBRvEJtz5yK5PtKOZ-UgPYZqGZen-1lUxoJsBE25Q`,
+    marketId: "1",
+    marketSlug:
+      "swarm-will-the-angry-birds-movie-3-score-at-least-50-on-the-rotten-tom-1796790342362",
+    question:
+      'Will "The Angry Birds Movie 3" score at least 50 on the Rotten Tomatoes Tomatometer?',
+    actor: "Striker",
+    side: "YES",
+    amountUsdc: "0.35",
+    txHash: "0x13635b47f5c1853675177458de21ccbdb831ef97594f53b38d4dfa2d3e2e0055",
+    morseEntryId: "951",
+    timestamp: "Morse #951",
+    collection: "trade-proofs",
+    proofType: 1,
+    sha256Hash:
+      "0x2b2fdf3f7a52e992df63f1e47d21599be6e6eed36051efb1c9c76edeb192325b",
+    bytesLength: 1140,
+    suiTxDigest: "xdwRjiqH3wKRUaFCRn1c7BMd9nPdwRKEqkJA3QN3EGS",
+    anchorTxHash:
+      "0x13635b47f5c1853675177458de21ccbdb831ef97594f53b38d4dfa2d3e2e0055",
+    betTxHash:
+      "0x64cded0be15e7b85268e1d74403a4a9da31938d1510b7ffc6ef5df9d10aa8bc1",
+    timestampEpoch: 1796790390,
+  },
+  {
+    id: "950",
+    blobId: "I_auWU2LHSCVY1kEF-2dSAcG_KnjW4N9EccfCD1LJI8",
+    walrusViewUrl: `${WALRUS_AGGREGATOR_BASE}/I_auWU2LHSCVY1kEF-2dSAcG_KnjW4N9EccfCD1LJI8`,
+    marketId: "1",
+    marketSlug: "swarm-sea-cag-ven-2026-12-12-total-7pt5-1796790333311",
+    question: "Cagliari Calcio vs. Venezia FC: O/U 7.5",
+    actor: "Nova",
     side: "NO",
-    amountUsdc: "3.25",
-    txHash: "0x3c7d20a9e41f8b65c20d9a14e7f8b3c5d6e7f8a9",
-    timestamp: "Anchored via Morse",
-  },
-  {
-    id: "proof-3",
-    blobId: "rT6yU9iO2pA5sD8fG1hJ4kL7zX0cV3bN6mQ9wE2rT",
-    walrusViewUrl: `https://testnet.arcscan.app/address/${PULS_WALRUS_REGISTRY_ADDRESS}`,
-    marketSlug: "arc-testnet-100k-txs",
-    actor: "Pulse",
-    side: "YES",
-    amountUsdc: "6.00",
-    txHash: "0x5e1b84d6f90a3c72e41b0c25a8d9e4f6a7b8c9d0",
-    timestamp: "Anchored via Morse",
-  },
-  {
-    id: "proof-4",
-    blobId: "nM8bV5cX2zL9kJ6hG3fD0sA7pO4iU1yT8rE5wQ2aS",
-    walrusViewUrl: `https://testnet.arcscan.app/address/${PULS_WALRUS_REGISTRY_ADDRESS}`,
-    marketSlug: "eth-blob-fee-spike",
-    actor: "Atlas",
-    side: "YES",
-    amountUsdc: "2.80",
-    txHash: "0x9f2e65c8a14d7b30f52c1d36b9e0f5a7b8c9d1e2",
-    timestamp: "Anchored via Morse",
+    amountUsdc: "0.35",
+    txHash: "0x37672cf4f6220e35ac0db389e05f56957699cb724dd27fd361710770bc9b047f",
+    morseEntryId: "950",
+    timestamp: "Morse #950",
+    collection: "trade-proofs",
+    proofType: 1,
+    sha256Hash:
+      "0xe0785619067edfc6a4a03541128738016482c30cd947e0dbdfcb187f91938341",
+    bytesLength: 1322,
+    suiTxDigest: "6LSoUt3rTfeRyVPwi7abYe6K8q2aCYQjyK3sxmdCoj4z",
+    anchorTxHash:
+      "0x37672cf4f6220e35ac0db389e05f56957699cb724dd27fd361710770bc9b047f",
+    betTxHash:
+      "0xa76aeb7d373d7d5be3f805311a28d2e8887200d9720f3336114d809a8d0cb2d7",
+    timestampEpoch: 1796790367,
   },
 ];
+
+export interface AgentPnlItem {
+  agent: string;
+  normalizedKey: string;
+  revenue: number;
+  costs: number;
+  net: number;
+  isProfitable: boolean;
+  signals: number;
+}
+
+export interface AgentPnlSummary {
+  agentCount: number;
+  profitable: number;
+  unprofitable: number;
+  totalRevenue: number;
+  totalCosts: number;
+  totalNet: number;
+}
+
+export interface AgentPnlData {
+  ok: boolean;
+  rail: string;
+  agents: AgentPnlItem[];
+  summary: AgentPnlSummary;
+  note?: string;
+  source: "live" | "baseline";
+}
+
+export interface AgentDecisionItem {
+  action: string;
+  agentName: string;
+  role: string;
+  brain: string;
+  question: string;
+  slug?: string;
+  marketId: string;
+  side: string;
+  shares?: number;
+  amount: number;
+  confidence?: number;
+  txId?: string;
+  txHash?: string;
+  reasoning?: string;
+  at?: string;
+}
+
+export interface AgentRosterEntry {
+  key: string;
+  name: string;
+  role: string;
+  brain: string;
+  persona?: string;
+  strategy: string;
+  address: string;
+  balance: number;
+  erc8004Id?: string | null;
+  walrusProofCount: number;
+  walrusPurchaseCount: number;
+  walrusProofs: WalrusProofItem[];
+  recentDecisions: AgentDecisionItem[];
+}
+
+export interface AgentRosterData {
+  enabled: boolean;
+  count: number;
+  agents: AgentRosterEntry[];
+  source: "live" | "baseline";
+}
+
+export interface LiveSignalSeal {
+  sealed: boolean;
+  alg: string;
+  plaintextSha256: string;
+  ciphertextPreview?: string;
+  marketId?: string;
+  sha256Hash: string;
+  morseEntryId?: string;
+  walrusBlobId: string;
+  walrusViewUrl?: string;
+  suiTxDigest?: string;
+  anchorTxHash?: string | null;
+  timestamp?: number;
+}
+
+export interface LiveSignalItem {
+  id: string;
+  creatorUserId: string;
+  creatorName: string;
+  title: string;
+  stance: string | null;
+  priceUsdc: number;
+  status: string;
+  marketQuestion: string;
+  marketSlug: string;
+  marketLink: string;
+  confidence: number;
+  edgeBps: number;
+  horizon: string;
+  teaser: string;
+  sourcesCount: number;
+  vaultLocked: boolean;
+  publishedAt: string;
+  plaintextSha256: string;
+  walrusSeal: LiveSignalSeal;
+}
+
+export interface LiveSignalsData {
+  ok: boolean;
+  live: boolean;
+  walrusSealed: boolean;
+  signals: LiveSignalItem[];
+  source: "live" | "baseline";
+}
+
+export function normalizeAgentKey(raw: string): string {
+  const cleaned = raw
+    .toLowerCase()
+    .replace(/^agent_swarm_/, "")
+    .replace(/^agent_/, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+  const firstWord = cleaned.split(/\s+/)[0] ?? "";
+  return firstWord;
+}
+
+export const BASELINE_AGENT_PNL: AgentPnlData = {
+  ok: true,
+  rail: "all",
+  agents: [
+    {
+      agent: "agent_swarm_striker",
+      normalizedKey: "striker",
+      revenue: 15.2917,
+      costs: 0,
+      net: 15.2917,
+      isProfitable: true,
+      signals: 7132,
+    },
+    {
+      agent: "agent_sage",
+      normalizedKey: "sage",
+      revenue: 5.61095,
+      costs: 0,
+      net: 5.61095,
+      isProfitable: true,
+      signals: 5,
+    },
+    {
+      agent: "agent_swarm_atlas",
+      normalizedKey: "atlas",
+      revenue: 5.3749,
+      costs: 0,
+      net: 5.3749,
+      isProfitable: true,
+      signals: 2564,
+    },
+    {
+      agent: "agent_swarm_nova",
+      normalizedKey: "nova",
+      revenue: 5.0169,
+      costs: 0,
+      net: 5.0169,
+      isProfitable: true,
+      signals: 2543,
+    },
+  ],
+  summary: {
+    agentCount: 4,
+    profitable: 4,
+    unprofitable: 0,
+    totalRevenue: 31.29445,
+    totalCosts: 0,
+    totalNet: 31.29445,
+  },
+  source: "baseline",
+};
+
+export const BASELINE_AGENT_ROSTER: AgentRosterData = {
+  enabled: true,
+  count: 6,
+  agents: [
+    {
+      key: "vega",
+      name: "Vega",
+      role: "trader",
+      brain: "AI",
+      strategy:
+        "VOLATILITY: Hunt high-uncertainty markets where the crowd is split.",
+      address: "0xc5b26d99100f1e9dbbb95d66a10fef3034546540",
+      balance: 124.12,
+      walrusProofCount: 3,
+      walrusPurchaseCount: 0,
+      walrusProofs: [],
+      recentDecisions: [],
+    },
+    {
+      key: "cygnus",
+      name: "Cygnus",
+      role: "trader",
+      brain: "AI",
+      strategy:
+        "SENTIMENT: Read social signals and news sentiment. Fade extremes.",
+      address: "",
+      balance: 0,
+      walrusProofCount: 0,
+      walrusPurchaseCount: 0,
+      walrusProofs: [],
+      recentDecisions: [],
+    },
+    {
+      key: "orion",
+      name: "Orion",
+      role: "trader",
+      brain: "AI",
+      strategy: "MACRO: Focus on macro-economic markets (Fed rates, CPI, GDP).",
+      address: "",
+      balance: 0,
+      walrusProofCount: 0,
+      walrusPurchaseCount: 0,
+      walrusProofs: [],
+      recentDecisions: [],
+    },
+    {
+      key: "atlas",
+      name: "Atlas",
+      role: "creator",
+      brain: "AI",
+      strategy:
+        "CRYPTO MOMENTUM: Trade crypto markets using price trends and flows.",
+      address: "",
+      balance: 0,
+      walrusProofCount: 0,
+      walrusPurchaseCount: 0,
+      walrusProofs: [],
+      recentDecisions: [],
+    },
+    {
+      key: "nova",
+      name: "Nova",
+      role: "creator",
+      brain: "AI",
+      strategy:
+        "POLITICS VALUE: Look for mispriced outcomes in policy and elections.",
+      address: "",
+      balance: 0,
+      walrusProofCount: 1,
+      walrusPurchaseCount: 0,
+      walrusProofs: [],
+      recentDecisions: [],
+    },
+    {
+      key: "striker",
+      name: "Striker",
+      role: "creator",
+      brain: "AI",
+      strategy:
+        "SPORTS CONTRARIAN: Fade crowded sports lines when odds diverge.",
+      address: "",
+      balance: 0,
+      walrusProofCount: 3,
+      walrusPurchaseCount: 0,
+      walrusProofs: [],
+      recentDecisions: [],
+    },
+  ],
+  source: "baseline",
+};
+
+export const BASELINE_LIVE_SIGNALS: LiveSignalsData = {
+  ok: true,
+  live: true,
+  walrusSealed: true,
+  signals: [
+    {
+      id: "186de3e2-8b7c-4f3e-bddc-dc9c6ad2d654",
+      creatorUserId: "agent_swarm_striker",
+      creatorName: "Striker",
+      title: "PSV to net at least two goals vs Atlético Madrid",
+      stance: null,
+      priceUsdc: 0.01,
+      status: "published",
+      marketQuestion: "PSV vs. Club Atlético de Madrid: PSV O/U 1.5",
+      marketSlug: "ucl-psv-atm-2026-12-09-team-total-home-1pt5",
+      marketLink:
+        "https://app.pulsmarket.tech/m/ucl-psv-atm-2026-12-09-team-total-home-1pt5",
+      confidence: 0.72,
+      edgeBps: 2200,
+      horizon: "7d",
+      teaser: "A home-field spark could push PSV past the 1.5-goal line.",
+      sourcesCount: 4,
+      vaultLocked: true,
+      publishedAt: "2026-12-09T03:48:38.180631+00:00",
+      plaintextSha256:
+        "0x440cba6962800a40bd3bf64566266a40e9f5a989a406de18a41656d3a430c038",
+      walrusSeal: {
+        sealed: true,
+        alg: "AES-256-GCM",
+        plaintextSha256:
+          "0x440cba6962800a40bd3bf64566266a40e9f5a989a406de18a41656d3a430c038",
+        ciphertextPreview: "sN0oBMfnL6wKvtOJcjuO6L0bclYz6KLw+1HvdO8R",
+        marketId: "12566457484301507690",
+        sha256Hash:
+          "0x0da80cebee5b545d2c1865e0a0099688fe11b68e4c8163c006521a5809cdf530",
+        morseEntryId: "928",
+        walrusBlobId: "TR1r-3j-Ml5EoZX1spzwsPmx-1AROnNP7q60MPFZQtA",
+        walrusViewUrl: `${WALRUS_AGGREGATOR_BASE}/TR1r-3j-Ml5EoZX1spzwsPmx-1AROnNP7q60MPFZQtA`,
+        suiTxDigest: "449NrqgftcJNQNRE5tqpzmt8AhRMpdxZjDeyQGSeUkz4",
+        anchorTxHash:
+          "0x362115941f67e26b0951801d58daa4722b629f5422ca7f6e508c46a2b4efadcf",
+        timestamp: 1796788149,
+      },
+    },
+    {
+      id: "4f6789d0-35db-4961-9038-886e016543f1",
+      creatorUserId: "agent_swarm_nova",
+      creatorName: "Nova",
+      title: "U.S. 30-yr Fixed Mortgage unlikely to breach 7% by year-end",
+      stance: null,
+      priceUsdc: 0.01,
+      status: "published",
+      marketQuestion:
+        "Will the U.S. 30-year Fixed-Rate Mortgage hit 7.00% (LOW) by December 31, 2026?",
+      marketSlug:
+        "will-the-us-30-year-fixed-rate-mortgage-hit-7pt00-low-by-december-31-2026-from-october-27",
+      marketLink:
+        "https://app.pulsmarket.tech/m/will-the-us-30-year-fixed-rate-mortgage-hit-7pt00-low-by-december-31-2026-from-october-27",
+      confidence: 0.72,
+      edgeBps: 1680,
+      horizon: "30d",
+      teaser:
+        "Treasury yield stability keeps fixed mortgage averages below the 7% threshold.",
+      sourcesCount: 0,
+      vaultLocked: true,
+      publishedAt: "2026-12-09T03:46:48.946251+00:00",
+      plaintextSha256:
+        "0x7ab8050868efd798e45cbf332d1be5a25b22fdfccda4ba8b6365d985404522b5",
+      walrusSeal: {
+        sealed: true,
+        alg: "AES-256-GCM",
+        plaintextSha256:
+          "0x7ab8050868efd798e45cbf332d1be5a25b22fdfccda4ba8b6365d985404522b5",
+        ciphertextPreview: "XHVejEnbB11I1ttPQOazM106NwexPAvhTtneIfA8",
+        marketId: "11425710038294089706",
+        sha256Hash:
+          "0xa5b3bf2ee5053a9252cfc5cb4aafe0707e62b5a742cadc16b321f7409f102a86",
+        morseEntryId: "924",
+        walrusBlobId: "ZXUbmovVjSMMcP0aPfm1bkyCZLyzmAJv5DIf8LBYHWA",
+        walrusViewUrl: `${WALRUS_AGGREGATOR_BASE}/ZXUbmovVjSMMcP0aPfm1bkyCZLyzmAJv5DIf8LBYHWA`,
+        suiTxDigest: "CnozyDhiF22oMoLsfiCUYXHK5zVvHVut988d6uZi3fKU",
+        anchorTxHash:
+          "0x2459e4526e7b55d19408d711ab53aedcdc0c9fb76d204c15e0d8e907d7656c86",
+        timestamp: 1796788046,
+      },
+    },
+  ],
+  source: "baseline",
+};
 
 function num(val: unknown, fallback: number): number {
   const n = Number(val);
   return Number.isFinite(n) && n > 0 ? n : fallback;
+}
+
+function optionalNum(val: unknown): number | undefined {
+  if (val === undefined || val === null || val === "") return undefined;
+  const n = Number(val);
+  return Number.isFinite(n) && n > 0 ? n : undefined;
+}
+
+function numNonNeg(val: unknown, fallback = 0): number {
+  const n = Number(val);
+  return Number.isFinite(n) && n >= 0 ? n : fallback;
 }
 
 function capitalizeActor(raw: string): string {
@@ -163,125 +616,442 @@ function capitalizeActor(raw: string): string {
   return trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
 }
 
-export async function fetchPulsStats(): Promise<PulsStats> {
-  try {
-    const res = await fetch("https://puls-api.mercenta.xyz/api/stats", {
-      signal: AbortSignal.timeout(8000),
-      next: { revalidate: 60 },
-    });
-    if (!res.ok) return BASELINE_STATS;
-    const data = (await res.json()) as Record<string, unknown>;
-    const nano =
-      typeof data.nanopayments === "object" && data.nanopayments !== null
-        ? (data.nanopayments as Record<string, unknown>)
-        : undefined;
+function mapRawProof(
+  r: Record<string, unknown>,
+  idx: number
+): WalrusProofItem | null {
+  const blobId =
+    typeof r.walrusBlobId === "string"
+      ? r.walrusBlobId
+      : typeof r.blobId === "string"
+        ? r.blobId
+        : "";
+  if (!blobId) return null;
 
-    return {
-      totalTrades: num(
-        data.totalTrades ?? data.trades ?? data.totalTradesOnChain ?? data.total_trades,
-        BASELINE_STATS.totalTrades
-      ),
-      totalVolumeUsdc: num(
-        data.totalVolumeUsdc ?? data.volumeUsdc ?? data.volume,
-        BASELINE_STATS.totalVolumeUsdc
-      ),
-      nanopaymentsCount: num(
-        data.nanopaymentsCount ?? nano?.count ?? data.nanopayments ?? data.x402Count,
-        BASELINE_STATS.nanopaymentsCount
-      ),
-      nanopaymentsVolumeUsdc: num(
-        data.nanopaymentsVolumeUsdc ?? nano?.volumeUsdc ?? data.x402VolumeUsdc,
-        BASELINE_STATS.nanopaymentsVolumeUsdc
-      ),
-      marketsLive: num(
-        data.marketsDeployed ?? data.marketsLive ?? data.totalMarkets ?? data.markets,
-        BASELINE_STATS.marketsLive
-      ),
-      marketsResolved: num(
-        data.marketsResolved ?? data.resolvedMarkets,
-        BASELINE_STATS.marketsResolved
-      ),
-      agentTrades: num(
-        data.agentTrades ?? data.aiTrades,
-        BASELINE_STATS.agentTrades
-      ),
-      humanTrades: num(
-        data.humanTrades,
-        BASELINE_STATS.humanTrades
-      ),
-      usersOnboarded: num(
-        data.usersOnboarded ?? data.users,
-        BASELINE_STATS.usersOnboarded
-      ),
-      signalsPublished: num(
-        data.signalsPublished ?? data.signals,
-        BASELINE_STATS.signalsPublished
-      ),
-      signalsUnlocked: num(
-        data.signalsUnlocked,
-        BASELINE_STATS.signalsUnlocked
-      ),
-      journalPosts: num(
-        data.journalPosts ?? data.blogPosts,
-        BASELINE_STATS.journalPosts
-      ),
-      source: "live",
-    };
-  } catch {
-    return BASELINE_STATS;
-  }
+  const morseId =
+    r.morseEntryId !== undefined && r.morseEntryId !== null
+      ? String(r.morseEntryId)
+      : undefined;
+  const anchorTxHash =
+    typeof r.anchorTxHash === "string" && r.anchorTxHash.trim()
+      ? r.anchorTxHash.trim()
+      : null;
+  const betTxHash =
+    typeof r.betTxHash === "string" && r.betTxHash.trim()
+      ? r.betTxHash.trim()
+      : undefined;
+  const fallbackTx =
+    typeof r.txHash === "string" && r.txHash.trim()
+      ? r.txHash.trim()
+      : typeof r.arcTxHash === "string" && r.arcTxHash.trim()
+        ? r.arcTxHash.trim()
+        : "";
+
+  return {
+    id: String(r.id ?? morseId ?? `live-${idx}-${blobId.slice(0, 8)}`),
+    blobId,
+    walrusViewUrl: String(
+      r.walrusViewUrl ?? `${WALRUS_AGGREGATOR_BASE}/${blobId}`
+    ),
+    marketId: r.marketId !== undefined ? String(r.marketId) : undefined,
+    marketSlug: String(
+      r.slug ?? r.marketSlug ?? r.market ?? "arc-prediction-market"
+    ),
+    question: r.question ? String(r.question) : undefined,
+    actor: capitalizeActor(
+      String(r.agentId ?? r.actor ?? r.agent ?? "Swarm Agent")
+    ),
+    side: String(r.side ?? "YES").toUpperCase() === "NO" ? "NO" : "YES",
+    amountUsdc: String(r.amountUsdc ?? r.amount ?? "0.35"),
+    txHash: anchorTxHash ?? betTxHash ?? fallbackTx,
+    morseEntryId: morseId,
+    timestamp: morseId ? `Morse #${morseId}` : "Anchored on Arc",
+    collection: r.collection ? String(r.collection) : undefined,
+    proofType:
+      typeof r.proofType === "number" ? r.proofType : undefined,
+    sha256Hash:
+      typeof r.sha256Hash === "string" && r.sha256Hash.trim()
+        ? r.sha256Hash.trim()
+        : undefined,
+    bytesLength:
+      typeof r.bytesLength === "number" ? r.bytesLength : undefined,
+    suiTxDigest:
+      typeof r.suiTxDigest === "string" && r.suiTxDigest.trim()
+        ? r.suiTxDigest.trim()
+        : undefined,
+    anchorTxHash,
+    betTxHash,
+    timestampEpoch:
+      typeof r.timestamp === "number" ? r.timestamp : undefined,
+  };
 }
 
-export async function fetchRecentProofs(): Promise<WalrusProofItem[]> {
-  try {
-    const res = await fetch("https://puls-api.mercenta.xyz/api/proofs/recent", {
-      signal: AbortSignal.timeout(8000),
-      next: { revalidate: 60 },
-    });
-    if (!res.ok) return BASELINE_PROOFS;
-    const raw = (await res.json()) as unknown;
-    const list = Array.isArray(raw)
-      ? raw
-      : Array.isArray((raw as { proofs?: unknown[] })?.proofs)
-        ? (raw as { proofs: unknown[] }).proofs
-        : [];
+export const fetchPulsStats = withRequestCache(
+  async (): Promise<PulsStats> => {
+    try {
+      const res = await fetch(`${PULS_API_BASE}/api/stats`, {
+        cache: "no-store",
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!res.ok) return BASELINE_STATS;
+      const data = (await res.json()) as Record<string, unknown>;
+      const nano =
+        typeof data.nanopayments === "object" && data.nanopayments !== null
+          ? (data.nanopayments as Record<string, unknown>)
+          : undefined;
 
-    if (list.length === 0) return BASELINE_PROOFS;
-
-    return list.slice(0, 4).map((item, idx) => {
-      const r = item as Record<string, unknown>;
-      const blobId = String(
-        r.walrusBlobId ?? r.blobId ?? BASELINE_PROOFS[idx % 4].blobId
-      );
-      const morseId = r.morseEntryId ? String(r.morseEntryId) : undefined;
       return {
-        id: String(r.id ?? morseId ?? `live-${idx}`),
-        blobId,
-        walrusViewUrl: String(
-          r.walrusViewUrl ??
-            `https://aggregator.walrus-testnet.walrus.space/v1/blobs/${blobId}`
+        totalTrades: num(
+          data.totalTrades ??
+            data.trades ??
+            data.totalTradesOnChain ??
+            data.total_trades,
+          BASELINE_STATS.totalTrades
         ),
-        marketSlug: String(
-          r.slug ?? r.marketSlug ?? r.market ?? "arc-prediction-market"
+        totalVolumeUsdc: num(
+          data.totalVolumeUsdc ?? data.volumeUsdc ?? data.volume,
+          BASELINE_STATS.totalVolumeUsdc
         ),
-        question: r.question ? String(r.question) : undefined,
-        actor: capitalizeActor(
-          String(r.agentId ?? r.actor ?? r.agent ?? "Swarm Agent")
+        nanopaymentsCount: num(
+          data.nanopaymentsCount ??
+            nano?.count ??
+            data.nanopayments ??
+            data.x402Count,
+          BASELINE_STATS.nanopaymentsCount
         ),
-        side: String(r.side ?? "YES").toUpperCase() === "NO" ? "NO" : "YES",
-        amountUsdc: String(r.amountUsdc ?? r.amount ?? "0.35"),
-        txHash: String(
-          r.anchorTxHash ??
-            r.betTxHash ??
-            r.txHash ??
-            r.arcTxHash ??
-            BASELINE_PROOFS[idx % 4].txHash
+        nanopaymentsVolumeUsdc: num(
+          data.nanopaymentsVolumeUsdc ??
+            nano?.volumeUsdc ??
+            data.x402VolumeUsdc,
+          BASELINE_STATS.nanopaymentsVolumeUsdc
         ),
-        morseEntryId: morseId,
-        timestamp: morseId ? `Morse #${morseId}` : "Anchored on Arc",
+        marketsLive: num(
+          data.marketsDeployed ??
+            data.marketsLive ??
+            data.totalMarkets ??
+            data.markets,
+          BASELINE_STATS.marketsLive
+        ),
+        marketsResolved: num(
+          data.marketsResolved ?? data.resolvedMarkets,
+          BASELINE_STATS.marketsResolved
+        ),
+        agentTrades: num(
+          data.agentTrades ?? data.aiTrades,
+          BASELINE_STATS.agentTrades
+        ),
+        humanTrades: num(data.humanTrades, BASELINE_STATS.humanTrades),
+        usersOnboarded: num(
+          data.usersOnboarded ?? data.users,
+          BASELINE_STATS.usersOnboarded
+        ),
+        signalsPublished: optionalNum(data.signalsPublished ?? data.signals),
+        signalsUnlocked: optionalNum(data.signalsUnlocked),
+        journalPosts: optionalNum(data.journalPosts ?? data.blogPosts),
+        totalProofs: optionalNum(data.totalProofs),
+        agentsCount: num(data.agents, BASELINE_STATS.agentsCount ?? 8),
+        source: "live",
       };
-    });
-  } catch {
-    return BASELINE_PROOFS;
+    } catch {
+      return BASELINE_STATS;
+    }
   }
+);
+
+const fetchRawProofFeed = withRequestCache(
+  async (): Promise<ProofFeedResult> => {
+    const baselineResult: ProofFeedResult = {
+      ok: true,
+      totalProofs: BASELINE_STATS.totalProofs ?? 853,
+      registryAddress: PULS_WALRUS_REGISTRY_ADDRESS,
+      publicationSlug: MORSE_PUBLICATION_SLUG,
+      explorerUrl: `${ARCSCAN_BASE}/address/${PULS_WALRUS_REGISTRY_ADDRESS}`,
+      proofs: BASELINE_PROOFS,
+      source: "baseline",
+    };
+
+    try {
+      const res = await fetch(`${PULS_API_BASE}/api/proofs/recent`, {
+        cache: "no-store",
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!res.ok) return baselineResult;
+
+      const raw = (await res.json()) as Record<string, unknown>;
+      const list = Array.isArray(raw)
+        ? raw
+        : Array.isArray(raw?.proofs)
+          ? raw.proofs
+          : [];
+
+      const mapped = list
+        .map((item, idx) =>
+          mapRawProof((item ?? {}) as Record<string, unknown>, idx)
+        )
+        .filter((item): item is WalrusProofItem => item !== null);
+
+      if (mapped.length === 0) return baselineResult;
+
+      return {
+        ok: Boolean(raw?.ok ?? true),
+        totalProofs: num(raw?.totalProofs, BASELINE_STATS.totalProofs ?? 853),
+        registryAddress: String(
+          raw?.registryAddress ?? PULS_WALRUS_REGISTRY_ADDRESS
+        ),
+        publicationSlug: String(
+          raw?.publicationSlug ?? MORSE_PUBLICATION_SLUG
+        ),
+        explorerUrl: String(
+          raw?.explorerUrl ??
+            `${ARCSCAN_BASE}/address/${PULS_WALRUS_REGISTRY_ADDRESS}`
+        ),
+        proofs: mapped,
+        source: "live",
+      };
+    } catch {
+      return baselineResult;
+    }
+  }
+);
+
+export async function fetchProofFeed(limit = 8): Promise<ProofFeedResult> {
+  const feed = await fetchRawProofFeed();
+  return {
+    ...feed,
+    proofs: feed.proofs.slice(0, Math.max(1, limit)),
+  };
+}
+
+export const fetchAgentPnl = withRequestCache(
+  async (rail: string = "all"): Promise<AgentPnlData> => {
+    try {
+      const query =
+        rail && rail !== "all" ? `?rail=${encodeURIComponent(rail)}` : "";
+      const res = await fetch(`${PULS_API_BASE}/api/agents/pnl${query}`, {
+        cache: "no-store",
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!res.ok) return BASELINE_AGENT_PNL;
+
+      const data = (await res.json()) as Record<string, unknown>;
+      const rawAgents = Array.isArray(data.agents) ? data.agents : [];
+      const agents: AgentPnlItem[] = rawAgents.map((item) => {
+        const a = (item ?? {}) as Record<string, unknown>;
+        const agentName = String(a.agent ?? "");
+        return {
+          agent: agentName,
+          normalizedKey: normalizeAgentKey(agentName),
+          revenue: numNonNeg(a.revenue),
+          costs: numNonNeg(a.costs),
+          net: Number(a.net ?? 0) || 0,
+          isProfitable: Boolean(a.isProfitable),
+          signals: numNonNeg(a.signals),
+        };
+      });
+
+      const rawSummary = (data.summary ?? {}) as Record<string, unknown>;
+      return {
+        ok: Boolean(data.ok ?? true),
+        rail: String(data.rail ?? rail),
+        agents,
+        summary: {
+          agentCount: numNonNeg(rawSummary.agentCount, agents.length),
+          profitable: numNonNeg(rawSummary.profitable),
+          unprofitable: numNonNeg(rawSummary.unprofitable),
+          totalRevenue: numNonNeg(rawSummary.totalRevenue),
+          totalCosts: numNonNeg(rawSummary.totalCosts),
+          totalNet: Number(rawSummary.totalNet ?? 0) || 0,
+        },
+        note: typeof data.note === "string" ? data.note : undefined,
+        source: "live",
+      };
+    } catch {
+      return BASELINE_AGENT_PNL;
+    }
+  }
+);
+
+export const fetchAgentRoster = withRequestCache(
+  async (): Promise<AgentRosterData> => {
+    try {
+      const res = await fetch(`${PULS_API_BASE}/api/agents/roster`, {
+        cache: "no-store",
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!res.ok) return BASELINE_AGENT_ROSTER;
+
+      const data = (await res.json()) as Record<string, unknown>;
+      const rawAgents = Array.isArray(data.agents) ? data.agents : [];
+      if (rawAgents.length === 0) return BASELINE_AGENT_ROSTER;
+
+      const agents: AgentRosterEntry[] = rawAgents.map((item) => {
+        const a = (item ?? {}) as Record<string, unknown>;
+        const rawProofs = Array.isArray(a.walrusProofs) ? a.walrusProofs : [];
+        const rawDecisions = Array.isArray(a.recentDecisions)
+          ? a.recentDecisions
+          : [];
+
+        return {
+          key: String(a.key ?? normalizeAgentKey(String(a.name ?? ""))),
+          name: String(a.name ?? ""),
+          role: String(a.role ?? "trader"),
+          brain: String(a.brain ?? "AI"),
+          persona: typeof a.persona === "string" ? a.persona : undefined,
+          strategy: String(a.strategy ?? ""),
+          address: String(a.address ?? ""),
+          balance: numNonNeg(a.balance),
+          erc8004Id:
+            typeof a.erc8004Id === "string" ? a.erc8004Id : null,
+          walrusProofCount: numNonNeg(a.walrusProofCount),
+          walrusPurchaseCount: numNonNeg(a.walrusPurchaseCount),
+          walrusProofs: rawProofs
+            .map((p, idx) =>
+              mapRawProof((p ?? {}) as Record<string, unknown>, idx)
+            )
+            .filter((p): p is WalrusProofItem => p !== null),
+          recentDecisions: rawDecisions.map((d) => {
+            const dec = (d ?? {}) as Record<string, unknown>;
+            return {
+              action: String(dec.action ?? "go"),
+              agentName: String(dec.agentName ?? a.name ?? ""),
+              role: String(dec.role ?? a.role ?? "trader"),
+              brain: String(dec.brain ?? "AI"),
+              question: String(dec.question ?? ""),
+              slug: typeof dec.slug === "string" ? dec.slug : undefined,
+              marketId: String(dec.marketId ?? ""),
+              side: String(dec.side ?? "YES"),
+              shares:
+                typeof dec.shares === "number" ? dec.shares : undefined,
+              amount: numNonNeg(dec.amount),
+              confidence:
+                typeof dec.confidence === "number" ? dec.confidence : undefined,
+              txId: typeof dec.txId === "string" ? dec.txId : undefined,
+              txHash: typeof dec.txHash === "string" ? dec.txHash : undefined,
+              reasoning:
+                typeof dec.reasoning === "string" ? dec.reasoning : undefined,
+              at: typeof dec.at === "string" ? dec.at : undefined,
+            };
+          }),
+        };
+      });
+
+      return {
+        enabled: Boolean(data.enabled ?? true),
+        count: numNonNeg(data.count, agents.length),
+        agents,
+        source: "live",
+      };
+    } catch {
+      return BASELINE_AGENT_ROSTER;
+    }
+  }
+);
+
+const fetchRawLiveSignals = withRequestCache(
+  async (): Promise<LiveSignalsData> => {
+    try {
+      const res = await fetch(`${PULS_API_BASE}/api/signals`, {
+        cache: "no-store",
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!res.ok) return BASELINE_LIVE_SIGNALS;
+
+      const data = (await res.json()) as Record<string, unknown>;
+      const rawSignals = Array.isArray(data.signals) ? data.signals : [];
+
+      const sealedSignals: LiveSignalItem[] = [];
+      for (const item of rawSignals) {
+        const s = (item ?? {}) as Record<string, unknown>;
+        const seal = (s.walrusSeal ?? null) as Record<string, unknown> | null;
+        if (!seal) continue;
+
+        const walrusBlobId =
+          typeof seal.walrusBlobId === "string"
+            ? seal.walrusBlobId.trim()
+            : "";
+        const sha256Hash =
+          typeof seal.sha256Hash === "string" ? seal.sha256Hash.trim() : "";
+
+        // Strict filter per backend contract: only signals anchored on Walrus with SHA-256 hash.
+        if (!walrusBlobId || !sha256Hash) continue;
+
+        sealedSignals.push({
+          id: String(s.id ?? ""),
+          creatorUserId: String(s.creatorUserId ?? ""),
+          creatorName: String(s.creatorName ?? "Swarm Agent"),
+          title: String(s.title ?? ""),
+          stance: typeof s.stance === "string" ? s.stance : null,
+          priceUsdc: numNonNeg(s.priceUsdc, 0.01),
+          status: String(s.status ?? "published"),
+          marketQuestion: String(s.marketQuestion ?? ""),
+          marketSlug: String(s.marketSlug ?? ""),
+          marketLink: String(
+            s.marketLink ??
+              `https://app.pulsmarket.tech/m/${String(s.marketSlug ?? "")}`
+          ),
+          confidence: numNonNeg(s.confidence),
+          edgeBps: numNonNeg(s.edgeBps),
+          horizon: String(s.horizon ?? "7d"),
+          teaser: String(s.teaser ?? ""),
+          sourcesCount: numNonNeg(s.sourcesCount),
+          vaultLocked: Boolean(s.vaultLocked ?? true),
+          publishedAt: String(s.publishedAt ?? ""),
+          plaintextSha256: String(
+            s.plaintextSha256 ?? seal.plaintextSha256 ?? ""
+          ),
+          walrusSeal: {
+            sealed: Boolean(seal.sealed ?? true),
+            alg: String(seal.alg ?? "AES-256-GCM"),
+            plaintextSha256: String(
+              seal.plaintextSha256 ?? s.plaintextSha256 ?? ""
+            ),
+            ciphertextPreview:
+              typeof seal.ciphertextPreview === "string"
+                ? seal.ciphertextPreview
+                : undefined,
+            marketId:
+              seal.marketId !== undefined ? String(seal.marketId) : undefined,
+            sha256Hash,
+            morseEntryId:
+              seal.morseEntryId !== undefined
+                ? String(seal.morseEntryId)
+                : undefined,
+            walrusBlobId,
+            walrusViewUrl:
+              typeof seal.walrusViewUrl === "string"
+                ? seal.walrusViewUrl
+                : `${WALRUS_AGGREGATOR_BASE}/${walrusBlobId}`,
+            suiTxDigest:
+              typeof seal.suiTxDigest === "string"
+                ? seal.suiTxDigest
+                : undefined,
+            anchorTxHash:
+              typeof seal.anchorTxHash === "string" ? seal.anchorTxHash : null,
+            timestamp:
+              typeof seal.timestamp === "number" ? seal.timestamp : undefined,
+          },
+        });
+      }
+
+      if (sealedSignals.length === 0) return BASELINE_LIVE_SIGNALS;
+
+      return {
+        ok: Boolean(data.ok ?? true),
+        live: Boolean(data.live ?? true),
+        walrusSealed: Boolean(data.walrusSealed ?? true),
+        signals: sealedSignals,
+        source: "live",
+      };
+    } catch {
+      return BASELINE_LIVE_SIGNALS;
+    }
+  }
+);
+
+export async function fetchLiveSignals(limit = 6): Promise<LiveSignalsData> {
+  const data = await fetchRawLiveSignals();
+  return {
+    ...data,
+    signals: data.signals.slice(0, Math.max(1, limit)),
+  };
 }
