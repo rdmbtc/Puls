@@ -60,6 +60,11 @@ interface VerificationState {
   upstream?: string | null;
   prettyJson?: string;
   schema?: string;
+  parentMemoryBlobs?: Array<{
+    blobId: string;
+    morseEntryId?: string;
+    used?: boolean;
+  }>;
   error?: string;
 }
 
@@ -171,6 +176,24 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
           decoded.parsed && typeof decoded.parsed.schema === "string"
             ? decoded.parsed.schema
             : undefined;
+        const rawParents =
+          decoded.parsed && Array.isArray(decoded.parsed.parentMemoryBlobs)
+            ? decoded.parsed.parentMemoryBlobs
+            : [];
+        const parentMemoryBlobs = rawParents
+          .filter(
+            (item): item is Record<string, unknown> =>
+              Boolean(item) && typeof item === "object"
+          )
+          .map((item) => ({
+            blobId: typeof item.blobId === "string" ? item.blobId : "",
+            morseEntryId:
+              typeof item.morseEntryId === "string"
+                ? item.morseEntryId
+                : undefined,
+            used: item.used === true,
+          }))
+          .filter((item) => item.blobId.length > 0);
         const onChainCheck = await checkArcRegistryAnchored(
           proof.marketId,
           computedSha256,
@@ -197,6 +220,8 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
           upstream: fetched.upstream,
           prettyJson: decoded.prettyJson,
           schema,
+          parentMemoryBlobs:
+            parentMemoryBlobs.length > 0 ? parentMemoryBlobs : undefined,
         });
       } catch (err) {
         setVerification({
@@ -892,6 +917,39 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
                             </p>
                           </div>
                         )}
+                        {verification.parentMemoryBlobs &&
+                          verification.parentMemoryBlobs.length > 0 && (
+                            <div className="py-2.5">
+                              <p className="text-[#9AA6C0]">
+                                Chained Parent Walrus Memory (
+                                {
+                                  verification.parentMemoryBlobs.filter(
+                                    (b) => b.used
+                                  ).length
+                                }
+                                /{verification.parentMemoryBlobs.length} cited)
+                              </p>
+                              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                                {verification.parentMemoryBlobs.map((p) => (
+                                  <a
+                                    key={p.blobId}
+                                    href={`${WALRUS_AGGREGATOR_BASE}/${p.blobId}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono-code text-[11px] transition ${
+                                      p.used
+                                        ? "border-[#34E5C0]/40 bg-[#34E5C0]/10 text-[#34E5C0]"
+                                        : "border-[#222B40] bg-[#0E1322] text-[#9AA6C0]"
+                                    }`}
+                                  >
+                                    <span>{shortMiddle(p.blobId, 6, 4)}</span>
+                                    {p.used && <span>· USED</span>}
+                                    <ExternalLink className="h-2.5 w-2.5" />
+                                  </a>
+                                ))}
+                              </div>
+                            </div>
+                          )}
                       </>
                     )}
                 </div>

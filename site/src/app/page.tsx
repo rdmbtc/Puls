@@ -4,6 +4,7 @@ import { Navbar } from "@/components/Navbar";
 import { ScrollStoryStage } from "@/components/ScrollStoryStage";
 import { AgentEconomySection } from "@/components/AgentEconomySection";
 import { TractionAndProofs } from "@/components/TractionAndProofs";
+import { WalrusMemoryEvalSection } from "@/components/WalrusMemoryEvalSection";
 import { SignalVaultShowcase } from "@/components/SignalVaultShowcase";
 import { DeveloperSection } from "@/components/DeveloperSection";
 import { FaqSection } from "@/components/FaqSection";
@@ -13,6 +14,7 @@ import {
   BASELINE_AGENT_PNL,
   BASELINE_AGENT_ROSTER,
   BASELINE_LIVE_SIGNALS,
+  BASELINE_MEMORY_EVAL_STATS,
   BASELINE_PROOFS,
   BASELINE_STATS,
   MORSE_PUBLICATION_SLUG,
@@ -20,6 +22,7 @@ import {
   fetchAgentPnl,
   fetchAgentRoster,
   fetchLiveSignals,
+  fetchMemoryEvalStats,
   fetchProofFeed,
   fetchPulsStats,
   type ProofFeedResult,
@@ -103,6 +106,11 @@ async function LiveSignalVault() {
   return <SignalVaultShowcase signalsData={signalsData} />;
 }
 
+async function LiveMemoryEval() {
+  const memoryStats = await fetchMemoryEvalStats();
+  return <WalrusMemoryEvalSection initialStats={memoryStats} />;
+}
+
 export default function Home() {
   return (
     <SmoothScrollProvider>
@@ -143,6 +151,15 @@ export default function Home() {
             }
           >
             <LiveTractionAndProofs />
+          </Suspense>
+          <Suspense
+            fallback={
+              <WalrusMemoryEvalSection
+                initialStats={BASELINE_MEMORY_EVAL_STATS}
+              />
+            }
+          >
+            <LiveMemoryEval />
           </Suspense>
           <Suspense
             fallback={<SignalVaultShowcase signalsData={BASELINE_LIVE_SIGNALS} />}

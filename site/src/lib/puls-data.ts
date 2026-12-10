@@ -1077,3 +1077,156 @@ export async function fetchLiveSignals(limit = 6): Promise<LiveSignalsData> {
     signals: data.signals.slice(0, Math.max(1, limit)),
   };
 }
+
+export interface DeliveredMemoryBlobItem {
+  blobId: string;
+  morseEntryId: string;
+  marketId: string;
+  sha256Hash: string;
+  computedSha256: string;
+  sha256Verified: boolean;
+  arcAnchored: boolean | null;
+  fetchSource: string;
+  bytesLength: number;
+  agentId: string;
+  side: string;
+  amountUsdc: string;
+  question: string;
+  reasoningExcerpt: string;
+  brierScore: number | null;
+  schema: string;
+  relevanceScore: number;
+  used: boolean;
+  walrusViewUrl: string;
+  timestamp: number;
+}
+
+export interface MemoryEvalTraceItem {
+  schema: string;
+  storedRegistryTotal: number;
+  storedCandidatePool: number;
+  storedAgentPool: number;
+  deliveredCount: number;
+  verifiedCount: number;
+  rejectedCount: number;
+  usedCount: number;
+  utilizationPct: number;
+  deliveredBlobs: DeliveredMemoryBlobItem[];
+  usedBlobIds: string[];
+  memoryImpact: string;
+}
+
+export interface MemoryEvalRunSide {
+  side: "YES" | "NO" | string;
+  rawConfidence: number;
+  calibratedConfidence: number;
+  finalUsdc: number;
+  reasoning: string;
+  counterargument: string;
+}
+
+export interface MemoryAbEvalRecord {
+  kind?: string;
+  agentKey: string;
+  agentName: string;
+  role?: string;
+  strategy?: string;
+  slug: string;
+  question: string;
+  marketYes: number;
+  noMemoryRun: MemoryEvalRunSide;
+  withMemoryRun: MemoryEvalRunSide;
+  delta: {
+    sideChanged: boolean;
+    confidenceDeltaPct: number;
+    calibratedConfidenceDeltaPct: number;
+    kellyDeltaUsdc: number;
+    utilizationPct: number;
+    deliveredCount: number;
+    usedCount: number;
+  };
+  memoryEval: MemoryEvalTraceItem;
+  evalProof?: {
+    marketId?: string;
+    slug?: string;
+    sha256Hash?: string;
+    entryId?: string;
+    suiTxDigest?: string | null;
+    walrusBlobId?: string;
+    walrusViewUrl?: string;
+    anchor?: { txHash?: string; blockNumber?: string } | null;
+  } | null;
+  explorers?: {
+    arcAnchorTx?: string | null;
+    suiTx?: string | null;
+    walrusBlob?: string | null;
+  } | null;
+  timestamp: number;
+}
+
+export interface MemoryEvalStatsResult {
+  ok: boolean;
+  framework: string;
+  storedRegistryTotal: number;
+  runsTracked: number;
+  totalDeliveredBlobs: number;
+  totalVerifiedBlobs: number;
+  totalRejectedBlobs: number;
+  totalUsedBlobs: number;
+  utilizationPct: number;
+  verificationRatePct: number;
+  abRunsTracked: number;
+  abDecisionShiftCount: number;
+  latestAbEval: MemoryAbEvalRecord | null;
+  source: "live" | "baseline";
+}
+
+export const BASELINE_MEMORY_EVAL_STATS: MemoryEvalStatsResult = {
+  ok: true,
+  framework: "Stored -> Delivered -> Used + No-Memory Run",
+  storedRegistryTotal: 1798,
+  runsTracked: 0,
+  totalDeliveredBlobs: 0,
+  totalVerifiedBlobs: 0,
+  totalRejectedBlobs: 0,
+  totalUsedBlobs: 0,
+  utilizationPct: 0,
+  verificationRatePct: 100,
+  abRunsTracked: 0,
+  abDecisionShiftCount: 0,
+  latestAbEval: null,
+  source: "baseline",
+};
+
+export const fetchMemoryEvalStats = withRequestCache(
+  async (): Promise<MemoryEvalStatsResult> => {
+    try {
+      const res = await fetch(`${PULS_API_BASE}/api/walrus/memory-eval/stats`, {
+        cache: "no-store",
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!res.ok) return BASELINE_MEMORY_EVAL_STATS;
+      const data = (await res.json()) as Record<string, unknown>;
+      return {
+        ok: Boolean(data.ok ?? true),
+        framework: String(
+          data.framework ?? "Stored -> Delivered -> Used + No-Memory Run"
+        ),
+        storedRegistryTotal: numNonNeg(data.storedRegistryTotal, 1798),
+        runsTracked: numNonNeg(data.runsTracked, 0),
+        totalDeliveredBlobs: numNonNeg(data.totalDeliveredBlobs, 0),
+        totalVerifiedBlobs: numNonNeg(data.totalVerifiedBlobs, 0),
+        totalRejectedBlobs: numNonNeg(data.totalRejectedBlobs, 0),
+        totalUsedBlobs: numNonNeg(data.totalUsedBlobs, 0),
+        utilizationPct: numNonNeg(data.utilizationPct, 0),
+        verificationRatePct: numNonNeg(data.verificationRatePct, 100),
+        abRunsTracked: numNonNeg(data.abRunsTracked, 0),
+        abDecisionShiftCount: numNonNeg(data.abDecisionShiftCount, 0),
+        latestAbEval: (data.latestAbEval as MemoryAbEvalRecord | null) ?? null,
+        source: "live",
+      };
+    } catch {
+      return BASELINE_MEMORY_EVAL_STATS;
+    }
+  }
+);

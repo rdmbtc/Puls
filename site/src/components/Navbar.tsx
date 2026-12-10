@@ -9,6 +9,7 @@ const NAV_ITEMS = [
   { id: "story", label: "Story", href: "#story" },
   { id: "agents", label: "Agents", href: "#agents" },
   { id: "proofs", label: "Proofs", href: "#proofs" },
+  { id: "memory", label: "Memory", href: "#memory" },
   { id: "signals", label: "Signals", href: "#signals" },
   { id: "developers", label: "Developers", href: "#developers" },
 ] as const;
