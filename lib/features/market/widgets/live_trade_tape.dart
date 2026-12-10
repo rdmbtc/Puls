@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 
 import '../../../core/config.dart' show backendUrl;
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/formatters.dart';
 
 /// Bloomberg-style live trade tape. Polls /api/trade/recent every 5s and
 /// also listens to WebSocket TRADE_COMPLETE events for instant updates.
@@ -61,8 +62,11 @@ class _LiveTradeTapeState extends State<LiveTradeTape> {
       ).timeout(const Duration(seconds: 5));
       if (res.statusCode != 200) return;
       final data = jsonDecode(res.body);
-      final list = (data['trades'] as List? ?? [])
-          .map((t) => t as Map<String, dynamic>)
+      final rawList = data is List
+          ? data
+          : (data is Map ? data['trades'] as List? : null) ?? const [];
+      final list = rawList
+          .whereType<Map<String, dynamic>>()
           .toList();
       if (list.isEmpty) return;
       // Skip the rebuild when the payload matches what's already on screen.
@@ -171,12 +175,15 @@ class _TradeRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.puls;
-    final side = (trade['side'] as String? ?? 'YES').toUpperCase();
-    final isYes = side == 'YES';
-    final sideColor = isYes ? PulsColors.brandMint : PulsColors.brandPink;
+    final rawAmount = parseTradeAmountUsdc(trade);
+    final parsedSide = parseTradeSideAction(trade['side']?.toString(), rawAmount);
+    final side = parsedSide.sideLabel;
+    final sideColor = parsedSide.isClaim
+        ? t.brand
+        : (parsedSide.isYes ? PulsColors.brandMint : PulsColors.brandPink);
     final userId = (trade['user_id'] as String? ?? 'unknown');
-    final isAgent = userId.startsWith('agent_');
-    final amount = (trade['usdc_amount'] as num?)?.toDouble() ?? 0;
+    final isAgent = userId.startsWith('agent_') || userId == 'house_pulse';
+    final amount = rawAmount.abs();
     final question =
         (trade['question'] as String? ?? '').replaceAll('🤖 Agent:', '').trim();
     final q = question.length > 30 ? '${question.substring(0, 29)}…' : question;
@@ -218,7 +225,7 @@ class _TradeRow extends StatelessWidget {
           ),
           SizedBox(
             width: 60,
-            child: Text('\$${amount.toStringAsFixed(2)}',
+            child: Text(formatTradeUsd(amount),
                 style: TextStyle(
                     color: sideColor.withValues(alpha: 0.8),
                     fontSize: 11,

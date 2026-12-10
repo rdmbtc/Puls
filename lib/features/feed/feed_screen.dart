@@ -828,34 +828,48 @@ class _WebFeedBodyState extends State<_WebFeedBody> {
     });
   }
 
-  void _processSingleWebSocketTrade(Map<String, dynamic> jsonItem) {
-    if (!mounted) return;
+  _BetActivity? _parseBetActivity(
+    Map<String, dynamic> jsonItem, {
+    required bool isLive,
+  }) {
+    final id = jsonItem['id']?.toString() ?? '';
+    final userId = jsonItem['user_id']?.toString() ??
+        jsonItem['userId']?.toString() ??
+        '';
+    if (id.isEmpty || userId.isEmpty) return null;
 
-    final id = jsonItem['id'] as String;
-    if (_activities.any((a) => a.id == id)) return;
-
-    final userId = jsonItem['user_id'] as String;
-    final side = jsonItem['side'] as String;
-    final usdcAmount =
-        double.tryParse(jsonItem['usdc_amount'].toString()) ?? 0.0;
-    final question = jsonItem['question'] as String? ?? 'Prediction Market';
-    final createdAtStr = jsonItem['created_at'] as String;
+    final usdcAmount = parseTradeAmountUsdc(jsonItem);
+    final parsedSide = parseTradeSideAction(
+      jsonItem['side']?.toString(),
+      usdcAmount,
+    );
+    final question = jsonItem['question']?.toString() ?? 'Prediction Market';
+    final createdAtStr = jsonItem['created_at']?.toString() ??
+        jsonItem['createdAt']?.toString() ??
+        '';
     final createdAt = DateTime.tryParse(createdAtStr) ?? DateTime.now();
 
-    final isBuy = usdcAmount >= 0;
-    final absAmount = usdcAmount.abs();
-
-    final newAct = _BetActivity(
+    return _BetActivity(
       id: id,
       userId: userId,
       username: _formatUserId(userId),
-      action: isBuy ? 'bought' : 'sold',
+      action: parsedSide.action,
       question: question,
-      amount: absAmount,
-      time: 'Just now',
-      isYes: side.toUpperCase() == 'YES',
+      amount: usdcAmount.abs(),
+      time: isLive ? 'Just now' : timeAgo(createdAt, justNow: 'Just now'),
+      isYes: parsedSide.isYes,
+      sideLabel: parsedSide.sideLabel,
+      isClaim: parsedSide.isClaim,
       createdAt: createdAt,
     );
+  }
+
+  void _processSingleWebSocketTrade(Map<String, dynamic> jsonItem) {
+    if (!mounted) return;
+
+    final newAct = _parseBetActivity(jsonItem, isLive: true);
+    if (newAct == null) return;
+    if (_activities.any((a) => a.id == newAct.id)) return;
 
     setState(() {
       _isLoadingActivities = false;
@@ -878,16 +892,8 @@ class _WebFeedBodyState extends State<_WebFeedBody> {
 
   String _formatUserId(String userId) {
     // Named AI agents that live in Pulsmarket — show their persona, not an id.
-    const agentNames = {
-      'house_pulse': 'Pulse 🤖',
-      'agent_sage': 'Sage 🔮',
-      'agent_swarm_vega': 'Vega ⚡',
-      'agent_swarm_cygnus': 'Cygnus 🛡️',
-      'agent_swarm_orion': 'Orion 🔭',
-      'agent_swarm_atlas': 'Atlas 📈',
-      'agent_swarm_nova': 'Nova 🌐',
-    };
-    if (agentNames.containsKey(userId)) return agentNames[userId]!;
+    final agentLabel = agentDisplayName(userId);
+    if (agentLabel != null) return agentLabel;
     if (userId.startsWith('eth_')) {
       final addr = userId.substring(4);
       if (addr.length > 10) {
@@ -932,31 +938,11 @@ class _WebFeedBodyState extends State<_WebFeedBody> {
   }
 
   void _processRecentTrades(List<dynamic> data) {
-    final List<_BetActivity> fetched = data.map((jsonItem) {
-      final id = jsonItem['id'] as String;
-      final userId = jsonItem['user_id'] as String;
-      final side = jsonItem['side'] as String;
-      final usdcAmount =
-          double.tryParse(jsonItem['usdc_amount'].toString()) ?? 0.0;
-      final question = jsonItem['question'] as String? ?? 'Prediction Market';
-      final createdAtStr = jsonItem['created_at'] as String;
-      final createdAt = DateTime.tryParse(createdAtStr) ?? DateTime.now();
-
-      final isBuy = usdcAmount >= 0;
-      final absAmount = usdcAmount.abs();
-
-      return _BetActivity(
-        id: id,
-        userId: userId,
-        username: _formatUserId(userId),
-        action: isBuy ? 'bought' : 'sold',
-        question: question,
-        amount: absAmount,
-        time: timeAgo(createdAt, justNow: 'Just now'),
-        isYes: side.toUpperCase() == 'YES',
-        createdAt: createdAt,
-      );
-    }).toList();
+    final List<_BetActivity> fetched = data
+        .whereType<Map<String, dynamic>>()
+        .map((jsonItem) => _parseBetActivity(jsonItem, isLive: false))
+        .whereType<_BetActivity>()
+        .toList();
 
     fetched.sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
@@ -1015,6 +1001,8 @@ class _WebFeedBodyState extends State<_WebFeedBody> {
             amount: old.amount,
             time: timeAgo(old.createdAt, justNow: 'Just now'),
             isYes: old.isYes,
+            sideLabel: old.sideLabel,
+            isClaim: old.isClaim,
             createdAt: old.createdAt,
           );
         }
@@ -1346,8 +1334,10 @@ class _WebFeedBodyState extends State<_WebFeedBody> {
                                     return const SizedBox.shrink();
                                   }
                                   final act = _activities[index];
-                                  final sideColor = act.isYes ? t.yes : t.no;
-                                  final sideText = act.isYes ? 'YES' : 'NO';
+                                  final sideColor = act.isClaim
+                                      ? t.brand
+                                      : (act.isYes ? t.yes : t.no);
+                                  final sideText = act.sideLabel;
                                   final isLast =
                                       index == _activities.length - 1;
                                   return _buildActivityItem(
@@ -1473,7 +1463,7 @@ class _WebFeedBodyState extends State<_WebFeedBody> {
                               ),
                               const SizedBox(width: 8),
                               Text(
-                                '\$${act.amount.toStringAsFixed(act.amount % 1 == 0 ? 0 : 2)}',
+                                formatTradeUsd(act.amount),
                                 style: TextStyle(
                                   color: t.text,
                                   fontSize: 12.5,
@@ -1827,6 +1817,8 @@ class _BetActivity {
     required this.amount,
     required this.time,
     required this.isYes,
+    required this.sideLabel,
+    this.isClaim = false,
     required this.createdAt,
   });
   final String id;
@@ -1837,5 +1829,7 @@ class _BetActivity {
   final double amount;
   final String time;
   final bool isYes;
+  final String sideLabel;
+  final bool isClaim;
   final DateTime createdAt;
 }

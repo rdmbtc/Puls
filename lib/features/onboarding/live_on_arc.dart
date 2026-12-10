@@ -1044,12 +1044,9 @@ class _MarketPulseState extends State<_MarketPulse> {
   _PulseTrade? _fromJson(Map<String, dynamic> j) {
     final q = j['question'] as String? ?? '';
     if (q.isEmpty) return null;
-    final side = (j['side'] as String? ?? 'YES').toUpperCase();
-    final amount = (j['usdc_amount'] as num?)?.toDouble() ??
-        (j['amount'] as num?)?.toDouble() ??
-        (j['usdcAmount'] as num?)?.toDouble() ??
-        0;
-    return _PulseTrade(_nextId++, q, side, amount);
+    final rawAmount = parseTradeAmountUsdc(j);
+    final parsedSide = parseTradeSideAction(j['side']?.toString(), rawAmount);
+    return _PulseTrade(_nextId++, q, parsedSide.sideLabel, rawAmount.abs());
   }
 
   void _connect() {
@@ -1215,7 +1212,7 @@ class _PulseRow extends StatelessWidget {
             ),
             const SizedBox(width: 10),
             Text(
-                '\$${trade.amount.toStringAsFixed(trade.amount == trade.amount.roundToDouble() ? 0 : 2)}',
+                formatTradeUsd(trade.amount),
                 style: TextStyle(
                     color: t.text,
                     fontSize: 12.5,

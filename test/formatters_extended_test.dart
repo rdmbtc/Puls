@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:puls/core/services/live_stream_service.dart';
 import 'package:puls/core/utils/formatters.dart';
 
 void main() {
@@ -82,6 +83,77 @@ void main() {
 
     test('formats edge midnight time correctly', () {
       expect(formatShortDateTime('2024-01-01T00:00:00'), '1/1 0:00');
+    });
+  });
+
+  group('trade stream parsing & formatting', () {
+    test('parseTradeAmountUsdc supports numeric, string, and alias keys', () {
+      expect(parseTradeAmountUsdc({'usdc_amount': 0.35}), 0.35);
+      expect(parseTradeAmountUsdc({'usdc_amount': '2.499999'}), 2.499999);
+      expect(parseTradeAmountUsdc({'amount': 1.55}), 1.55);
+      expect(parseTradeAmountUsdc({'usdcAmount': '0.01'}), 0.01);
+      expect(parseTradeAmountUsdc({'usdc_amount': -1.25}), -1.25);
+      expect(parseTradeAmountUsdc({'usdc_amount': null}), 0.0);
+      expect(parseTradeAmountUsdc({'usdc_amount': 'not-a-number'}), 0.0);
+    });
+
+    test('formatTradeUsd preserves sub-dollar agent bets without truncating to \$0', () {
+      expect(formatTradeUsd(0), '\$0');
+      expect(formatTradeUsd(0.35), '\$0.35');
+      expect(formatTradeUsd(2.5), '\$2.50');
+      expect(formatTradeUsd(2.499999), '\$2.50');
+      expect(formatTradeUsd(1.925343), '\$1.93');
+      expect(formatTradeUsd(2.0), '\$2');
+      expect(formatTradeUsd(-0.35), '\$0.35');
+      expect(formatTradeUsd(0.005), '\$0.005');
+      expect(formatTradeUsd(0.000001), '\$0.000001');
+    });
+
+    test('parseTradeSideAction handles YES, NO, SELL_YES, SELL_NO, CLAIM', () {
+      final buyNo = parseTradeSideAction('NO', 0.35);
+      expect(buyNo.action, 'bought');
+      expect(buyNo.sideLabel, 'NO');
+      expect(buyNo.isYes, false);
+      expect(buyNo.isClaim, false);
+
+      final sellNo = parseTradeSideAction('SELL_NO', 2.5);
+      expect(sellNo.action, 'sold');
+      expect(sellNo.sideLabel, 'NO');
+      expect(sellNo.isYes, false);
+
+      final sellYes = parseTradeSideAction('SELL_YES', 1.9);
+      expect(sellYes.action, 'sold');
+      expect(sellYes.sideLabel, 'YES');
+      expect(sellYes.isYes, true);
+
+      final negSell = parseTradeSideAction('YES', -1.25);
+      expect(negSell.action, 'sold');
+      expect(negSell.sideLabel, 'YES');
+      expect(negSell.isYes, true);
+
+      final claim = parseTradeSideAction('CLAIM', 4.0);
+      expect(claim.action, 'claimed');
+      expect(claim.sideLabel, 'CLAIM');
+      expect(claim.isClaim, true);
+    });
+
+    test('LiveEvent.fromJson accepts snake_case backend payloads', () {
+      final ev = LiveEvent.fromJson('trade', {
+        'id': 'trade-1',
+        'user_id': 'agent_swarm_striker',
+        'side': 'NO',
+        'usdc_amount': 0.35,
+        'entry_price': 0.575,
+        'market_id': '0xabc',
+        'tx_hash': '0x123',
+        'created_at': '2026-12-10T10:14:14Z',
+      });
+      expect(ev.userId, 'agent_swarm_striker');
+      expect(ev.amount, 0.35);
+      expect(ev.entryPrice, 0.575);
+      expect(ev.marketId, '0xabc');
+      expect(ev.txHash, '0x123');
+      expect(ev.createdAt, '2026-12-10T10:14:14Z');
     });
   });
 }

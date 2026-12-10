@@ -37,16 +37,16 @@ class LiveEvent {
     return LiveEvent(
       type: type,
       id: j['id']?.toString() ?? '',
-      userId: j['userId'] as String?,
+      userId: (j['userId'] ?? j['user_id']) as String?,
       side: j['side'] as String?,
-      amount: j['amount'],
+      amount: j['usdc_amount'] ?? j['amount'] ?? j['usdcAmount'],
       question: j['question'] as String?,
-      marketId: j['marketId'] as String?,
-      entryPrice: j['entryPrice'],
-      txHash: j['txHash'] as String?,
+      marketId: (j['marketId'] ?? j['market_id']) as String?,
+      entryPrice: j['entryPrice'] ?? j['entry_price'],
+      txHash: (j['txHash'] ?? j['tx_hash']) as String?,
       commentBody: j['body'] as String?,
       isDuel: j['isDuel'] == true,
-      createdAt: j['createdAt'] as String?,
+      createdAt: (j['createdAt'] ?? j['created_at']) as String?,
     );
   }
 }

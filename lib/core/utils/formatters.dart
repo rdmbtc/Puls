@@ -94,3 +94,45 @@ String formatShortDateTime(String iso) {
     return '';
   }
 }
+
+/// Parses a trade's signed USDC amount from any backend payload shape
+/// (`usdc_amount`, `amount`, or `usdcAmount`, numeric or string).
+/// Returns 0.0 when missing or invalid.
+double parseTradeAmountUsdc(Map<String, dynamic> json) {
+  final raw = json['usdc_amount'] ?? json['amount'] ?? json['usdcAmount'];
+  if (raw == null) return 0.0;
+  final parsed = raw is num
+      ? raw.toDouble()
+      : double.tryParse(raw.toString().trim());
+  if (parsed == null || !parsed.isFinite) return 0.0;
+  return parsed;
+}
+
+/// Formats a USDC trade amount for live feed rows without truncating sub-$1
+/// agent bets to "$0":
+///   0 -> "$0"
+///   0.005 -> "$0.005"
+///   0.35 -> "$0.35"
+///   2.499999 -> "$2.50"
+///   2.0 -> "$2"
+String formatTradeUsd(double amount) {
+  final v = amount.isFinite ? amount.abs() : 0.0;
+  if (v == 0) return '\$0';
+  if (v < 0.0001) return '\$${trimTrailingZeros(v.toStringAsFixed(6))}';
+  if (v < 0.01) return '\$${trimTrailingZeros(v.toStringAsFixed(4))}';
+  if ((v - v.roundToDouble()).abs() < 1e-6) return '\$${v.round()}';
+  return '\$${v.toStringAsFixed(2)}';
+}
+
+/// Normalizes trade side strings (`YES`, `NO`, `SELL_YES`, `SELL_NO`, `CLAIM`)
+/// and signed amounts into UI action + badge metadata.
+({String action, String sideLabel, bool isYes, bool isClaim})
+    parseTradeSideAction(String? rawSide, double signedAmount) {
+  final side = (rawSide ?? 'YES').trim().toUpperCase();
+  final isClaim = side == 'CLAIM';
+  final isSell = !isClaim && (side.startsWith('SELL_') || signedAmount < 0);
+  final isYes = side == 'YES' || side == 'SELL_YES';
+  final action = isClaim ? 'claimed' : (isSell ? 'sold' : 'bought');
+  final sideLabel = isClaim ? 'CLAIM' : (isYes ? 'YES' : 'NO');
+  return (action: action, sideLabel: sideLabel, isYes: isYes, isClaim: isClaim);
+}
