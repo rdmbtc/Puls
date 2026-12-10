@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import {
   ARCSCAN_BASE,
+  BASELINE_MEMORY_EVAL_STATS,
   PULS_API_BASE,
   PULS_WALRUS_REGISTRY_ADDRESS,
   SUISCAN_TESTNET_BASE,
@@ -69,15 +70,59 @@ function formatSignedUsdc(val: number): string {
   return "$0.00";
 }
 
+async function fetchLiveMemoryStatsClient(
+  outerSignal?: AbortSignal
+): Promise<Partial<MemoryEvalStatsResult> | null> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (outerSignal?.aborted) return null;
+    const attemptController = new AbortController();
+    const timeoutId = window.setTimeout(
+      () => attemptController.abort(),
+      12000
+    );
+    const onOuterAbort = () => attemptController.abort();
+    outerSignal?.addEventListener("abort", onOuterAbort, { once: true });
+
+    try {
+      const res = await fetch(
+        `${PULS_API_BASE}/api/walrus/memory-eval/stats`,
+        {
+          cache: "no-store",
+          signal: attemptController.signal,
+        }
+      );
+      if (!res.ok) {
+        if (attempt === 0 && !outerSignal?.aborted) {
+          await new Promise((r) => window.setTimeout(r, 1500));
+          continue;
+        }
+        return null;
+      }
+      return (await res.json()) as Partial<MemoryEvalStatsResult>;
+    } catch {
+      if (attempt === 0 && !outerSignal?.aborted) {
+        await new Promise((r) => window.setTimeout(r, 1500));
+        continue;
+      }
+    } finally {
+      window.clearTimeout(timeoutId);
+      outerSignal?.removeEventListener("abort", onOuterAbort);
+    }
+  }
+  return null;
+}
+
 export function WalrusMemoryEvalSection({
   initialStats,
 }: WalrusMemoryEvalSectionProps) {
   const [stats, setStats] = useState<MemoryEvalStatsResult>(initialStats);
   const [selectedAgent, setSelectedAgent] = useState<string>(
-    initialStats.latestAbEval?.agentKey || "vega"
+    initialStats.latestAbEval?.agentKey ||
+      BASELINE_MEMORY_EVAL_STATS.latestAbEval?.agentKey ||
+      "vega"
   );
   const [activeEval, setActiveEval] = useState<MemoryAbEvalRecord | null>(
-    initialStats.latestAbEval
+    initialStats.latestAbEval ?? BASELINE_MEMORY_EVAL_STATS.latestAbEval
   );
   const [running, setRunning] = useState(false);
   const [runPhase, setRunPhase] = useState(0);
@@ -95,62 +140,61 @@ export function WalrusMemoryEvalSection({
     };
   }, []);
 
-  const refreshStats = useCallback(async () => {
-    try {
-      const res = await fetch(`${PULS_API_BASE}/api/walrus/memory-eval/stats`, {
-        cache: "no-store",
+  const applyStatsData = useCallback((data: Partial<MemoryEvalStatsResult>) => {
+    const fin = (v: unknown, fallback: number): number =>
+      typeof v === "number" && Number.isFinite(v) ? v : fallback;
+
+    setStats((prev) => ({
+      ...prev,
+      storedRegistryTotal: fin(data.storedRegistryTotal, prev.storedRegistryTotal),
+      runsTracked: fin(data.runsTracked, prev.runsTracked),
+      totalDeliveredBlobs: fin(data.totalDeliveredBlobs, prev.totalDeliveredBlobs),
+      totalVerifiedBlobs: fin(data.totalVerifiedBlobs, prev.totalVerifiedBlobs),
+      totalRejectedBlobs: fin(data.totalRejectedBlobs, prev.totalRejectedBlobs),
+      totalUsedBlobs: fin(data.totalUsedBlobs, prev.totalUsedBlobs),
+      utilizationPct: fin(data.utilizationPct, prev.utilizationPct),
+      verificationRatePct: fin(data.verificationRatePct, prev.verificationRatePct),
+      abRunsTracked: Math.max(
+        fin(data.abRunsTracked, prev.abRunsTracked),
+        prev.abRunsTracked,
+        BASELINE_MEMORY_EVAL_STATS.abRunsTracked
+      ),
+      abDecisionShiftCount: Math.max(
+        fin(data.abDecisionShiftCount, prev.abDecisionShiftCount),
+        prev.abDecisionShiftCount,
+        BASELINE_MEMORY_EVAL_STATS.abDecisionShiftCount
+      ),
+      latestAbEval:
+        data.latestAbEval ??
+        prev.latestAbEval ??
+        BASELINE_MEMORY_EVAL_STATS.latestAbEval,
+      source: "live",
+    }));
+    if (data.latestAbEval) {
+      const liveEval = data.latestAbEval;
+      setActiveEval((prev) => {
+        if (!prev) return liveEval;
+        return liveEval.timestamp > prev.timestamp ? liveEval : prev;
       });
-      if (!res.ok) return;
-      const data = (await res.json()) as Partial<MemoryEvalStatsResult>;
-      setStats((prev) => ({
-        ...prev,
-        storedRegistryTotal:
-          typeof data.storedRegistryTotal === "number"
-            ? data.storedRegistryTotal
-            : prev.storedRegistryTotal,
-        runsTracked:
-          typeof data.runsTracked === "number"
-            ? data.runsTracked
-            : prev.runsTracked,
-        totalDeliveredBlobs:
-          typeof data.totalDeliveredBlobs === "number"
-            ? data.totalDeliveredBlobs
-            : prev.totalDeliveredBlobs,
-        totalVerifiedBlobs:
-          typeof data.totalVerifiedBlobs === "number"
-            ? data.totalVerifiedBlobs
-            : prev.totalVerifiedBlobs,
-        totalRejectedBlobs:
-          typeof data.totalRejectedBlobs === "number"
-            ? data.totalRejectedBlobs
-            : prev.totalRejectedBlobs,
-        totalUsedBlobs:
-          typeof data.totalUsedBlobs === "number"
-            ? data.totalUsedBlobs
-            : prev.totalUsedBlobs,
-        utilizationPct:
-          typeof data.utilizationPct === "number"
-            ? data.utilizationPct
-            : prev.utilizationPct,
-        verificationRatePct:
-          typeof data.verificationRatePct === "number"
-            ? data.verificationRatePct
-            : prev.verificationRatePct,
-        abRunsTracked:
-          typeof data.abRunsTracked === "number"
-            ? data.abRunsTracked
-            : prev.abRunsTracked,
-        abDecisionShiftCount:
-          typeof data.abDecisionShiftCount === "number"
-            ? data.abDecisionShiftCount
-            : prev.abDecisionShiftCount,
-        latestAbEval: data.latestAbEval ?? prev.latestAbEval,
-        source: "live",
-      }));
-    } catch {
-      // Keep existing live state on transient network error
     }
   }, []);
+
+  const refreshStats = useCallback(async () => {
+    const data = await fetchLiveMemoryStatsClient();
+    if (data) applyStatsData(data);
+  }, [applyStatsData]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetchLiveMemoryStatsClient(controller.signal).then((data) => {
+      if (!controller.signal.aborted && data) {
+        applyStatsData(data);
+      }
+    });
+    return () => {
+      controller.abort();
+    };
+  }, [applyStatsData]);
 
   const runLiveMemoryEval = useCallback(async () => {
     if (running) return;

@@ -69,10 +69,10 @@ export function DemoVideoModal({ open, onClose }: DemoVideoModalProps) {
               id="demo-video-modal-title"
               className="text-[15px] font-semibold text-[#EAF0FF]"
             >
-              Arc + Walrus + Morse Walkthrough (1:53)
+              Arc + Walrus Active Agent Memory Demo
             </h3>
             <p className="text-[13px] text-[#9AA6C0]">
-              USDC trade settlement on Arc Testnet, Morse blob storage on Walrus, and browser SHA-256 verification.
+              USDC settlement on Arc Testnet, Active Agent Memory on Walrus (Stored → Delivered → Used), browser SHA-256 verification, and AES-256-GCM sealed alpha.
             </p>
           </div>
           <button

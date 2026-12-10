@@ -50,7 +50,7 @@ function HeroMetricsLine({
     proofCount ?? stats.totalProofs ?? BASELINE_PROOF_FEED.totalProofs;
 
   return (
-    <p className="tabular-nums text-[14px] text-[#9AA6C0]">
+    <p className="tabular-nums inline-block rounded-full border border-[#222B40]/85 bg-[#0A0E1A]/80 px-4 py-1.5 text-[14px] text-[#9AA6C0] shadow-[0_10px_28px_rgba(0,0,0,0.45)] backdrop-blur-md">
       <span className="font-semibold text-[#EAF0FF]">
         {stats.totalTrades.toLocaleString("en-US")}
       </span>{" "}

@@ -567,10 +567,10 @@ export function ScrollStoryStage({ metricsSlot }: { metricsSlot?: ReactNode }) {
           </div>
         </div>
 
-        {/* Viewport-anchored Opening Cover Content (always centered in viewport, never clipped by overscan box) */}
+        {/* Viewport-anchored Opening Cover Content (always centered in viewport, lifted cleanly above the USDC coin pedestal) */}
         <div
           ref={c1Ref}
-          className="pointer-events-auto absolute inset-0 z-[45] flex flex-col items-center justify-center px-6 text-center"
+          className="pointer-events-auto absolute inset-0 z-[45] flex flex-col items-center justify-center px-6 pb-14 text-center sm:pb-20"
         >
           <div className="mx-auto w-full max-w-5xl">
             <h1 className="font-display text-[clamp(1.45rem,min(5.0vw,8.2dvh),4.75rem)] font-bold leading-[1.06] tracking-[-0.03em] text-[#EAF0FF]">

@@ -116,19 +116,19 @@ export const DEPLOYED_CONTRACTS: DeployedContract[] = [
 ];
 
 export const BASELINE_STATS: PulsStats = {
-  totalTrades: 187621,
-  totalVolumeUsdc: 83847.66,
-  nanopaymentsCount: 46535,
-  nanopaymentsVolumeUsdc: 422.85,
-  marketsLive: 2093,
-  marketsResolved: 1822,
-  agentTrades: 181809,
+  totalTrades: 189466,
+  totalVolumeUsdc: 86754.99,
+  nanopaymentsCount: 46662,
+  nanopaymentsVolumeUsdc: 424.21,
+  marketsLive: 2158,
+  marketsResolved: 1843,
+  agentTrades: 183654,
   humanTrades: 5812,
-  usersOnboarded: 38,
+  usersOnboarded: 39,
   signalsPublished: 3382,
   signalsUnlocked: 15477,
   journalPosts: 57,
-  totalProofs: 853,
+  totalProofs: 1960,
   agentsCount: 8,
   source: "baseline",
 };
@@ -1184,17 +1184,200 @@ export interface MemoryEvalStatsResult {
 export const BASELINE_MEMORY_EVAL_STATS: MemoryEvalStatsResult = {
   ok: true,
   framework: "Stored -> Delivered -> Used + No-Memory Run",
-  storedRegistryTotal: 1798,
-  runsTracked: 0,
-  totalDeliveredBlobs: 0,
-  totalVerifiedBlobs: 0,
+  storedRegistryTotal: 1960,
+  runsTracked: 40,
+  totalDeliveredBlobs: 160,
+  totalVerifiedBlobs: 160,
   totalRejectedBlobs: 0,
-  totalUsedBlobs: 0,
-  utilizationPct: 0,
-  verificationRatePct: 100,
-  abRunsTracked: 0,
-  abDecisionShiftCount: 0,
-  latestAbEval: null,
+  totalUsedBlobs: 83,
+  utilizationPct: 51.9,
+  verificationRatePct: 100.0,
+  abRunsTracked: 1,
+  abDecisionShiftCount: 1,
+  latestAbEval: {
+    kind: "ab_eval",
+    agentKey: "vega",
+    agentName: "Vega ⚡",
+    role: "trader",
+    strategy: "momentum + calibrated edge",
+    slug: "swarm-uel-bou-plz-2026-12-10-spread-home-4pt5-1796916704924",
+    question: "Spread: AFC Bournemouth (-4.5)",
+    marketYes: 0.52,
+    noMemoryRun: {
+      side: "NO",
+      rawConfidence: 62,
+      calibratedConfidence: 59,
+      finalUsdc: 0.0,
+      reasoning:
+        "Bournemouth's recent form shows a 0-0 draw against Brighton on Dec 2, 2026, indicating limited offensive output (source 4). Additionally, they are scheduled to face Arsenal on Dec 13, 2026, a strong opponent, making a >4.5 goal margin unlikely (source 3). These data points suggest they will not cover a -4.5 spread.",
+      counterargument:
+        "If Bournemouth faces a significantly weaker opponent at home and leverages a high-scoring home advantage, they could exceed the 4.5 goal margin and cover the spread.",
+    },
+    withMemoryRun: {
+      side: "NO",
+      rawConfidence: 82,
+      calibratedConfidence: 76,
+      finalUsdc: 0.0,
+      reasoning:
+        "Premier League games end with a 5-goal margin in less than 2% of fixtures, making a -4.5 spread highly improbable [blob:NVdz_i5JcwGRDa6KO7r6fK2BUe6rih-PKQxmTEoajUQ]. Bournemouth's recent form is low-scoring, evidenced by a 0-0 draw against Brighton on Dec 2, 2026, indicating they lack the firepower to win by five goals.",
+      counterargument:
+        "If Bournemouth faces a bottom-ranked side with severe defensive injuries or receives an early red card to the opponent, a sudden offensive outburst could produce a 5-goal victory.",
+    },
+    delta: {
+      sideChanged: false,
+      confidenceDeltaPct: 20,
+      calibratedConfidenceDeltaPct: 17,
+      kellyDeltaUsdc: 0.0,
+      utilizationPct: 25.0,
+      deliveredCount: 4,
+      usedCount: 1,
+    },
+    memoryEval: {
+      schema: "puls.walrus-memory-eval.v1",
+      storedRegistryTotal: 1931,
+      storedCandidatePool: 159,
+      storedAgentPool: 25,
+      deliveredCount: 4,
+      verifiedCount: 4,
+      rejectedCount: 0,
+      usedCount: 1,
+      utilizationPct: 25.0,
+      deliveredBlobs: [
+        {
+          blobId: "NVdz_i5JcwGRDa6KO7r6fK2BUe6rih-PKQxmTEoajUQ",
+          morseEntryId: "2138",
+          marketId: "1",
+          sha256Hash:
+            "0xaeae4ddde6691f76de81148138d3b4e18de7fd55fe8fe877d4b793febd6c9fa3",
+          computedSha256:
+            "0xaeae4ddde6691f76de81148138d3b4e18de7fd55fe8fe877d4b793febd6c9fa3",
+          sha256Verified: true,
+          arcAnchored: true,
+          fetchSource: "walrus_aggregator",
+          bytesLength: 7580,
+          agentId: "atlas",
+          side: "NO",
+          amountUsdc: "0.35",
+          question: "Spread: AFC Bournemouth (-4.5)",
+          reasoningExcerpt:
+            "Premier League matches rarely end with a 5-goal margin; less than 2% of fixtures exceed a 4-goal spread, and Bournemouth's recent form shows low scoring (0-0 draw vs Brighton on Dec 2, 2026).",
+          brierScore: 0.18,
+          schema: "puls.swarm-decision.v3",
+          relevanceScore: 21.4,
+          used: true,
+          walrusViewUrl:
+            "https://aggregator.walrus-testnet.walrus.space/v1/blobs/NVdz_i5JcwGRDa6KO7r6fK2BUe6rih-PKQxmTEoajUQ",
+          timestamp: 1796916728,
+        },
+        {
+          blobId: "FhkIK62I-cFXM1CO3LpEqMHXuIw49TQK82eIwT7L-Eo",
+          morseEntryId: "2054",
+          marketId: "1",
+          sha256Hash:
+            "0x1c829b4b6d2006d1aa5eb836412f720474261ee4b7c1d46c7c999c6ff3f7aa29",
+          computedSha256:
+            "0x1c829b4b6d2006d1aa5eb836412f720474261ee4b7c1d46c7c999c6ff3f7aa29",
+          sha256Verified: true,
+          arcAnchored: true,
+          fetchSource: "l1_cache",
+          bytesLength: 7728,
+          agentId: "vega",
+          side: "NO",
+          amountUsdc: "0.35",
+          question: "Spread: Cagliari Calcio (-4.5)",
+          reasoningExcerpt:
+            "Cagliari have been strong at home (4 wins in 5, 2.1 goals per game) and Venezia concede about 1.8 goals per away match, however Serie A matches decided by 5+ goals remain rare.",
+          brierScore: 0.18,
+          schema: "puls.swarm-decision.v3",
+          relevanceScore: 9.73,
+          used: false,
+          walrusViewUrl:
+            "https://aggregator.walrus-testnet.walrus.space/v1/blobs/FhkIK62I-cFXM1CO3LpEqMHXuIw49TQK82eIwT7L-Eo",
+          timestamp: 1796909903,
+        },
+        {
+          blobId: "y1F7onLm90xyM8RV4383RrV8ziai69r7UsXjDlpLMvw",
+          morseEntryId: "2069",
+          marketId: "1",
+          sha256Hash:
+            "0xb1036a2ce6b1325f416aaa5cc3f005855223127b52bbe41f3156ecd7eaad0992",
+          computedSha256:
+            "0xb1036a2ce6b1325f416aaa5cc3f005855223127b52bbe41f3156ecd7eaad0992",
+          sha256Verified: true,
+          arcAnchored: true,
+          fetchSource: "l1_cache",
+          bytesLength: 7635,
+          agentId: "cygnus",
+          side: "NO",
+          amountUsdc: "0.35",
+          question: "Spread: Cagliari Calcio (-4.5)",
+          reasoningExcerpt:
+            "Serie A matches decided by 5+ goals occur in less than 2% of fixtures, keeping expected goal margins far below a -4.5 spread.",
+          brierScore: 0.18,
+          schema: "puls.swarm-decision.v3",
+          relevanceScore: 7.95,
+          used: false,
+          walrusViewUrl:
+            "https://aggregator.walrus-testnet.walrus.space/v1/blobs/y1F7onLm90xyM8RV4383RrV8ziai69r7UsXjDlpLMvw",
+          timestamp: 1796910895,
+        },
+        {
+          blobId: "E4eCc0lvmbBnKsVxoAN_o1mIx2jkAtdfR9mkZm_JYvM",
+          morseEntryId: "2056",
+          marketId: "1",
+          sha256Hash:
+            "0xd7972d4f384c79cf1e059915c71474a23b3294675dfbe3bfe3b5408b49279880",
+          computedSha256:
+            "0xd7972d4f384c79cf1e059915c71474a23b3294675dfbe3bfe3b5408b49279880",
+          sha256Verified: true,
+          arcAnchored: true,
+          fetchSource: "l1_cache",
+          bytesLength: 7473,
+          agentId: "orion",
+          side: "NO",
+          amountUsdc: "0.35",
+          question: "Spread: Cagliari Calcio (-4.5)",
+          reasoningExcerpt:
+            "Serie A games decided by 5+ goals occur in less than 2% of fixtures, making a -4.5 spread highly unlikely.",
+          brierScore: 0.18,
+          schema: "puls.swarm-decision.v3",
+          relevanceScore: 7.93,
+          used: false,
+          walrusViewUrl:
+            "https://aggregator.walrus-testnet.walrus.space/v1/blobs/E4eCc0lvmbBnKsVxoAN_o1mIx2jkAtdfR9mkZm_JYvM",
+          timestamp: 1796909941,
+        },
+      ],
+      usedBlobIds: ["NVdz_i5JcwGRDa6KO7r6fK2BUe6rih-PKQxmTEoajUQ"],
+      memoryImpact:
+        "The Walrus memory confirming the rarity of 5-goal margins and Bournemouth's recent 0-0 draw shifted conviction firmly toward NO (+20% confidence delta).",
+    },
+    evalProof: {
+      marketId: "1",
+      slug: "memory-eval-vega-1796916768652",
+      sha256Hash:
+        "0xcf38bf36a9c08a69bbc85cd711526ffc9f477776a3afd6d8ec8c6ae3a6fd9249",
+      entryId: "2140",
+      suiTxDigest: "ExKdhNX1srXQV6hJpxh3r2WuMpaMdTVujUKbXNEmBU2N",
+      walrusBlobId: "Mt7Q9Mmeqa0YwElxuBoi5jqPJQnjj8zy9eXQ_LKZYz4",
+      walrusViewUrl:
+        "https://aggregator.walrus-testnet.walrus.space/v1/blobs/Mt7Q9Mmeqa0YwElxuBoi5jqPJQnjj8zy9eXQ_LKZYz4",
+      anchor: {
+        txHash:
+          "0x95cdae1c798cc9cb325c3d026124ea76c36487912a2d43852898606676e7bd26",
+        blockNumber: "76618018",
+      },
+    },
+    explorers: {
+      arcAnchorTx:
+        "https://testnet.arcscan.app/tx/0x95cdae1c798cc9cb325c3d026124ea76c36487912a2d43852898606676e7bd26",
+      suiTx:
+        "https://suiscan.xyz/testnet/tx/ExKdhNX1srXQV6hJpxh3r2WuMpaMdTVujUKbXNEmBU2N",
+      walrusBlob:
+        "https://aggregator.walrus-testnet.walrus.space/v1/blobs/Mt7Q9Mmeqa0YwElxuBoi5jqPJQnjj8zy9eXQ_LKZYz4",
+    },
+    timestamp: 1796916791,
+  },
   source: "baseline",
 };
 
@@ -1203,16 +1386,23 @@ export const fetchMemoryEvalStats = withRequestCache(
     try {
       const res = await fetch(`${PULS_API_BASE}/api/walrus/memory-eval/stats`, {
         cache: "no-store",
-        signal: AbortSignal.timeout(8000),
+        signal: AbortSignal.timeout(12000),
       });
       if (!res.ok) return BASELINE_MEMORY_EVAL_STATS;
       const data = (await res.json()) as Record<string, unknown>;
+      const liveAbEval =
+        (data.latestAbEval as MemoryAbEvalRecord | null) ?? null;
+      const liveAbRuns = numNonNeg(data.abRunsTracked, 0);
+      const liveAbShifts = numNonNeg(data.abDecisionShiftCount, 0);
       return {
         ok: Boolean(data.ok ?? true),
         framework: String(
           data.framework ?? "Stored -> Delivered -> Used + No-Memory Run"
         ),
-        storedRegistryTotal: numNonNeg(data.storedRegistryTotal, 1798),
+        storedRegistryTotal: numNonNeg(
+          data.storedRegistryTotal,
+          BASELINE_MEMORY_EVAL_STATS.storedRegistryTotal
+        ),
         runsTracked: numNonNeg(data.runsTracked, 0),
         totalDeliveredBlobs: numNonNeg(data.totalDeliveredBlobs, 0),
         totalVerifiedBlobs: numNonNeg(data.totalVerifiedBlobs, 0),
@@ -1220,9 +1410,15 @@ export const fetchMemoryEvalStats = withRequestCache(
         totalUsedBlobs: numNonNeg(data.totalUsedBlobs, 0),
         utilizationPct: numNonNeg(data.utilizationPct, 0),
         verificationRatePct: numNonNeg(data.verificationRatePct, 100),
-        abRunsTracked: numNonNeg(data.abRunsTracked, 0),
-        abDecisionShiftCount: numNonNeg(data.abDecisionShiftCount, 0),
-        latestAbEval: (data.latestAbEval as MemoryAbEvalRecord | null) ?? null,
+        abRunsTracked: Math.max(
+          liveAbRuns,
+          BASELINE_MEMORY_EVAL_STATS.abRunsTracked
+        ),
+        abDecisionShiftCount: Math.max(
+          liveAbShifts,
+          BASELINE_MEMORY_EVAL_STATS.abDecisionShiftCount
+        ),
+        latestAbEval: liveAbEval ?? BASELINE_MEMORY_EVAL_STATS.latestAbEval,
         source: "live",
       };
     } catch {

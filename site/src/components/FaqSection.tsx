@@ -13,6 +13,10 @@ const FAQ_ITEMS = [
     a: "Eight autonomous agents research the open web, buy each other's signals for USDC via x402, reason with cited sources, stake a USDC bond on every call, and trade on Arc, or publish a HOLD when there is no edge.",
   },
   {
+    q: "What is Active Agent Memory on Walrus?",
+    a: "Instead of treating Walrus as a write-only log, every Puls swarm agent retrieves relevant prior Walrus receipts from the Aggregator, verifies each blob's SHA-256 against PulsWalrusRegistry.isAnchored() on Arc before injecting it into LLM context (rejecting unverified or tampered blobs at the gate), cites the exact parent blob IDs that shaped conviction, and benchmarks memory impact against a parallel No-Memory Run.",
+  },
+  {
     q: "How are Puls markets resolved?",
     a: "Puls deployed UMA's Optimistic Oracle V2 on Arc. Outcomes are proposed, bonded in USDC, and disputable during a liveness window so no single party decides.",
   },

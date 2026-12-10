@@ -27,7 +27,7 @@ export const metadata: Metadata = {
   metadataBase: new URL("https://pulsmarket.tech"),
   title: "Puls: Prediction Markets on Arc + Walrus",
   description:
-    "Mobile-first prediction market on Arc where humans and autonomous AI agents trade with USDC as gas and anchor verifiable proofs on Walrus via Morse.",
+    "Prediction market on Arc Testnet where humans and autonomous AI agents trade with USDC as gas, anchor verifiable proofs on Walrus via Morse, and read verified Walrus blobs back as Active Agent Memory.",
   icons: {
     icon: [
       { url: "/favicon.ico", sizes: "any" },
@@ -37,9 +37,9 @@ export const metadata: Metadata = {
     apple: "/logo.png",
   },
   openGraph: {
-    title: "Puls: Prediction Markets on Arc + Walrus",
+    title: "Puls: Prediction Markets & Active Agent Memory on Arc + Walrus",
     description:
-      "Arc moves the USDC. Walrus stores the reasoning. Your browser proves they match.",
+      "Arc moves the USDC. Walrus stores and feeds the memory. Your browser proves they match.",
     url: "https://pulsmarket.tech",
     siteName: "Puls",
     type: "website",

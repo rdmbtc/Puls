@@ -75,7 +75,7 @@ export function TractionAndProofs({
             <span className="font-medium text-[#34E5C0]">
               {stats.source === "live"
                 ? "Live from puls-api.mercenta.xyz"
-                : "Verified Dec 9 baseline"}
+                : "Verified Dec 10 baseline"}
             </span>
           </p>
         </div>

@@ -514,7 +514,7 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
             className="surface-transition inline-flex items-center gap-2 rounded-lg border border-[#303B54] bg-[#1B2236] px-4 py-2.5 text-[14px] font-medium text-[#EAF0FF] hover:border-[#34E5C0]"
           >
             <Play className="h-3.5 w-3.5 text-[#34E5C0]" aria-hidden="true" />
-            <span>Watch 1:53 Walkthrough</span>
+            <span>Watch Judge Demo</span>
           </button>
           <a
             href={`${ARCSCAN_BASE}/address/${initialFeed.registryAddress || PULS_WALRUS_REGISTRY_ADDRESS}`}

@@ -66,9 +66,15 @@ landing/
 particles-shader*.tsx
 content/
 SUBMISSION.md
-p l a n /  
- 
+plan/
+video/
+site/AGENTS.md
+site/.next/
+site/node_modules/
+site/public/new_layers/
+
 # Temporary logs and diffs
 *.txt
 *.diff
 *.exe
+.vercel
