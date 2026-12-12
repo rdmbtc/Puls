@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
-import 'pari/pari_markets_screen.dart';
 import '../../core/utils/analytics.dart';
 import '../../core/widgets/puls_snack.dart';
 
@@ -23,17 +22,34 @@ Future<void> showTradePreviewSheet({
   double? maxShares,
   String owner = 'user',
 }) {
-  return Navigator.of(context).push<void>(MaterialPageRoute(
-    builder: (_) => PariMarketsScreen(
-      initialMarketQuestion: market.question,
-      initialIsYes: side == MarketSide.yes,
+  // Pre-deploy the market on trade intent (the moment this sheet opens) — only
+  // when actually about to trade, so browsing costs nothing. The deploy
+  // overlaps amount entry, so the buy/sell skips the cold on-chain deploy and
+  // confirms in ~2-3s. No-op if the market is already deployed.
+  if (market.contractAddress == null || market.contractAddress!.isEmpty) {
+    WalletServiceScope.of(context).prewarmMarket(
+        market.slug, market.deadline.millisecondsSinceEpoch ~/ 1000);
+  }
+  return PulsSheet.show<void>(
+    context,
+    builder: (_) => TradePreviewSheet(
+      market: market,
+      side: side,
+      initialIsBuy: initialIsBuy,
+      maxShares: maxShares,
+      owner: owner,
     ),
-  ));
+  );
 }
 
 class TradePreviewSheet extends StatelessWidget {
-  const TradePreviewSheet({required this.market, required this.side, this.initialIsBuy = true,
-    this.maxShares, this.owner = 'user', super.key});
+  const TradePreviewSheet(
+      {required this.market,
+      required this.side,
+      this.initialIsBuy = true,
+      this.maxShares,
+      this.owner = 'user',
+      super.key});
   final Market market;
   final MarketSide side;
   final bool initialIsBuy;
@@ -67,7 +83,8 @@ class LegacyTradePreviewSheet extends StatefulWidget {
   final String owner;
 
   @override
-  State<LegacyTradePreviewSheet> createState() => _LegacyTradePreviewSheetState();
+  State<LegacyTradePreviewSheet> createState() =>
+      _LegacyTradePreviewSheetState();
 }
 
 class _LegacyTradePreviewSheetState extends State<LegacyTradePreviewSheet> {
@@ -399,9 +416,10 @@ class _LegacyTradePreviewSheetState extends State<LegacyTradePreviewSheet> {
                           : null)
                   : null,
               helperStyle: TextStyle(
-                color: (_effectiveMaxShares != null && _effectiveMaxShares! <= 0)
-                    ? t.no
-                    : t.textMuted,
+                color:
+                    (_effectiveMaxShares != null && _effectiveMaxShares! <= 0)
+                        ? t.no
+                        : t.textMuted,
                 fontSize: 12,
               ),
             ),
@@ -568,7 +586,7 @@ class _LegacyTradePreviewSheetState extends State<LegacyTradePreviewSheet> {
                         ? (widget.market.contractAddress != null
                             ? '⚡ Instant trade — already on Arc · \$${ws.usdcBalance}'
                             : 'Real USDC trade on Arc · Balance: \$${ws.usdcBalance}')
-                        : 'Demo only вЂ” connect wallet in Profile for real trades.',
+                        : 'Demo only — connect your wallet for real trades.',
                     style: TextStyle(
                       color: hasRealWallet ? t.yes : PulsColors.amber,
                       fontSize: 12,
@@ -683,6 +701,11 @@ class _LegacyTradePreviewSheetState extends State<LegacyTradePreviewSheet> {
                                 amount: _amount,
                                 isBuy: _isBuy,
                                 walletService: walletService,
+                                confirmedTxHash: result['state'] == 'COMPLETE' &&
+                                        RegExp(r'^0x[0-9a-fA-F]{64}$')
+                                            .hasMatch(result['txId'] as String)
+                                    ? result['txId'] as String
+                                    : null,
                               );
                               // Funnel event: a real on-chain trade executed
                               // successfully. The bottom of the

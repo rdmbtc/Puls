@@ -8,6 +8,10 @@ import '../feed/feed_screen.dart';
 import 'puls_bottom_nav.dart';
 import '../portfolio/portfolio_screen.dart';
 import '../profile/profile_screen.dart';
+import '../signals/signals_screen.dart';
+import '../../core/widgets/puls_page_route.dart';
+import '../discover/discover_screen.dart';
+import '../home/home_screen.dart';
 import '../profile/leaderboard_screen.dart';
 import '../agent/agent_screen.dart';
 import '../onboarding/onboarding_sheet.dart';
@@ -51,16 +55,22 @@ class _PulsShellState extends State<_MobileShell> {
     PortfolioScreen(),
     LeaderboardScreen(),
     AgentScreen(),
-    ProfileScreen(),
+    SignalsScreen(),
   ];
 
   // Map shell-independent tab ids → (navIndex, browseIndex?).
   void _goToTab(PulsTab tab) {
     switch (tab) {
       case PulsTab.feed:
-      case PulsTab.discover:
-      case PulsTab.home:
         setState(() => _index = 0);
+        break;
+      case PulsTab.discover:
+        Navigator.of(context).push(
+            pulsRoute(context, builder: (_) => const LegacyDiscoverScreen()));
+        break;
+      case PulsTab.home:
+        Navigator.of(context)
+            .push(pulsRoute(context, builder: (_) => const LegacyHomeScreen()));
         break;
       case PulsTab.portfolio:
         setState(() => _index = 1);
@@ -71,8 +81,12 @@ class _PulsShellState extends State<_MobileShell> {
       case PulsTab.agent:
         setState(() => _index = 3);
         break;
-      case PulsTab.profile:
+      case PulsTab.signals:
         setState(() => _index = 4);
+        break;
+      case PulsTab.profile:
+        Navigator.of(context)
+            .push(pulsRoute(context, builder: (_) => const ProfileScreen()));
         break;
     }
   }

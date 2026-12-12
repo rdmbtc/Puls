@@ -1,4 +1,3 @@
-import '../market/pari/pari_markets_screen.dart';
 import 'package:puls/core/config.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -17,6 +16,7 @@ import '../../app/puls_app_state.dart';
 import '../../core/theme/app_theme.dart';
 import '../shell/web_layout.dart';
 import '../../data/models/market.dart';
+import '../market/trade_preview_sheet.dart';
 import '../shell/shell_nav.dart';
 import '../onboarding/help_button.dart';
 import 'share_bet_card_dialog.dart';
@@ -924,6 +924,38 @@ class _PositionCard extends StatefulWidget {
 }
 
 class _PositionCardState extends State<_PositionCard> {
+  bool _claiming = false;
+
+  Future<void> _claim() async {
+    final snack = PulsSnack.of(context);
+    setState(() => _claiming = true);
+    final slug = widget.position['slug'] as String? ?? '';
+    final String? contractAddress =
+        (widget.position['contractAddress'] as String?) ??
+            (widget.position['marketId'] as String?);
+
+    try {
+      if (contractAddress == null || contractAddress.isEmpty) {
+        throw Exception('Market contract address not available');
+      }
+      await widget.walletService
+          .claimWinnings(contractAddress: contractAddress, slug: slug);
+      if (mounted) {
+        snack.success('Claim submitted! Check balance in a few seconds.');
+        widget.onRefresh?.call();
+        // Delay to allow transaction to mine on-chain before refreshing again
+        Future.delayed(const Duration(seconds: 8), () {
+          if (mounted) widget.onRefresh?.call();
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        snack.error(e.toString().replaceAll('Exception: ', ''));
+      }
+    } finally {
+      if (mounted) setState(() => _claiming = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -940,6 +972,8 @@ class _PositionCardState extends State<_PositionCard> {
     // ever appears action-less.
     final rawState = (position['state'] as String? ?? '').toUpperCase();
     final isConfirmed = rawState == 'COMPLETE';
+    final isFailed = rawState == 'FAILED' || rawState == 'DENIED';
+    final isCancelled = rawState == 'CANCELLED';
 
     final amount = (position['usdcAmount'] as num?)?.toDouble() ?? 0.0;
     final entryPrice = (position['entryPrice'] as num?)?.toDouble() ?? 0.0;
@@ -950,6 +984,8 @@ class _PositionCardState extends State<_PositionCard> {
     final resolved = position['resolved'] as bool? ?? false;
     final outcome = position['outcome'] as bool? ?? false;
     final claimed = position['claimed'] as bool? ?? false;
+    final isExpired = position['isExpired'] as bool? ?? false;
+    final sellable = position['sellable'] as bool?;
     final rawDeadlineSec = (position['deadline'] as num?)?.toInt();
     final deadlineDt = rawDeadlineSec != null && rawDeadlineSec > 0
         ? DateTime.fromMillisecondsSinceEpoch(rawDeadlineSec * 1000)
@@ -1001,6 +1037,30 @@ class _PositionCardState extends State<_PositionCard> {
       comments: const [],
       news: const [],
     );
+
+    final positionContract = (position['contractAddress'] as String?) ??
+        (position['marketId'] as String?);
+    final hasValidContract = positionContract != null &&
+        positionContract.startsWith('0x') &&
+        positionContract.length == 42;
+
+    // Sell is available while the market is open and shares are held; Claim
+    // when the market resolved in our favour and winnings are unclaimed.
+    // Failed/cancelled trades are never actionable. Pending rows keep the
+    // buttons visible (disabled, with an honest label) instead of hiding them.
+    final canSell = hasValidContract &&
+        !resolved &&
+        !isExpired &&
+        (sellable ?? true) &&
+        shares > 0 &&
+        !isFailed &&
+        !isCancelled;
+    final canClaim = hasValidContract &&
+        resolved &&
+        userWon &&
+        !claimed &&
+        !isFailed &&
+        !isCancelled;
 
     Color stateColor;
     String stateLabel;
@@ -1206,12 +1266,97 @@ class _PositionCardState extends State<_PositionCard> {
             ),
           ],
           const SizedBox(height: 10),
-          OutlinedButton.icon(
-            onPressed: () => Navigator.of(context).push<void>(MaterialPageRoute(
-              builder: (_) => const PariMarketsScreen(),
-            )),
-            icon: const Icon(Icons.account_balance_wallet_outlined, size: 16),
-            label: const Text('Open markets and payouts'),
+          // Sell / Claim action row — always rendered so no card ever looks
+          // dead. While a trade is still confirming the buttons stay visible
+          // but disabled with an honest label; once confirmed they enable when
+          // the position can actually be acted on.
+          Row(
+            children: [
+              Expanded(
+                child: SizedBox(
+                  height: 36,
+                  child: OutlinedButton.icon(
+                    onPressed: canSell
+                        ? () {
+                            showTradePreviewSheet(
+                              context: context,
+                              market: matchedMarket!.copyWith(
+                                contractAddress: positionContract,
+                                slug: position['slug'] as String?,
+                              ),
+                              side: isYes ? MarketSide.yes : MarketSide.no,
+                              initialIsBuy: false,
+                              owner: (position['owner'] as String?) ?? 'user',
+                              maxShares: shares,
+                            ).then((_) => widget.onRefresh?.call());
+                          }
+                        : null,
+                    icon: const Icon(Icons.sell_rounded, size: 14),
+                    label: Text(
+                        isFailed
+                            ? 'Trade Failed'
+                            : isCancelled
+                                ? 'Order Cancelled'
+                                : resolved
+                                    ? 'Market Resolved'
+                                    : isExpired
+                                        ? 'Closed · Awaiting Resolve'
+                                        : isConfirmed
+                                            ? 'Sell Position'
+                                            : 'Pending…',
+                        style: const TextStyle(
+                            fontSize: 12, fontWeight: FontWeight.bold)),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: t.brand,
+                      side: BorderSide(
+                          color: canSell ? t.brand : t.border, width: 1.5),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14)),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: SizedBox(
+                  height: 36,
+                  child: _claiming
+                      ? const Center(
+                          child: SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2)))
+                      : OutlinedButton.icon(
+                          onPressed: canClaim ? _claim : null,
+                          icon: const Icon(Icons.redeem_rounded, size: 14),
+                          label: Text(
+                            isFailed
+                                ? 'Trade Failed'
+                                : isCancelled
+                                    ? 'Order Cancelled'
+                                    : !resolved
+                                        ? (isConfirmed
+                                            ? 'Market Active'
+                                            : 'Pending…')
+                                        : claimed
+                                            ? 'Winnings Claimed'
+                                            : userWon
+                                                ? 'Claim Winnings'
+                                                : 'Position Lost',
+                            style: const TextStyle(
+                                fontSize: 12, fontWeight: FontWeight.bold),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: t.yes,
+                            side: BorderSide(
+                                color: canClaim ? t.yes : t.border, width: 1.5),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14)),
+                          ),
+                        ),
+                ),
+              ),
+            ],
           ),
         ],
       ),

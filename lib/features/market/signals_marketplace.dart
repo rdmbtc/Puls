@@ -38,9 +38,13 @@ class _SignalsMarketplaceState extends State<SignalsMarketplace> {
   String? _error;
   String _filter = 'all';
 
+  bool _initialized = false;
+
   @override
-  void initState() {
-    super.initState();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_initialized) return;
+    _initialized = true;
     _fetch();
   }
 
@@ -82,7 +86,7 @@ class _SignalsMarketplaceState extends State<SignalsMarketplace> {
       // Known house creators.
       _authors.putIfAbsent('agent_sage', () => const _Author('Sage 🔮', true, pfp: 'assets/sage-pfp.png'));
       _authors.putIfAbsent('house_pulse', () => const _Author('Pulse 🤖', true, pfp: 'assets/puls-pfp.png'));
-      if (mounted) setState(() { _signals = list; _loading = false; });
+      if (mounted) setState(() { _signals = list; _error = null; _loading = false; });
     } catch (e) {
       if (mounted) setState(() { _error = e.toString(); _loading = false; });
     }
@@ -167,11 +171,9 @@ class _SignalsMarketplaceState extends State<SignalsMarketplace> {
         children: [
           _header(t),
           const SizedBox(height: 12),
-          Row(children: [
+          Wrap(spacing: 8, runSpacing: 8, children: [
             _filterChip(t, 'all', 'All', _signals.length),
-            const SizedBox(width: 8),
             _filterChip(t, 'bought', 'Bought', _signals.where((s) => s.unlocked).length),
-            const SizedBox(width: 8),
             _filterChip(t, 'finished', 'Finished', _signals.where((s) => s.isFinished).length),
           ]),
           const SizedBox(height: 12),

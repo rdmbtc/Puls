@@ -12,7 +12,11 @@ import '../../core/widgets/dot_grid_painter.dart';
 import '../../core/widgets/puls_backdrop.dart';
 import '../../core/widgets/puls_footer.dart';
 import '../../core/widgets/deferred_tab_builder.dart';
+import '../../core/widgets/puls_page_route.dart';
 import '../feed/feed_screen.dart' deferred as feed;
+import '../discover/discover_screen.dart' deferred as discover;
+import '../home/home_screen.dart' deferred as home;
+import '../signals/signals_screen.dart' deferred as signals;
 import '../portfolio/portfolio_screen.dart' deferred as portfolio;
 import '../profile/profile_screen.dart' deferred as profile;
 import '../profile/leaderboard_screen.dart' deferred as leaderboard;
@@ -53,8 +57,8 @@ class _WebShellState extends State<WebShell>
       builder: (context) => agent.AgentScreen(),
     ),
     DeferredTabBuilder(
-      loadLibrary: profile.loadLibrary,
-      builder: (context) => profile.ProfileScreen(),
+      loadLibrary: signals.loadLibrary,
+      builder: (context) => signals.SignalsScreen(),
     ),
   ];
 
@@ -63,7 +67,7 @@ class _WebShellState extends State<WebShell>
     _NavItem(Picons.chartBar, 'Portfolio', tourPortfolioKey),
     _NavItem(Picons.star, 'Creators', tourCreatorsKey),
     _NavItem(Picons.robot, 'Agent', tourAgentKey),
-    _NavItem(Picons.userCircle, 'Profile', tourProfileKey),
+    _NavItem(Picons.lightning, 'Signals', GlobalKey(debugLabel: 'signalsNav')),
   ];
 
   @override
@@ -88,8 +92,6 @@ class _WebShellState extends State<WebShell>
     super.dispose();
   }
 
-  // Feed, Discover and Home were three names for the same market surface.
-  // Keep old destination ids working while presenting one Markets tab.
   static const _tabIndex = {
     PulsTab.feed: 0,
     PulsTab.discover: 0,
@@ -97,10 +99,29 @@ class _WebShellState extends State<WebShell>
     PulsTab.portfolio: 1,
     PulsTab.leaderboard: 2,
     PulsTab.agent: 3,
-    PulsTab.profile: 4,
+    PulsTab.signals: 4,
   };
 
-  void _goToTab(PulsTab tab) => _navigate(_tabIndex[tab] ?? 0);
+  Future<void> _goToTab(PulsTab tab) async {
+    if (tab == PulsTab.profile) {
+      await profile.loadLibrary();
+      if (!mounted) return;
+      Navigator.of(context)
+          .push(pulsRoute(context, builder: (_) => profile.ProfileScreen()));
+    } else if (tab == PulsTab.discover) {
+      await discover.loadLibrary();
+      if (!mounted) return;
+      Navigator.of(context).push(
+          pulsRoute(context, builder: (_) => discover.LegacyDiscoverScreen()));
+    } else if (tab == PulsTab.home) {
+      await home.loadLibrary();
+      if (!mounted) return;
+      Navigator.of(context)
+          .push(pulsRoute(context, builder: (_) => home.LegacyHomeScreen()));
+    } else {
+      _navigate(_tabIndex[tab] ?? 0);
+    }
+  }
 
   void _navigate(int i) {
     if (i == _index) {
@@ -531,6 +552,13 @@ class _RightControls extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         _WalletChip(t: t, compact: compact),
+        const SizedBox(width: 4),
+        _IconBtn(
+          icon: Icons.account_circle_outlined,
+          color: t.textMuted,
+          semanticLabel: 'Account & wallet',
+          onTap: () => ShellNavScope.of(context).goToTab(PulsTab.profile),
+        ),
         const SizedBox(width: 8),
         _TerminalToggle(t: t, isDark: isDark),
         const SizedBox(width: 8),

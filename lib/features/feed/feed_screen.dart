@@ -1,4 +1,7 @@
 import '../market/pari/pari_markets_screen.dart';
+import '../discover/discover_screen.dart';
+import '../home/home_screen.dart';
+import '../profile/profile_screen.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
@@ -36,7 +39,6 @@ import '../shell/web_layout.dart';
 import '../onboarding/help_button.dart';
 import 'feed_stream.dart';
 import 'ticker_strip.dart';
-import '../agent/agent_screen.dart' show agentSubTabRequest;
 
 /// Top-level JSON decoder for compute() — runs in a background isolate on
 /// non-web platforms, freeing the UI thread from per-trade decode overhead.
@@ -46,7 +48,9 @@ Map<String, dynamic>? _decodeTradeJson(String raw) {
     final decoded = jsonDecode(raw);
     if (decoded is Map<String, dynamic>) {
       // Ignore heartbeat/ping frames
-      if (decoded['type'] == 'ping' || decoded['__heartbeat'] == true) return null;
+      if (decoded['type'] == 'ping' || decoded['__heartbeat'] == true) {
+        return null;
+      }
       return decoded;
     }
   } catch (_) {}
@@ -57,7 +61,8 @@ class FeedScreen extends StatelessWidget {
   const FeedScreen({this.isDemoMode = false, super.key});
   final bool isDemoMode;
   @override
-  Widget build(BuildContext context) => const PariMarketsScreen();
+  Widget build(BuildContext context) =>
+      LegacyFeedScreen(isDemoMode: isDemoMode);
 }
 
 class LegacyFeedScreen extends StatelessWidget {
@@ -80,6 +85,8 @@ class LegacyFeedScreen extends StatelessWidget {
               maxWidth: 1280,
               child: _FeedHeader(t: t, isDemoMode: isDemoMode),
             ),
+            if (!isDemoMode)
+              const WebLayout(maxWidth: 1280, child: _MarketDestinations()),
             _PulseLine(color: t.brand),
             const SizedBox(height: 8),
             const WebLayout(
@@ -108,6 +115,7 @@ class LegacyFeedScreen extends StatelessWidget {
         child: Column(
           children: [
             _FeedHeader(t: t, isDemoMode: isDemoMode),
+            if (!isDemoMode) const _MarketDestinations(),
             _PulseLine(color: t.brand),
             Expanded(child: _FeedBody(appState: appState, t: t)),
           ],
@@ -115,6 +123,38 @@ class LegacyFeedScreen extends StatelessWidget {
       ),
     );
   }
+}
+
+class _MarketDestinations extends StatelessWidget {
+  const _MarketDestinations();
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(children: [
+            TextButton.icon(
+              onPressed: () => Navigator.of(context).push(pulsRoute(context,
+                  builder: (_) => const LegacyDiscoverScreen())),
+              icon: const Icon(Icons.search_rounded, size: 16),
+              label: const Text('Browse all'),
+            ),
+            TextButton.icon(
+              onPressed: () => Navigator.of(context).push(
+                  pulsRoute(context, builder: (_) => const LegacyHomeScreen())),
+              icon: const Icon(Icons.local_fire_department_outlined, size: 16),
+              label: const Text('Highlights'),
+            ),
+            TextButton.icon(
+              onPressed: () => Navigator.of(context).push(pulsRoute(context,
+                  builder: (_) => const PariMarketsScreen())),
+              icon: const Icon(Icons.hub_outlined, size: 16),
+              label: const Text('On-chain markets'),
+            ),
+          ]),
+        ),
+      );
 }
 
 class _FeedBody extends StatelessWidget {
@@ -295,7 +335,7 @@ class _FeedHeader extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 10),
-          Column(
+          Expanded(child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
@@ -309,20 +349,21 @@ class _FeedHeader extends StatelessWidget {
                         fontWeight: FontWeight.w700,
                         letterSpacing: -0.3,
                       )),
-                  const AnimatedGradientText('Feed',
+                  const Flexible(child: AnimatedGradientText('Markets',
                       style: TextStyle(
                         fontFamily: PulsColors.fontDisplay,
                         fontSize: 19,
                         fontWeight: FontWeight.w700,
                         letterSpacing: -0.3,
-                      )),
+                      ))),
                 ],
               ),
               Text('Swipe to choose your side',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: 12, color: t.textMuted)),
             ],
-          ),
-          const Spacer(),
+          )),
           if (!isDemoMode) ...[
             // Compact action pill — groups the three header actions (tips,
             // tour, swipe mode) into one quiet control instead of three
@@ -346,6 +387,14 @@ class _FeedHeader extends StatelessWidget {
                 ),
                 itemBuilder: (context) => [
                   PopupMenuItem(
+                    value: 'account',
+                    height: 40,
+                    child: _MenuRow(
+                        icon: Icons.account_circle_outlined,
+                        label: 'Account & wallet',
+                        t: t),
+                  ),
+                  PopupMenuItem(
                     value: 'tips',
                     height: 40,
                     child: _MenuRow(
@@ -368,6 +417,9 @@ class _FeedHeader extends StatelessWidget {
                 ],
                 onSelected: (value) {
                   switch (value) {
+                    case 'account':
+                      Navigator.of(context).push(pulsRoute(context,
+                          builder: (_) => const ProfileScreen()));
                     case 'tips':
                       openOnboardingTips(context, PulsTab.feed);
                     case 'tour':
@@ -841,9 +893,8 @@ class _WebFeedBodyState extends State<_WebFeedBody> {
     required bool isLive,
   }) {
     final id = jsonItem['id']?.toString() ?? '';
-    final userId = jsonItem['user_id']?.toString() ??
-        jsonItem['userId']?.toString() ??
-        '';
+    final userId =
+        jsonItem['user_id']?.toString() ?? jsonItem['userId']?.toString() ?? '';
     if (id.isEmpty || userId.isEmpty) return null;
 
     final usdcAmount = parseTradeAmountUsdc(jsonItem);
@@ -992,8 +1043,7 @@ class _WebFeedBodyState extends State<_WebFeedBody> {
       // Refresh them on a slow cadence (>=20s) instead of on every 8s
       // watchdog tick so the panel doesn't rebuild all rows needlessly.
       final now = DateTime.now();
-      if (now.difference(_lastTimeRefreshAt) <
-          const Duration(seconds: 20)) {
+      if (now.difference(_lastTimeRefreshAt) < const Duration(seconds: 20)) {
         return;
       }
       _lastTimeRefreshAt = now;
@@ -1557,10 +1607,8 @@ class _AlphaFeedTeaserState extends State<_AlphaFeedTeaser> {
   }
 
   void _openAlpha() {
-    // Alpha lives in the Agent section's Signals sub-tab (not the Creators hub).
-    agentSubTabRequest.value = 2; // Signals (AI Alpha Market) sub-tab
     final nav = ShellNavScope.maybeOf(context);
-    nav?.goToTab(PulsTab.agent);
+    nav?.goToTab(PulsTab.signals);
   }
 
   @override

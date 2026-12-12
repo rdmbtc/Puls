@@ -24,6 +24,7 @@ class TxStatusSheet extends StatefulWidget {
     required this.amount,
     this.isBuy = true,
     this.walletService,
+    this.confirmedTxHash,
     super.key,
   });
 
@@ -32,6 +33,7 @@ class TxStatusSheet extends StatefulWidget {
   final double amount; // USDC spent (buy) or shares sold (sell)
   final bool isBuy;
   final WalletService? walletService;
+  final String? confirmedTxHash;
 
   static Future<void> show(
     BuildContext context, {
@@ -40,6 +42,7 @@ class TxStatusSheet extends StatefulWidget {
     required double amount,
     bool isBuy = true,
     WalletService? walletService,
+    String? confirmedTxHash,
   }) {
     return PulsSheet.show(
       context,
@@ -51,6 +54,7 @@ class TxStatusSheet extends StatefulWidget {
         amount: amount,
         isBuy: isBuy,
         walletService: walletService,
+        confirmedTxHash: confirmedTxHash,
       ),
     );
   }
@@ -71,6 +75,11 @@ class _TxStatusSheetState extends State<TxStatusSheet> {
   void initState() {
     super.initState();
     _startTime = DateTime.now();
+    if (widget.confirmedTxHash != null) {
+      _status = TxStatus.complete;
+      _txHash = widget.confirmedTxHash;
+      return;
+    }
     _poll();
   }
 

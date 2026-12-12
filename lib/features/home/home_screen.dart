@@ -1,4 +1,3 @@
-import '../market/pari/pari_markets_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -35,7 +34,7 @@ import 'home_api_widgets.dart';
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
   @override
-  Widget build(BuildContext context) => const PariMarketsScreen();
+  Widget build(BuildContext context) => const LegacyHomeScreen();
 }
 
 class LegacyHomeScreen extends StatelessWidget {

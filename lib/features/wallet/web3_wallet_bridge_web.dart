@@ -14,6 +14,18 @@ external JSString _jsGetBrowserWalletAddress();
 @JS('hasBrowserWallet')
 external JSBoolean _jsHasBrowserWallet();
 
+@JS('buyPositionOnChain')
+external JSPromise<JSString> _jsBuyPositionOnChain(JSBoolean isYes,
+    JSString amountUsdc, JSString contractAddress, JSString expectedAddress);
+
+@JS('sellPositionOnChain')
+external JSPromise<JSString> _jsSellPositionOnChain(JSBoolean isYes,
+    JSString shares, JSString contractAddress, JSString expectedAddress);
+
+@JS('claimOnChain')
+external JSPromise<JSString> _jsClaimOnChain(
+    JSString contractAddress, JSString expectedAddress);
+
 @JS('bridgeUsdcToArc')
 external JSPromise<JSString> _jsBridgeUsdcToArc(
     JSString amountUsdc, JSString recipient, JSString sourceKey);
@@ -71,22 +83,47 @@ String? getBrowserWalletAddress() {
   }
 }
 
-Future<WalletConnectResult> buyPositionOnChain(
-    bool isYes, double amountUsdc, String contractAddress) async {
-  return WalletConnectResult(
-      error: 'Use the pari-mutuel market screen to place a bet.');
+Future<WalletConnectResult> _legacyTransaction(
+    JSPromise<JSString> Function() send) async {
+  try {
+    final data =
+        jsonDecode((await send().toDart).toDart) as Map<String, dynamic>;
+    if (data['error'] != null) {
+      return WalletConnectResult(error: data['error'] as String);
+    }
+    final txHash = data['txHash'] as String?;
+    if (txHash == null || !RegExp(r'^0x[0-9a-fA-F]{64}$').hasMatch(txHash)) {
+      return WalletConnectResult(error: 'Transaction receipt unavailable.');
+    }
+    return WalletConnectResult(txHash: txHash);
+  } catch (_) {
+    return WalletConnectResult(
+        error: 'Wallet transaction unavailable. Try again later.');
+  }
 }
+
+Future<WalletConnectResult> buyPositionOnChain(
+        bool isYes, double amountUsdc, String contractAddress,
+        {String? expectedAddress}) =>
+    _legacyTransaction(() => _jsBuyPositionOnChain(
+        isYes.toJS,
+        amountUsdc.toStringAsFixed(6).toJS,
+        contractAddress.toJS,
+        (expectedAddress ?? '').toJS));
 
 Future<WalletConnectResult> sellPositionOnChain(
-    bool isYes, double shares, String contractAddress) async {
-  return WalletConnectResult(
-      error: 'Pari-mutuel stakes cannot exit before resolution.');
-}
+        bool isYes, double shares, String contractAddress,
+        {String? expectedAddress}) =>
+    _legacyTransaction(() => _jsSellPositionOnChain(
+        isYes.toJS,
+        shares.toStringAsFixed(6).toJS,
+        contractAddress.toJS,
+        (expectedAddress ?? '').toJS));
 
-Future<WalletConnectResult> claimOnChain(String contractAddress) async {
-  return WalletConnectResult(
-      error: 'Use the pari-mutuel market screen to claim by market ID.');
-}
+Future<WalletConnectResult> claimOnChain(String contractAddress,
+        {String? expectedAddress}) =>
+    _legacyTransaction(() =>
+        _jsClaimOnChain(contractAddress.toJS, (expectedAddress ?? '').toJS));
 
 Future<BridgeResult> bridgeUsdcToArc(double amountUsdc,
     {String? recipient, String? sourceKey}) async {

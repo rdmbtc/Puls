@@ -4,24 +4,66 @@ import '../../core/theme/app_theme.dart';
 import '../../core/widgets/tactile.dart';
 import 'humans_vs_agents_card.dart';
 import 'swarm_view.dart';
+import 'pulse_feed.dart';
+import 'x402_payments.dart';
 
-/// The spectator overview for Puls's autonomous AI agents.
+/// "Live Swarm" — the spectator home for Puls's autonomous AI agents.
 ///
-/// The colony timeline is the primary view. Pulse, payments, signals, and proof
-/// live in the screen's secondary tools menu so the first view stays focused.
-class LiveSwarmView extends StatelessWidget {
+/// A slim toggle switches between the full agent colony (every agent in the
+/// swarm), Pulse (the flagship house agent), and x402 Data (micropayments).
+class LiveSwarmView extends StatefulWidget {
   const LiveSwarmView({super.key});
 
   @override
+  State<LiveSwarmView> createState() => _LiveSwarmViewState();
+}
+
+class _LiveSwarmViewState extends State<LiveSwarmView> {
+  int _i = 0; // 0 = full swarm, 1 = Pulse, 2 = x402 payments
+  late final List<Widget?> _views = [
+    const SwarmView(),
+    null,
+    null,
+  ];
+
+  void _selectView(int index) {
+    if (_i == index) return;
+    if (index == 1) _views[index] ??= const PulseFeed();
+    if (index == 2) _views[index] ??= const X402Payments();
+    setState(() => _i = index);
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return const Column(
+    final t = context.puls;
+    return Column(
       children: [
-        Padding(
+        // Surface the core "Humans vs Agents" scoreboard right on the agent
+        // home — the same shared widget used on the landing/Home (no code dup).
+        // It hides itself until there's live data.
+        const Padding(
           padding: EdgeInsets.fromLTRB(16, 12, 16, 0),
           child: HumansVsAgentsCard(),
         ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+          child: AgentSegToggle(
+            t: t,
+            index: _i,
+            labels: const ['Swarm', 'Pulse', 'x402 Data'],
+            onChanged: _selectView,
+          ),
+        ),
         Expanded(
-          child: SwarmView(showSegmentToggle: false),
+          child: IndexedStack(
+            index: _i,
+            sizing: StackFit.expand,
+            children: [
+              _views[0]!,
+              _views[1] ?? const SizedBox.shrink(),
+              _views[2] ?? const SizedBox.shrink(),
+            ],
+          ),
         ),
       ],
     );

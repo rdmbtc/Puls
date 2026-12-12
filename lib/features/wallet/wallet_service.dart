@@ -10,6 +10,7 @@ import '../../core/utils/analytics.dart';
 import '../../core/utils/kv_store.dart';
 import '../../core/utils/web_url.dart';
 import 'web3_wallet_bridge.dart' as web3;
+import 'legacy_market_binding.dart';
 import '../../core/utils/session_fetch_stub.dart'
     if (dart.library.js_interop) '../../core/utils/session_fetch_web.dart';
 const _backendUrl = backendUrl;
@@ -603,11 +604,23 @@ class WalletService extends ChangeNotifier {
 
   // ── Trade ─────────────────────────────────────────────────────────────────
 
+  // A confirmed wallet transaction remains successful if indexing is offline.
+  // The backend can reconcile the immutable transaction hash afterwards.
+  Future<void> _saveExternalTrade(Map<String, dynamic> trade) async {
+    try {
+      await _post('/api/trade/save-external', trade);
+    } catch (_) {
+      debugPrint('[Puls] Confirmed wallet transaction awaiting portfolio sync.');
+    }
+  }
+
   /// Fire-and-forget: deploy the market's on-chain LMSR contract ahead of a
   /// trade (e.g. when its detail screen opens) so the user's first buy/sell
   /// doesn't wait on a cold deploy. Server-side no-op if already deployed.
   void prewarmMarket(String slug, int deadline) {
-    // Pari markets are factory records; browsing never deploys a contract.
+    if (slug.isEmpty) return;
+    _post('/api/market/activate', {'slug': slug, 'deadline': deadline})
+        .then((_) {}, onError: (_) {});
   }
 
   Future<Map<String, dynamic>> buyPosition({
@@ -619,7 +632,81 @@ class WalletService extends ChangeNotifier {
     double entryPrice = 0.5,
     String? contractAddress,
   }) async {
-    throw StateError('Use the pari-mutuel market screen and bet(marketId, side, amount).');
+    if (_state.userId == null) throw Exception('Not signed in');
+    if (!_state.hasWallet) throw Exception('No wallet');
+
+    if (!usdcAmount.isFinite || usdcAmount <= 0) {
+      throw const FormatException('Enter a positive USDC amount.');
+    }
+
+    // Optimistic balance update: subtract transaction amount immediately (1ms UI response)
+    final currentVal = double.tryParse(_state.usdcBalance) ?? 0.0;
+    final newVal = (currentVal - usdcAmount).clamp(0.0, double.infinity);
+    _setState(_state.copyWith(usdcBalance: newVal.toStringAsFixed(2)));
+
+    try {
+      if (_state.isExternalWallet) {
+        String addr = contractAddress ?? '';
+        if (addr.isEmpty) {
+          final activateRes = await _post('/api/market/activate', {
+            'slug': slug,
+            'deadline': deadline,
+          });
+          addr = activateRes['contractAddress'] as String? ?? '';
+          if (addr.isEmpty) {
+            throw Exception('Failed to activate prediction market contract');
+          }
+        }
+        await verifyLegacyMarketAddress(addr, client: _client);
+        final web3Res = await web3.buyPositionOnChain(isYes, usdcAmount, addr,
+            expectedAddress: _state.walletAddress);
+        if (web3Res.error != null) throw Exception(web3Res.error!);
+
+        final txHash = web3Res.txHash!;
+        await _saveExternalTrade({
+          'userId': _state.userId!,
+          'side': isYes ? 'YES' : 'NO',
+          'usdcAmount': usdcAmount.toStringAsFixed(6),
+          'entryPrice': entryPrice.toStringAsFixed(4),
+          'question': question,
+          'txHash': txHash,
+          'marketId': addr,
+        });
+
+        notifyTrade();
+        return {'txId': txHash, 'state': 'COMPLETE'};
+      }
+
+      // Cold markets deploy their LMSR contract on-chain inside this request
+      // (several seconds), so give the first trade a generous timeout — a 15s
+      // cap was causing a "Future not completed" error on the first buy.
+      final res = await _post(
+          '/api/trade/buy',
+          {
+            'userId': _state.userId!,
+            'side': isYes ? 'YES' : 'NO',
+            'usdcAmount': usdcAmount.toStringAsFixed(6),
+            'question': question,
+            'entryPrice': entryPrice.toStringAsFixed(4),
+            'slug': slug,
+            'deadline': deadline,
+          },
+          timeout: contractAddress == null
+              ? const Duration(seconds: 75)
+              : const Duration(seconds: 30));
+
+      // Trigger a sync in the background immediately
+      refreshBalance();
+      // Instant portfolio update: the trade row already exists server-side, so
+      // listeners (portfolio) can show the position right away and then poll it
+      // from pending -> confirmed without a page reload.
+      notifyTrade();
+      return res;
+    } catch (e) {
+      // Revert optimistic update on failure by fetching real balance
+      refreshBalance();
+      rethrow;
+    }
   }
 
   Future<Map<String, dynamic>> sellPosition({
@@ -632,7 +719,84 @@ class WalletService extends ChangeNotifier {
     String? contractAddress,
     String owner = 'user',
   }) async {
-    throw StateError('Pari-mutuel stakes cannot exit before resolution.');
+    if (_state.userId == null) throw Exception('Not signed in');
+    if (!_state.hasWallet) throw Exception('No wallet');
+
+    if (!shares.isFinite || shares <= 0) {
+      throw const FormatException('Enter a positive share amount.');
+    }
+
+    // Agent-bought positions are held by the user's AI-agent (MPC) wallet, so they
+    // must be sold server-side from that wallet — never via the browser wallet.
+    final isAgentPosition = owner == 'agent';
+
+    // Optimistic balance update: estimate payout based on entryPrice (1ms UI update)
+    final currentVal = double.tryParse(_state.usdcBalance) ?? 0.0;
+    final estimatedPayout = shares * entryPrice;
+    final newVal = currentVal + estimatedPayout;
+    _setState(_state.copyWith(usdcBalance: newVal.toStringAsFixed(2)));
+
+    try {
+      final safeShares = (shares * 1000000).floor() / 1000000.0;
+      final sendShares = safeShares > 0 ? safeShares : shares;
+
+      if (_state.isExternalWallet && !isAgentPosition) {
+        String addr = contractAddress ?? '';
+        if (addr.isEmpty) {
+          final activateRes = await _post('/api/market/activate', {
+            'slug': slug,
+            'deadline': deadline,
+          });
+          addr = activateRes['contractAddress'] as String? ?? '';
+          if (addr.isEmpty) {
+            throw Exception('Failed to retrieve contract address for selling');
+          }
+        }
+        await verifyLegacyMarketAddress(addr, client: _client);
+        final web3Res = await web3.sellPositionOnChain(isYes, sendShares, addr,
+            expectedAddress: _state.walletAddress);
+        if (web3Res.error != null) throw Exception(web3Res.error!);
+
+        final txHash = web3Res.txHash!;
+        final estimatedPayout = sendShares * entryPrice;
+        await _saveExternalTrade({
+          'userId': _state.userId!,
+          'side': isYes ? 'YES' : 'NO',
+          'usdcAmount': (-estimatedPayout).toStringAsFixed(
+              6), // Estimated USDC payout (reconciled by webhook)
+          'entryPrice': entryPrice.toStringAsFixed(4),
+          'question': question,
+          'txHash': txHash,
+          'marketId': addr,
+        });
+
+        notifyTrade();
+        return {'txId': txHash, 'state': 'COMPLETE'};
+      }
+
+      final res = await _post(
+          '/api/trade/sell',
+          {
+            'userId': _state.userId!,
+            'side': isYes ? 'YES' : 'NO',
+            'shares': sendShares.toStringAsFixed(6),
+            'question': question,
+            'entryPrice': entryPrice.toStringAsFixed(4),
+            'slug': slug,
+            'deadline': deadline,
+            'owner': owner,
+            if (contractAddress != null && contractAddress.isNotEmpty)
+              'contractAddress': contractAddress,
+          },
+          timeout: const Duration(seconds: 40));
+
+      notifyTrade();
+      return res;
+    } catch (e) {
+      // Revert optimistic update on failure by fetching real balance
+      refreshBalance();
+      rethrow;
+    }
   }
 
   /// Resolve the caller's currently held open shares on a market (for Sell preview when opened from Feed/Detail).
@@ -652,7 +816,8 @@ class WalletService extends ChangeNotifier {
       double total = 0.0;
       for (final raw in positions) {
         if (raw is! Map) continue;
-        if ((raw['resolved'] as bool? ?? false) || (raw['isExpired'] as bool? ?? false)) {
+        if ((raw['resolved'] as bool? ?? false) ||
+            (raw['isExpired'] as bool? ?? false)) {
           continue;
         }
         final posSide = (raw['side'] as String? ?? '').toUpperCase();
@@ -662,11 +827,13 @@ class WalletService extends ChangeNotifier {
         final st = (raw['state'] as String? ?? '');
         if (st == 'FAILED' || st == 'DENIED' || st == 'CANCELLED') continue;
         final posSlug = raw['slug'] as String? ?? '';
-        final posAddr = ((raw['contractAddress'] ?? raw['marketId']) as String? ?? '')
-            .trim()
-            .toLowerCase();
-        final matches = (caLow != null && caLow.isNotEmpty && posAddr == caLow) ||
-            (slug.isNotEmpty && posSlug == slug);
+        final posAddr =
+            ((raw['contractAddress'] ?? raw['marketId']) as String? ?? '')
+                .trim()
+                .toLowerCase();
+        final matches =
+            (caLow != null && caLow.isNotEmpty && posAddr == caLow) ||
+                (slug.isNotEmpty && posSlug == slug);
         if (!matches) continue;
         total += (raw['shares'] as num?)?.toDouble() ?? 0.0;
       }
@@ -676,8 +843,45 @@ class WalletService extends ChangeNotifier {
     }
   }
 
-  Future<Map<String, dynamic>> claimWinnings({String? contractAddress, String? slug}) async {
-    throw StateError('Use the pari-mutuel market screen and claim(marketId).');
+  Future<Map<String, dynamic>> claimWinnings(
+      {String? contractAddress, String? slug}) async {
+    if (_state.userId == null) throw Exception('Not signed in');
+
+    if (_state.isExternalWallet) {
+      if (contractAddress == null || contractAddress.isEmpty) {
+        throw Exception('Market contract address not available');
+      }
+      final addr = contractAddress;
+      await verifyLegacyMarketAddress(addr, client: _client);
+      final web3Res =
+          await web3.claimOnChain(addr, expectedAddress: _state.walletAddress);
+      if (web3Res.error != null) throw Exception(web3Res.error!);
+
+      final txHash = web3Res.txHash!;
+      await _saveExternalTrade({
+        'userId': _state.userId!,
+        'side': 'CLAIM',
+        'usdcAmount': '0',
+        'entryPrice': '0',
+        'question': 'Claim Winnings',
+        'txHash': txHash,
+        'marketId': addr,
+      });
+
+      notifyTrade();
+      return {'txId': txHash, 'state': 'COMPLETE'};
+    }
+
+    final res = await _post('/api/trade/claim', {
+      'userId': _state.userId!,
+      'slug': slug ?? '',
+      if (contractAddress != null && contractAddress.isNotEmpty)
+        'contractAddress': contractAddress,
+    });
+    // Refresh immediately + again after 8s for on-chain confirmation
+    notifyTrade();
+    Future.delayed(const Duration(seconds: 8), refreshBalance);
+    return res;
   }
 
   // ── Profiles & Leaderboard ────────────────────────────────────────────────

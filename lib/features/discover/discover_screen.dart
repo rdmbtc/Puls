@@ -1,4 +1,3 @@
-import '../market/pari/pari_markets_screen.dart';
 import 'package:animate_do/animate_do.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -30,7 +29,7 @@ import 'create_market_dialog.dart';
 class DiscoverScreen extends StatelessWidget {
   const DiscoverScreen({super.key});
   @override
-  Widget build(BuildContext context) => const PariMarketsScreen();
+  Widget build(BuildContext context) => const LegacyDiscoverScreen();
 }
 
 class LegacyDiscoverScreen extends StatefulWidget {

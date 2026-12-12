@@ -4,7 +4,16 @@ import 'package:flutter/widgets.dart';
 /// destinations. Each shell (mobile vs. web) maps these to its own tab index,
 /// so descendant widgets can request a tab switch without knowing the concrete
 /// index — which differs between shells.
-enum PulsTab { feed, discover, home, portfolio, leaderboard, agent, profile }
+enum PulsTab {
+  feed,
+  discover,
+  home,
+  portfolio,
+  leaderboard,
+  agent,
+  signals,
+  profile
+}
 
 /// Lets descendant widgets switch the active shell tab while keeping the
 /// navigation menu visible. Use this instead of pushing a full-screen route

@@ -28,7 +28,7 @@ class PulsBottomNav extends StatelessWidget {
     PulsNavItem(Picons.chartBar, 'Portfolio'),
     PulsNavItem(Picons.star, 'Creators'),
     PulsNavItem(Picons.robot, 'Agent'),
-    PulsNavItem(Picons.userCircle, 'Profile'),
+    PulsNavItem(Picons.lightning, 'Signals'),
   ];
 
   // Inset of the gliding pill within each tab cell.

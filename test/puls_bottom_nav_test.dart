@@ -27,7 +27,7 @@ const _expectedLabels = [
   'Portfolio',
   'Creators',
   'Agent',
-  'Profile'
+  'Signals'
 ];
 
 PulsBottomNav _nav({
@@ -93,6 +93,16 @@ void main() {
     await tester.tap(find.text('Agent'));
     await tester.pump();
     expect(taps, [3]);
+  });
+
+  testWidgets('Signals is the fifth destination instead of Profile',
+      (tester) async {
+    final taps = <int>[];
+    await tester.pumpWidget(_host(_nav(index: 0, onTap: taps.add)));
+    expect(find.text('Profile'), findsNothing);
+    await tester.tap(find.text('Signals'));
+    await tester.pump();
+    expect(taps, [4]);
   });
 
   testWidgets('tapping the active tab still fires onTap (refresh hook)',

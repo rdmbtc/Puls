@@ -1795,8 +1795,7 @@ class _WalletCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // A guest can browse first and choose a connection method when
-            // ready to trade. Keep the two paths distinct and explicit.
+            // Header
             Row(
               children: [
                 Container(
@@ -1819,14 +1818,14 @@ class _WalletCard extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Connect to trade',
+                      Text('Connect Your Account',
                           style: TextStyle(
                               color: t.text,
                               fontSize: 20,
                               fontWeight: FontWeight.w900,
                               letterSpacing: -0.5)),
                       const SizedBox(height: 4),
-                      Text('Choose how you want to connect',
+                      Text('Setup a secure wallet on Arc L1',
                           style: TextStyle(
                               color: t.textMuted,
                               fontSize: 14,
@@ -1836,23 +1835,24 @@ class _WalletCard extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 20),
-            _ConnectionOption(
-              icon: Icons.mail_outline_rounded,
-              title: 'Create an account with Google',
-              subtitle: 'Puls sets up an Arc wallet for your account.',
-              t: t,
-            ),
-            if (kIsWeb) ...[
-              const SizedBox(height: 12),
-              _ConnectionOption(
-                icon: Icons.account_balance_wallet_outlined,
-                title: 'Use an existing wallet',
-                subtitle: 'Connect a browser wallet such as MetaMask.',
-                t: t,
-              ),
-            ],
-            const SizedBox(height: 20),
+            const SizedBox(height: 24),
+            // Features
+            _FeatureRow(
+                icon: Icons.shield_outlined,
+                text: 'Google account or your existing Web3 wallet',
+                t: t),
+            const SizedBox(height: 10),
+            _FeatureRow(
+                icon: Icons.flash_on_rounded,
+                text: 'USDC as gas — no ETH needed',
+                t: t),
+            const SizedBox(height: 10),
+            _FeatureRow(
+                icon: Icons.speed_rounded,
+                text: 'Sub-second finality on Arc',
+                t: t),
+            const SizedBox(height: 28),
+            // Google button
             SizedBox(
               width: double.infinity,
               height: 52,
@@ -1876,7 +1876,7 @@ class _WalletCard extends StatelessWidget {
                         children: [
                           Icon(Icons.login_rounded, size: 20),
                           SizedBox(width: 10),
-                          Text('Continue with Google',
+                          Text('Connect with Google',
                               style: TextStyle(
                                   fontWeight: FontWeight.w800, fontSize: 16)),
                         ],
@@ -1918,7 +1918,7 @@ class _WalletCard extends StatelessWidget {
                             Icon(Icons.account_balance_wallet_outlined,
                                 size: 20, color: t.text),
                             const SizedBox(width: 10),
-                            Text('Connect existing wallet',
+                            Text('Connect Web3 Wallet',
                                 style: TextStyle(
                                     fontWeight: FontWeight.w800,
                                     fontSize: 16,
@@ -1968,7 +1968,9 @@ class _WalletCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      ws.isExternalWallet ? 'Connected wallet' : 'Puls wallet',
+                      ws.isExternalWallet
+                          ? 'Web3 Wallet (MetaMask)'
+                          : 'Arc Wallet',
                       style: TextStyle(
                           color: t.text,
                           fontWeight: FontWeight.w800,
@@ -2344,50 +2346,22 @@ class _InfoRow extends StatelessWidget {
   }
 }
 
-class _ConnectionOption extends StatelessWidget {
-  const _ConnectionOption({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.t,
-  });
-
+class _FeatureRow extends StatelessWidget {
+  const _FeatureRow({required this.icon, required this.text, required this.t});
   final IconData icon;
-  final String title;
-  final String subtitle;
+  final String text;
   final PulsThemeColors t;
 
   @override
   Widget build(BuildContext context) {
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Container(
-          width: 34,
-          height: 34,
-          decoration: BoxDecoration(
-            color: t.brandSubtle,
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Icon(icon, size: 18, color: t.brand),
-        ),
+        Icon(icon, size: 18, color: t.brand),
         const SizedBox(width: 12),
         Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title,
-                  style: TextStyle(
-                      color: t.text,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700)),
-              const SizedBox(height: 3),
-              Text(subtitle,
-                  style:
-                      TextStyle(color: t.textMuted, fontSize: 12, height: 1.4)),
-            ],
-          ),
-        ),
+            child: Text(text,
+                style:
+                    TextStyle(color: t.textMuted, fontSize: 14, height: 1.3))),
       ],
     );
   }
