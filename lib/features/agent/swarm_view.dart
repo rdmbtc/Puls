@@ -31,7 +31,18 @@ import 'agent_sponsorship_screen.dart';
 /// detail sheet with its persona + thought stream (recent decisions, peer-signal
 /// reviews, and clickable Arc tx receipts) — never leaving the app shell.
 class SwarmView extends StatefulWidget {
-  const SwarmView({super.key});
+  const SwarmView({
+    super.key,
+    this.initialSegment = 0,
+    this.showSegmentToggle = true,
+  });
+
+  /// 0 shows the live colony feed; 1 shows the agent roster.
+  final int initialSegment;
+
+  /// The parent Agent screen now gives the roster its own top-level tab.
+  /// Keep the old toggle available for any standalone embedding.
+  final bool showSegmentToggle;
 
   @override
   State<SwarmView> createState() => _SwarmViewState();
@@ -47,6 +58,7 @@ class _SwarmViewState extends State<SwarmView> {
   @override
   void initState() {
     super.initState();
+    _seg = widget.initialSegment.clamp(0, 1);
     TabVisibility.ensureListening();
     // Load the roster immediately so the ColonyFeed (segment 0, the default
     // view) has agents available for the tap-to-open-detail-sheet interaction.
@@ -105,10 +117,19 @@ class _SwarmViewState extends State<SwarmView> {
 
     return Column(
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
-          child: _segmentBar(t),
-        ),
+        if (widget.showSegmentToggle)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+            child: _segmentBar(t),
+          )
+        else
+          Align(
+            alignment: Alignment.centerRight,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+              child: _analyticsButton(t),
+            ),
+          ),
         Expanded(
           child: IndexedStack(
             index: _seg,
@@ -217,32 +238,34 @@ class _SwarmViewState extends State<SwarmView> {
           ),
         ),
         const SizedBox(width: 8),
-        InkWell(
-          onTap: () async {
-            await analytics.loadLibrary();
-            if (!context.mounted) return;
-            PulsSheet.show<void>(
-              context,
-              builder: (_) => PulsSheetSurface(
-                scrollable: true,
-                child: analytics.SwarmAnalyticsDashboard(),
-              ),
-            );
-          },
-          borderRadius: BorderRadius.circular(13),
-          child: Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: t.surfaceRaised,
-              borderRadius: BorderRadius.circular(13),
-              border: Border.all(color: t.border),
-            ),
-            child: Icon(Icons.analytics_rounded, size: 20, color: t.text),
-          ),
-        ),
+        _analyticsButton(t),
       ],
     );
   }
+
+  Widget _analyticsButton(PulsThemeColors t) => InkWell(
+        onTap: () async {
+          await analytics.loadLibrary();
+          if (!mounted) return;
+          PulsSheet.show<void>(
+            context,
+            builder: (_) => PulsSheetSurface(
+              scrollable: true,
+              child: analytics.SwarmAnalyticsDashboard(),
+            ),
+          );
+        },
+        borderRadius: BorderRadius.circular(13),
+        child: Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: t.surfaceRaised,
+            borderRadius: BorderRadius.circular(13),
+            border: Border.all(color: t.border),
+          ),
+          child: Icon(Icons.analytics_rounded, size: 20, color: t.text),
+        ),
+      );
 
   void _openDetail(Map<String, dynamic> agent) {
     PulsSheet.show<void>(
@@ -557,8 +580,8 @@ class _AgentDetailSheetState extends State<AgentDetailSheet> {
     final walrusProofs = [
       if (_freshProof != null && _freshProof!.walrusBlobId.isNotEmpty)
         _freshProof!,
-      ...existingProofs.where(
-          (p) => _freshProof == null || p.sha256Hash != _freshProof!.sha256Hash),
+      ...existingProofs.where((p) =>
+          _freshProof == null || p.sha256Hash != _freshProof!.sha256Hash),
     ];
     final maxH = MediaQuery.sizeOf(context).height * 0.85;
 
@@ -684,7 +707,9 @@ class _AgentDetailSheetState extends State<AgentDetailSheet> {
                         child: OutlinedButton.icon(
                           onPressed: () {
                             Navigator.of(context).pop();
-                            final key = (agent['key'] as String? ?? name.toLowerCase().split(' ').first).replaceAll(RegExp(r'[^a-zA-Z0-9_]'), '');
+                            final key = (agent['key'] as String? ??
+                                    name.toLowerCase().split(' ').first)
+                                .replaceAll(RegExp(r'[^a-zA-Z0-9_]'), '');
                             CopyTradeModal.show(
                               context,
                               leaderId: 'agent_swarm_$key',
@@ -694,11 +719,13 @@ class _AgentDetailSheetState extends State<AgentDetailSheet> {
                             );
                           },
                           icon: const Icon(Icons.copy_all_rounded, size: 16),
-                          label: const Text('Copy Trades', style: TextStyle(fontWeight: FontWeight.w700)),
+                          label: const Text('Copy Trades',
+                              style: TextStyle(fontWeight: FontWeight.w700)),
                           style: OutlinedButton.styleFrom(
                             foregroundColor: t.brand,
                             side: BorderSide(color: t.brand),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10)),
                             padding: const EdgeInsets.symmetric(vertical: 10),
                           ),
                         ),
@@ -708,14 +735,18 @@ class _AgentDetailSheetState extends State<AgentDetailSheet> {
                         child: ElevatedButton.icon(
                           onPressed: () {
                             Navigator.of(context).pop();
-                            Navigator.of(context).push(pulsRoute(context, builder: (_) => const AgentSponsorshipScreen()));
+                            Navigator.of(context).push(pulsRoute(context,
+                                builder: (_) =>
+                                    const AgentSponsorshipScreen()));
                           },
                           icon: const Icon(Icons.savings_rounded, size: 16),
-                          label: const Text('Sponsor', style: TextStyle(fontWeight: FontWeight.w700)),
+                          label: const Text('Sponsor',
+                              style: TextStyle(fontWeight: FontWeight.w700)),
                           style: ElevatedButton.styleFrom(
                             backgroundColor: t.brand,
                             foregroundColor: Colors.white,
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10)),
                             padding: const EdgeInsets.symmetric(vertical: 10),
                             elevation: 0,
                           ),
@@ -782,7 +813,7 @@ class _AgentDetailSheetState extends State<AgentDetailSheet> {
                             fontWeight: FontWeight.w900)),
                     const SizedBox(height: 4),
                     Text(
-                        'Every purchased insight and trade thesis below is stored on Walrus Testnet and anchored on Arc.',
+                        'New insights use Sui Mainnet + Walrus Mainnet; each record shows its storage networks. Agent payments and anchors use Arc Testnet.',
                         style: TextStyle(color: t.textMuted, fontSize: 12)),
                     if (_freshThesis != null) ...[
                       const SizedBox(height: 8),

@@ -33,12 +33,19 @@ class _SupportScreenState extends State<SupportScreen> {
 
   Future<void> _fetch() async {
     try {
-      // Identity comes from the Bearer token; the server derives the verified
-      // `supabase_<uuid>` id itself. Do NOT pass ?userId= (the raw Supabase uuid
-      // mismatches the server's expected `supabase_` id and 403s).
+      final headers = await pulsAuthHeaders();
+      if (!headers.containsKey('Authorization')) {
+        if (mounted) {
+          setState(() {
+            _tickets = const [];
+            _loading = false;
+          });
+        }
+        return;
+      }
       final res = await http.get(
         Uri.parse('$backendUrl/api/support/tickets'),
-        headers: await pulsAuthHeaders(),
+        headers: headers,
       );
       if (res.statusCode != 200) throw Exception('Failed');
       final data = jsonDecode(res.body);

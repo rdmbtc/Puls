@@ -4,6 +4,17 @@ const appBaseUrl = 'https://pulsmarket.tech';
 const appUrl = 'https://app.pulsmarket.tech'; // the product lives here; pulsmarket.tech is the landing
 
 String proxifyImageUrl(String url) {
-  if (url.isEmpty || url.startsWith(backendUrl) || url.startsWith('assets/') || url.startsWith('http://localhost')) return url;
-  return '$backendUrl/api/image-proxy?url=${Uri.encodeComponent(url)}';
+  final trimmed = url.trim();
+  if (trimmed.isEmpty ||
+      trimmed.startsWith(backendUrl) ||
+      trimmed.startsWith('assets/') ||
+      trimmed.startsWith('http://localhost')) {
+    return trimmed;
+  }
+  // Never proxy non-HTTP strings (e.g. emoji placeholders like '💠' or '🪐') —
+  // sending them to /api/image-proxy causes slow 400/500 errors.
+  if (!(trimmed.startsWith('http://') || trimmed.startsWith('https://'))) {
+    return '';
+  }
+  return '$backendUrl/api/image-proxy?url=${Uri.encodeComponent(trimmed)}';
 }

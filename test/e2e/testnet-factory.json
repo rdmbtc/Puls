@@ -1,0 +1,14 @@
+{
+  "network": "arc-testnet",
+  "chainId": 5042002,
+  "factory": "0xa7d3cdf467d1593206458a3cec725a3368312bee",
+  "deployTx": "0xfdd60022e9f8a919d3f30870a8cb3101fd5c1e2bdc7538acd62c2621162ff201",
+  "batchTx": "0x6fac6fca8294948cbeb29aee9c943427eee022d3dbe6d4a823594436969593f4",
+  "marketCount": 3,
+  "multiplierYesBps": 29600,
+  "multiplierNoBps": 14900,
+  "usdc": "0x3600000000000000000000000000000000000000",
+  "treasury": "0xD138925168aD03fEe0Cca73cD949F1077C82c093",
+  "resolver": "0xD138925168aD03fEe0Cca73cD949F1077C82c093",
+  "createdAt": "2026-12-12T20:28:38.471Z"
+}

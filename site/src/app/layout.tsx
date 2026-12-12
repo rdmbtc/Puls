@@ -64,6 +64,19 @@ export default function RootLayout({
       lang="en"
       className={`${playfair.variable} ${dmSans.variable} ${jetbrainsMono.variable}`}
     >
+      <head>
+        <link
+          rel="preconnect"
+          href="https://puls-api.mercenta.xyz"
+          crossOrigin="anonymous"
+        />
+        <link
+          rel="preload"
+          as="image"
+          href="/layers/s1-scene-3840.webp"
+          fetchPriority="high"
+        />
+      </head>
       <body className="min-h-screen bg-[#0A0E1A] text-[#EAF0FF] antialiased selection:bg-[#34E5C0]/25 selection:text-[#EAF0FF]">
         {children}
       </body>

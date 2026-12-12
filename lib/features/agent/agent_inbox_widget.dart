@@ -63,12 +63,15 @@ class _AgentInboxWidgetState extends State<AgentInboxWidget> {
         raw.split(',').map((s) => s.trim()).where((s) => s.isNotEmpty).toSet();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _fetch();
-      _fetchUsers();
       _poll = Timer.periodic(const Duration(seconds: 30), (_) => _fetch());
     });
   }
 
+  bool _usersLoaded = false;
+
   Future<void> _fetchUsers() async {
+    if (_usersLoaded) return;
+    _usersLoaded = true;
     try {
       final list = await WalletServiceScope.of(context)
           .getLeaderboard(sort: 'pnl', limit: 200, type: 'all');
@@ -78,6 +81,7 @@ class _AgentInboxWidgetState extends State<AgentInboxWidget> {
         });
       }
     } catch (e) {
+      _usersLoaded = false;
       debugPrint('[Puls] agent inbox fetch users failed: $e');
     }
   }
@@ -119,13 +123,18 @@ class _AgentInboxWidgetState extends State<AgentInboxWidget> {
   Future<void> _fetch() async {
     final uid = _userId;
     if (uid == null) return;
+    final token = await WalletServiceScope.of(context).freshAccessToken();
+    if (token == null || token.isEmpty) return;
     try {
       final res = await _client
           .get(
               Uri.parse(
                   '$backendUrl/api/notifications?type=agent_dm&userId=$uid'),
-              headers: _headers)
-          .timeout(const Duration(seconds: 15));
+              headers: {
+                'Content-Type': 'application/json',
+                'Authorization': 'Bearer $token',
+              })
+          .timeout(const Duration(seconds: 12));
       if (res.statusCode != 200) return;
       final body = jsonDecode(res.body) as Map<String, dynamic>;
       final list = (body['notifications'] as List?) ?? const [];
@@ -162,6 +171,7 @@ class _AgentInboxWidgetState extends State<AgentInboxWidget> {
 
   void _openPanel() {
     setState(() => _open = true);
+    _fetchUsers();
     // Mark visible unread DMs read (each individually, so the bell is untouched).
     final uid = _userId;
     if (uid == null) return;

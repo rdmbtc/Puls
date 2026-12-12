@@ -44,7 +44,7 @@ const CHAPTERS: StoryChapter[] = [
     navLabel: "Walrus",
     anchorP: 0.6,
     headline: "Every agent trade leaves a verifiable proof on Walrus",
-    body: "Trade reasoning and AES-256-GCM signal envelopes are stored on Walrus decentralized storage via Morse and anchored by SHA-256 in PulsWalrusRegistry on Arc.",
+    body: "New reasoning and encrypted forecasts use Sui Mainnet + Walrus Mainnet via Morse; their SHA-256 anchors remain on Arc Testnet (5042002). Historical receipts retain their recorded networks.",
     detail: "Walrus Blob Storage · Morse Attestation · UMA Oracle V2",
     align: "right",
   },
@@ -116,6 +116,8 @@ export function ScrollStoryStage({ metricsSlot }: { metricsSlot?: ReactNode }) {
   const [activeChapter, setActiveChapter] = useState(0);
   const activeChapterRef = useRef(0);
   const [videoReady, setVideoReady] = useState(false);
+  const [mountVideo, setMountVideo] = useState(false);
+  const [mountOffscreenScenes, setMountOffscreenScenes] = useState(false);
   const [videoModalOpen, setVideoModalOpen] = useState(false);
 
   // Pointer parallax offsets
@@ -308,25 +310,29 @@ export function ScrollStoryStage({ metricsSlot }: { metricsSlot?: ReactNode }) {
       }
     };
 
-    // Warm-decode offscreen 4K layers after mount
-    const warmLayers = [
-      "/layers/s2-scene-3840.webp",
-      "/layers/s2-mid-3840.webp",
-      "/layers/s2-near-3840.webp",
-      "/layers/s3-scene-3840.webp",
-      "/layers/s3-mid-3840.webp",
-      "/layers/s3-near-3840.webp",
-      "/layers/s4-scene-3840.webp",
-      "/layers/s4-mid-3840.webp",
-      "/layers/s4-near-3840.webp",
-    ];
-    warmLayers.forEach((src) => {
-      const img = new window.Image();
-      img.src = src;
-      if (typeof img.decode === "function") {
-        img.decode().catch(() => {});
+    let idleTimer: ReturnType<typeof setTimeout> | undefined;
+    const startDeferredMedia = () => {
+      setMountOffscreenScenes(true);
+      if (!reduced && !isScreenshot) {
+        setMountVideo(true);
       }
-    });
+    };
+    if (isScreenshot) {
+      startDeferredMedia();
+    } else {
+      const schedule = () => {
+        if (typeof window.requestIdleCallback === "function") {
+          window.requestIdleCallback(startDeferredMedia, { timeout: 1800 });
+        } else {
+          idleTimer = setTimeout(startDeferredMedia, 900);
+        }
+      };
+      if (document.readyState === "complete") {
+        schedule();
+      } else {
+        window.addEventListener("load", schedule, { once: true });
+      }
+    }
 
     const initialP = forcedP !== null ? clamp01(parseFloat(forcedP) || 0) : 0;
     applyScene(initialP);
@@ -395,6 +401,7 @@ export function ScrollStoryStage({ metricsSlot }: { metricsSlot?: ReactNode }) {
     }
 
     return () => {
+      if (idleTimer !== undefined) clearTimeout(idleTimer);
       st?.kill();
       window.removeEventListener("pointermove", onPointerMove);
       document.removeEventListener("visibilitychange", onVisibilityChange);
@@ -438,80 +445,97 @@ export function ScrollStoryStage({ metricsSlot }: { metricsSlot?: ReactNode }) {
               ref={s1SceneRef}
               src="/layers/s1-scene-3840.webp"
               alt="Vaulted nocturnal trading hall on Arc"
+              fetchPriority="high"
+              decoding="async"
               className="absolute inset-0 h-full w-full object-cover will-change-transform"
             />
-            {/* Ambient VEO floor pulse loop blended into the trading hall floor */}
-            <video
-              ref={videoRef}
-              autoPlay
-              loop
-              muted
-              playsInline
-              poster="/media/hero-poster.svg"
-              onCanPlay={(e) => {
-                setVideoReady(true);
-                const rm =
-                  new URLSearchParams(window.location.search).get("reducedMotion") === "1" ||
-                  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-                if (rm || currentProgressRef.current >= 0.29) {
-                  e.currentTarget.pause();
-                }
-              }}
-              onPlay={(e) => {
-                const rm =
-                  new URLSearchParams(window.location.search).get("reducedMotion") === "1" ||
-                  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-                if (rm || currentProgressRef.current >= 0.29) {
-                  e.currentTarget.pause();
-                }
-              }}
-              onError={() => setVideoReady(false)}
-              aria-hidden="true"
-              className={`absolute inset-0 h-full w-full object-cover mix-blend-screen transition-opacity duration-700 ${
-                videoReady ? "opacity-30" : "opacity-0"
-              }`}
-            >
-              <source src="/media/hero-loop.mp4" type="video/mp4" />
-            </video>
+            {/* Ambient VEO floor pulse loop — deferred until after initial paint so 2.5MB video never stalls LCP/JS */}
+            {mountVideo && (
+              <video
+                ref={videoRef}
+                autoPlay
+                loop
+                muted
+                playsInline
+                preload="metadata"
+                poster="/media/hero-poster.svg"
+                onCanPlay={(e) => {
+                  setVideoReady(true);
+                  const rm =
+                    new URLSearchParams(window.location.search).get("reducedMotion") === "1" ||
+                    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+                  if (rm || currentProgressRef.current >= 0.29) {
+                    e.currentTarget.pause();
+                  }
+                }}
+                onPlay={(e) => {
+                  const rm =
+                    new URLSearchParams(window.location.search).get("reducedMotion") === "1" ||
+                    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+                  if (rm || currentProgressRef.current >= 0.29) {
+                    e.currentTarget.pause();
+                  }
+                }}
+                onError={() => setVideoReady(false)}
+                aria-hidden="true"
+                className={`absolute inset-0 h-full w-full object-cover mix-blend-screen transition-opacity duration-700 ${
+                  videoReady ? "opacity-30" : "opacity-0"
+                }`}
+              >
+                <source src="/media/hero-loop.mp4" type="video/mp4" />
+              </video>
+            )}
 
             <img
               ref={s1MidRef}
               src="/layers/s1-mid-3840.webp"
               alt="Obsidian trading plinth midground"
+              decoding="async"
               className="pointer-events-none absolute inset-0 z-20 h-full w-full object-cover will-change-transform"
             />
             <img
               ref={s1NearRef}
               src="/layers/s1-near-3840.webp"
               alt="Foreground architectural glass fin"
+              decoding="async"
               className="pointer-events-none absolute inset-0 z-30 h-full w-full object-cover will-change-transform"
             />
           </div>
 
-          {/* SCENE 2: Agent Colosseum */}
+          {/* SCENE 2: Agent Colosseum (mounted after initial paint so 9x 4K offscreen layers don't block LCP) */}
           <div
             ref={s2WrapRef}
             className="invisible absolute inset-0 z-20"
             style={{ clipPath: "inset(0 0 0 100%)" }}
           >
-            <img
-              ref={s2SceneRef}
-              src="/layers/s2-scene-3840.webp"
-              alt="Circular nocturnal agent colosseum"
-              className="absolute inset-0 h-full w-full object-cover will-change-transform"
-            />
-            <img
-              ref={s2MidRef}
-              src="/layers/s2-mid-3840.webp"
-              alt="Stepped glass signal podium midground"
-              className="absolute inset-0 z-20 h-full w-full object-cover will-change-transform"
-            />
-            <img
-              ref={s2NearRef}
-              src="/layers/s2-near-3840.webp"
-              alt="Near-lens violet architectural frame"
-              className="absolute inset-0 z-30 h-full w-full object-cover will-change-transform"
-            />
+            {mountOffscreenScenes && (
+              <>
+                <img
+                  ref={s2SceneRef}
+                  src="/layers/s2-scene-3840.webp"
+                  alt="Circular nocturnal agent colosseum"
+                  decoding="async"
+                  fetchPriority="low"
+                  className="absolute inset-0 h-full w-full object-cover will-change-transform"
+                />
+                <img
+                  ref={s2MidRef}
+                  src="/layers/s2-mid-3840.webp"
+                  alt="Stepped glass signal podium midground"
+                  decoding="async"
+                  fetchPriority="low"
+                  className="absolute inset-0 z-20 h-full w-full object-cover will-change-transform"
+                />
+                <img
+                  ref={s2NearRef}
+                  src="/layers/s2-near-3840.webp"
+                  alt="Near-lens violet architectural frame"
+                  decoding="async"
+                  fetchPriority="low"
+                  className="absolute inset-0 z-30 h-full w-full object-cover will-change-transform"
+                />
+              </>
+            )}
           </div>
 
           {/* SCENE 3: Walrus Archive Vault */}
@@ -520,24 +544,34 @@ export function ScrollStoryStage({ metricsSlot }: { metricsSlot?: ReactNode }) {
             className="invisible absolute inset-0 z-30"
             style={{ clipPath: "inset(0 100% 0 0)" }}
           >
-            <img
-              ref={s3SceneRef}
-              src="/layers/s3-scene-3840.webp"
-              alt="Subterranean cryptographic Walrus proof vault"
-              className="absolute inset-0 h-full w-full object-cover will-change-transform"
-            />
-            <img
-              ref={s3MidRef}
-              src="/layers/s3-mid-3840.webp"
-              alt="Basalt and frosted glass attestation plinth"
-              className="absolute inset-0 z-20 h-full w-full object-cover will-change-transform"
-            />
-            <img
-              ref={s3NearRef}
-              src="/layers/s3-near-3840.webp"
-              alt="Near-lens basalt pier foreground"
-              className="absolute inset-0 z-30 h-full w-full object-cover will-change-transform"
-            />
+            {mountOffscreenScenes && (
+              <>
+                <img
+                  ref={s3SceneRef}
+                  src="/layers/s3-scene-3840.webp"
+                  alt="Subterranean cryptographic Walrus proof vault"
+                  decoding="async"
+                  fetchPriority="low"
+                  className="absolute inset-0 h-full w-full object-cover will-change-transform"
+                />
+                <img
+                  ref={s3MidRef}
+                  src="/layers/s3-mid-3840.webp"
+                  alt="Basalt and frosted glass attestation plinth"
+                  decoding="async"
+                  fetchPriority="low"
+                  className="absolute inset-0 z-20 h-full w-full object-cover will-change-transform"
+                />
+                <img
+                  ref={s3NearRef}
+                  src="/layers/s3-near-3840.webp"
+                  alt="Near-lens basalt pier foreground"
+                  decoding="async"
+                  fetchPriority="low"
+                  className="absolute inset-0 z-30 h-full w-full object-cover will-change-transform"
+                />
+              </>
+            )}
           </div>
 
           {/* SCENE 4: Observatory Finale */}
@@ -546,24 +580,34 @@ export function ScrollStoryStage({ metricsSlot }: { metricsSlot?: ReactNode }) {
             className="invisible absolute inset-0 z-40"
             style={{ clipPath: "inset(100% 0 0 0)" }}
           >
-            <img
-              ref={s4SceneRef}
-              src="/layers/s4-scene-3840.webp"
-              alt="Nocturnal glass observatory overlooking calm horizon"
-              className="absolute inset-0 h-full w-full object-cover will-change-transform"
-            />
-            <img
-              ref={s4MidRef}
-              src="/layers/s4-mid-3840.webp"
-              alt="Brushed anodized slate parapet midground"
-              className="absolute inset-0 z-20 h-full w-full object-cover will-change-transform"
-            />
-            <img
-              ref={s4NearRef}
-              src="/layers/s4-near-3840.webp"
-              alt="Near-lens glass mullion foreground"
-              className="absolute inset-0 z-30 h-full w-full object-cover will-change-transform"
-            />
+            {mountOffscreenScenes && (
+              <>
+                <img
+                  ref={s4SceneRef}
+                  src="/layers/s4-scene-3840.webp"
+                  alt="Nocturnal glass observatory overlooking calm horizon"
+                  decoding="async"
+                  fetchPriority="low"
+                  className="absolute inset-0 h-full w-full object-cover will-change-transform"
+                />
+                <img
+                  ref={s4MidRef}
+                  src="/layers/s4-mid-3840.webp"
+                  alt="Brushed anodized slate parapet midground"
+                  decoding="async"
+                  fetchPriority="low"
+                  className="absolute inset-0 z-20 h-full w-full object-cover will-change-transform"
+                />
+                <img
+                  ref={s4NearRef}
+                  src="/layers/s4-near-3840.webp"
+                  alt="Near-lens glass mullion foreground"
+                  decoding="async"
+                  fetchPriority="low"
+                  className="absolute inset-0 z-30 h-full w-full object-cover will-change-transform"
+                />
+              </>
+            )}
           </div>
         </div>
 

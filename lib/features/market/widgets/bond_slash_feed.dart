@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import '../../../core/config.dart' show backendUrl;
 import '../../../core/theme/app_theme.dart';
+import '../../agent/widgets/agent_testnet_badge.dart';
 
 /// Bond/Slash live feed вЂ” shows AgentBond events from /api/agents/bonds.
 /// Displays: BOND POSTED, BOND RETURNED (green), BOND SLASHED (red).
@@ -64,6 +65,10 @@ class _BondSlashFeedState extends State<BondSlashFeed> {
       clipBehavior: Clip.antiAlias,
       child: Column(
         children: [
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 6),
+            child: AgentTestnetBadge(),
+          ),
           Container(
             height: 28,
             padding: const EdgeInsets.symmetric(horizontal: 10),

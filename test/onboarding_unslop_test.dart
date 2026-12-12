@@ -63,7 +63,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('WELCOME TO PULS'), findsNothing);
-      expect(find.text('Swipe to trade'), findsOneWidget);
+      expect(find.text('Explore live markets'), findsOneWidget);
       expect(find.text('Fund wallet'), findsOneWidget);
       expect(find.text('Explore first'), findsOneWidget);
     });

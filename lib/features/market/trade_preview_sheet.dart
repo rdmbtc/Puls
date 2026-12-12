@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'pari/pari_markets_screen.dart';
 import '../../core/utils/analytics.dart';
 import '../../core/widgets/puls_snack.dart';
 
@@ -22,28 +23,34 @@ Future<void> showTradePreviewSheet({
   double? maxShares,
   String owner = 'user',
 }) {
-  // Pre-deploy the market on trade intent (the moment this sheet opens) вЂ” only
-  // when actually about to trade, so browsing costs nothing. The deploy
-  // overlaps amount entry, so the buy/sell skips the cold on-chain deploy and
-  // confirms in ~2-3s. No-op if the market is already deployed.
-  if (market.contractAddress == null || market.contractAddress!.isEmpty) {
-    WalletServiceScope.of(context).prewarmMarket(
-        market.slug, market.deadline.millisecondsSinceEpoch ~/ 1000);
-  }
-  return PulsSheet.show<void>(
-    context,
-    builder: (_) => TradePreviewSheet(
-      market: market,
-      side: side,
-      initialIsBuy: initialIsBuy,
-      maxShares: maxShares,
-      owner: owner,
+  return Navigator.of(context).push<void>(MaterialPageRoute(
+    builder: (_) => PariMarketsScreen(
+      initialMarketQuestion: market.question,
+      initialIsYes: side == MarketSide.yes,
     ),
-  );
+  ));
 }
 
-class TradePreviewSheet extends StatefulWidget {
-  const TradePreviewSheet({
+class TradePreviewSheet extends StatelessWidget {
+  const TradePreviewSheet({required this.market, required this.side, this.initialIsBuy = true,
+    this.maxShares, this.owner = 'user', super.key});
+  final Market market;
+  final MarketSide side;
+  final bool initialIsBuy;
+  final double? maxShares;
+  final String owner;
+  @override
+  Widget build(BuildContext context) => LegacyTradePreviewSheet(
+        market: market,
+        side: side,
+        initialIsBuy: initialIsBuy,
+        maxShares: maxShares,
+        owner: owner,
+      );
+}
+
+class LegacyTradePreviewSheet extends StatefulWidget {
+  const LegacyTradePreviewSheet({
     required this.market,
     required this.side,
     this.initialIsBuy = true,
@@ -60,10 +67,10 @@ class TradePreviewSheet extends StatefulWidget {
   final String owner;
 
   @override
-  State<TradePreviewSheet> createState() => _TradePreviewSheetState();
+  State<LegacyTradePreviewSheet> createState() => _LegacyTradePreviewSheetState();
 }
 
-class _TradePreviewSheetState extends State<TradePreviewSheet> {
+class _LegacyTradePreviewSheetState extends State<LegacyTradePreviewSheet> {
   late final TextEditingController _ctrl;
   late bool _isBuy;
   double _amount = 50;

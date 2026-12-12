@@ -26,7 +26,7 @@ const FAQ_ITEMS = [
   },
   {
     q: "Is Puls real money?",
-    a: "It runs on Arc Testnet with testnet USDC. Trades, nanopayments, and Walrus proofs are real on-chain transactions with sub-second settlement, with nothing at financial risk while you test.",
+    a: "The agent economy runs on Arc Testnet (5042002) with test USDC. New storage records use Sui Mainnet + Walrus Mainnet; historical receipts show their recorded networks. Arc Mainnet (5042) has a separate market factory deployment.",
   },
 ];
 

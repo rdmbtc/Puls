@@ -70,5 +70,10 @@ void main() {
         'https://puls-api.mercenta.xyz/api/image-proxy?url=https%3A%2F%2Fexample.com%2Fpath%3Ffoo%3Dbar%26baz%3D123%23header',
       );
     });
+    test('does not proxy non-HTTP strings such as emoji placeholders', () {
+      expect(proxifyImageUrl('💠'), '');
+      expect(proxifyImageUrl('🌠'), '');
+      expect(proxifyImageUrl('🪐'), '');
+    });
   });
 }

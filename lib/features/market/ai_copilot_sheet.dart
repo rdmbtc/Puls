@@ -1,13 +1,13 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:animate_do/animate_do.dart';
-import '../../core/utils/kv_store.dart' show kvGet;
 import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 import '../../app/puls_app.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/shimmer_text.dart';
 import '../../core/widgets/puls_sheet.dart';
+import '../../core/auth_headers.dart' show readValidDirectAuthToken;
 import '../../core/config.dart' show backendUrl;
 import '../../data/models/market.dart';
 import 'trade_preview_sheet.dart';
@@ -66,17 +66,7 @@ class _AiCopilotSheetState extends State<AiCopilotSheet> {
     super.dispose();
   }
 
-  String _directToken() {
-    try {
-      final raw = kvGet('direct_auth');
-      if (raw != null && raw.isNotEmpty) {
-        final saved = jsonDecode(raw) as Map<String, dynamic>?;
-        final token = saved?['token'] as String?;
-        if (token != null && token.isNotEmpty) return token;
-      }
-    } catch (_) {}
-    return '';
-  }
+  String _directToken() => readValidDirectAuthToken() ?? '';
 
   Future<void> _send(String text) async {
     final uid = WalletServiceScope.of(context).state.userId;

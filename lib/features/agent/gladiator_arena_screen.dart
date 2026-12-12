@@ -8,6 +8,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/widgets/puls_button.dart';
 import '../../core/widgets/tab_visibility.dart';
 import '../../core/widgets/tactile.dart';
+import 'widgets/agent_testnet_badge.dart';
 
 /// ── AI Gladiator Arena ─────────────────────────────────────────────────────
 ///
@@ -280,6 +281,11 @@ class _GladiatorArenaScreenState extends State<GladiatorArenaScreen>
                   child: ListView(
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
                     children: [
+                      const Align(
+                        alignment: Alignment.centerLeft,
+                        child: AgentTestnetBadge(),
+                      ),
+                      const SizedBox(height: 10),
                       _tournamentHeader(t),
                       const SizedBox(height: 16),
                       _leaderboardTrack(t),

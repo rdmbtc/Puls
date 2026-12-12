@@ -72,6 +72,14 @@ class Market {
   final double pulsVolume;
   final int commentsCount;
 
+  /// Artwork must describe the market it accompanies. The Polymarket feed has
+  /// shipped Minions artwork for the Angry Birds Movie 3 market; until that
+  /// source mapping is corrected, use Puls's category fallback for this item.
+  String get displayImageUrl {
+    if (question.toLowerCase().contains('angry birds movie 3')) return '';
+    return imageUrl;
+  }
+
   bool get trendIsPositive => trend >= 0;
 
   /// Agent-created markets live in their own "AI Agents" category instead of

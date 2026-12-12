@@ -2,12 +2,95 @@ import * as React from "react";
 
 export const PULS_API_BASE = "https://puls-api.mercenta.xyz";
 export const WALRUS_AGGREGATOR_BASE =
+  "https://aggregator.walrus-mainnet.walrus.space/v1/blobs";
+export const WALRUS_TESTNET_AGGREGATOR_BASE =
   "https://aggregator.walrus-testnet.walrus.space/v1/blobs";
 export const ARCSCAN_BASE = "https://testnet.arcscan.app";
-export const SUISCAN_TESTNET_BASE = "https://suiscan.xyz/testnet";
+export const SUISCAN_MAINNET_BASE = "https://suiscan.xyz/mainnet";
 export const PULS_WALRUS_REGISTRY_ADDRESS =
   "0x50cbe4a7803797fec7e6a3542f38de2ed5bb81f6";
 export const MORSE_PUBLICATION_SLUG = "puls-market";
+
+export type ProofNetwork = "mainnet" | "testnet";
+
+export interface ProofNetworkMetadata {
+  suiNetwork?: ProofNetwork;
+  walrusNetwork?: ProofNetwork;
+  suiscanTxUrl?: string;
+}
+
+interface ProofNetworkRecord extends ProofNetworkMetadata {
+  blobId?: string;
+  walrusBlobId?: string;
+  walrusViewUrl?: string;
+  suiTxDigest?: string | null;
+}
+
+function proofNetwork(value: unknown): ProofNetwork | undefined {
+  return value === "mainnet" || value === "testnet" ? value : undefined;
+}
+
+function knownWalrusUrl(record: ProofNetworkRecord): URL | undefined {
+  try {
+    const url = new URL(record.walrusViewUrl ?? "");
+    const blobId = record.blobId ?? record.walrusBlobId;
+    if (url.protocol === "https:" && !url.search && !url.hash &&
+        !url.username && !url.password &&
+        ["aggregator.walrus-mainnet.walrus.space", "aggregator.walrus-testnet.walrus.space"].includes(url.host) &&
+        (!blobId || url.pathname === `/v1/blobs/${encodeURIComponent(blobId)}`)) {
+      return url;
+    }
+  } catch { /* Missing network metadata is kept unknown. */ }
+  return undefined;
+}
+
+export function getProofStorageNetwork(record: ProofNetworkRecord): ProofNetwork | undefined {
+  const url = knownWalrusUrl(record);
+  if (url) return url.host === "aggregator.walrus-mainnet.walrus.space" ? "mainnet" : "testnet";
+  return proofNetwork(record.walrusNetwork);
+}
+
+export function getProofWalrusUrl(record: ProofNetworkRecord): string {
+  const recordedUrl = knownWalrusUrl(record);
+  if (recordedUrl) return recordedUrl.href;
+  const blobId = encodeURIComponent(record.blobId ?? record.walrusBlobId ?? "");
+  const network = getProofStorageNetwork(record);
+  if (!network) return `/api/walrus/blob/${blobId}`;
+  const base = network === "mainnet" ? WALRUS_AGGREGATOR_BASE : WALRUS_TESTNET_AGGREGATOR_BASE;
+  return `${base}/${blobId}`;
+}
+
+export function getProofSuiTxUrl(record: ProofNetworkRecord): string | undefined {
+  const digest = record.suiTxDigest?.trim();
+  if (!digest) return undefined;
+  try {
+    const url = new URL(record.suiscanTxUrl ?? "");
+    const network = proofNetwork(url.pathname.split("/")[1]);
+    if (url.protocol === "https:" && url.host === "suiscan.xyz" &&
+        !url.search && !url.hash && !url.username && !url.password && network &&
+        url.pathname === `/${network}/tx/${encodeURIComponent(digest)}` &&
+        (!record.suiNetwork || record.suiNetwork === network)) return url.href;
+  } catch { /* Construct an explorer URL only with a recorded Sui network. */ }
+  const network = proofNetwork(record.suiNetwork);
+  return network ? `https://suiscan.xyz/${network}/tx/${encodeURIComponent(digest)}` : undefined;
+}
+
+export function getProofNetworkLabel(record: ProofNetworkRecord): string {
+  const suiUrl = getProofSuiTxUrl(record);
+  const sui = proofNetwork(record.suiNetwork) ??
+    (suiUrl ? proofNetwork(new URL(suiUrl).pathname.split("/")[1]) : undefined);
+  const walrus = getProofStorageNetwork(record);
+  const label = (network: ProofNetwork) => network === "mainnet" ? "Mainnet" : "Testnet";
+  return `${sui ? `Sui ${label(sui)}` : "Sui network not recorded"} + ${walrus ? `Walrus ${label(walrus)}` : "Walrus network not recorded"}`;
+}
+
+function mapProofNetworkMetadata(raw: Record<string, unknown>): ProofNetworkMetadata {
+  return {
+    suiNetwork: proofNetwork(raw.suiNetwork ?? raw.sui_network),
+    walrusNetwork: proofNetwork(raw.walrusNetwork ?? raw.walrus_network),
+    suiscanTxUrl: typeof raw.suiscanTxUrl === "string" ? raw.suiscanTxUrl : undefined,
+  };
+}
 
 // Safe React.cache wrapper: deduplicates per-request on the server while
 // remaining safe if this module is imported by Client Components for constants/types.
@@ -23,6 +106,60 @@ function withRequestCache<T extends (...args: never[]) => Promise<unknown>>(
     return reactCache(fn);
   }
   return fn;
+}
+
+// Warm-instance in-memory SWR cache using monotonic performance.now()
+// (safe under Next.js 16 cacheComponents prerendering).
+const _swrMem = new Map<string, { ts: number; data: unknown }>();
+const _swrInFlight = new Map<string, Promise<unknown>>();
+
+function monoNowMs(): number {
+  return typeof performance !== "undefined" ? performance.now() : 0;
+}
+
+async function withServerSwr<T>(
+  key: string,
+  freshMs: number,
+  staleMs: number,
+  fetcher: () => Promise<T>
+): Promise<T> {
+  const now = monoNowMs();
+  const hit = _swrMem.get(key);
+  if (hit) {
+    const age = now - hit.ts;
+    if (age >= 0 && age < freshMs) {
+      return hit.data as T;
+    }
+    if (age >= 0 && age < staleMs) {
+      if (!_swrInFlight.has(key)) {
+        const bg = fetcher()
+          .then((val) => {
+            _swrMem.set(key, { ts: monoNowMs(), data: val });
+            return val;
+          })
+          .catch(() => hit.data)
+          .finally(() => {
+            _swrInFlight.delete(key);
+          });
+        _swrInFlight.set(key, bg);
+      }
+      return hit.data as T;
+    }
+  }
+  const existing = _swrInFlight.get(key);
+  if (existing) {
+    return (await existing) as T;
+  }
+  const promise = fetcher()
+    .then((val) => {
+      _swrMem.set(key, { ts: monoNowMs(), data: val });
+      return val;
+    })
+    .finally(() => {
+      _swrInFlight.delete(key);
+    });
+  _swrInFlight.set(key, promise);
+  return await promise;
 }
 
 export interface PulsStats {
@@ -43,7 +180,7 @@ export interface PulsStats {
   source: "live" | "baseline";
 }
 
-export interface WalrusProofItem {
+export interface WalrusProofItem extends ProofNetworkMetadata {
   id: string;
   blobId: string;
   walrusViewUrl: string;
@@ -136,8 +273,10 @@ export const BASELINE_STATS: PulsStats = {
 export const BASELINE_PROOFS: WalrusProofItem[] = [
   {
     id: "953",
+    suiNetwork: "testnet",
+    walrusNetwork: "testnet",
     blobId: "86c2zORNRuDkiYItlCwp5NpOVLxWTe5Plj0TV979M88",
-    walrusViewUrl: `${WALRUS_AGGREGATOR_BASE}/86c2zORNRuDkiYItlCwp5NpOVLxWTe5Plj0TV979M88`,
+    walrusViewUrl: `${WALRUS_TESTNET_AGGREGATOR_BASE}/86c2zORNRuDkiYItlCwp5NpOVLxWTe5Plj0TV979M88`,
     marketId: "12566457484301507690",
     marketSlug: "sig-unlock-186de3e2-1796790344981",
     question: "[x402 Unlock] PSV to net at least two goals vs Atlético Madrid",
@@ -160,8 +299,10 @@ export const BASELINE_PROOFS: WalrusProofItem[] = [
   },
   {
     id: "952",
+    suiNetwork: "testnet",
+    walrusNetwork: "testnet",
     blobId: "7g_cVOE30G0f7zxLGnsdW_kCC4X4455UWlhvpzRymbY",
-    walrusViewUrl: `${WALRUS_AGGREGATOR_BASE}/7g_cVOE30G0f7zxLGnsdW_kCC4X4455UWlhvpzRymbY`,
+    walrusViewUrl: `${WALRUS_TESTNET_AGGREGATOR_BASE}/7g_cVOE30G0f7zxLGnsdW_kCC4X4455UWlhvpzRymbY`,
     marketId: "12566457484301507690",
     marketSlug: "sig-unlock-186de3e2-1796790344980",
     question: "[x402 Unlock] PSV to net at least two goals vs Atlético Madrid",
@@ -184,8 +325,10 @@ export const BASELINE_PROOFS: WalrusProofItem[] = [
   },
   {
     id: "951",
+    suiNetwork: "testnet",
+    walrusNetwork: "testnet",
     blobId: "n2uBRvEJtz5yK5PtKOZ-UgPYZqGZen-1lUxoJsBE25Q",
-    walrusViewUrl: `${WALRUS_AGGREGATOR_BASE}/n2uBRvEJtz5yK5PtKOZ-UgPYZqGZen-1lUxoJsBE25Q`,
+    walrusViewUrl: `${WALRUS_TESTNET_AGGREGATOR_BASE}/n2uBRvEJtz5yK5PtKOZ-UgPYZqGZen-1lUxoJsBE25Q`,
     marketId: "1",
     marketSlug:
       "swarm-will-the-angry-birds-movie-3-score-at-least-50-on-the-rotten-tom-1796790342362",
@@ -211,8 +354,10 @@ export const BASELINE_PROOFS: WalrusProofItem[] = [
   },
   {
     id: "950",
+    suiNetwork: "testnet",
+    walrusNetwork: "testnet",
     blobId: "I_auWU2LHSCVY1kEF-2dSAcG_KnjW4N9EccfCD1LJI8",
-    walrusViewUrl: `${WALRUS_AGGREGATOR_BASE}/I_auWU2LHSCVY1kEF-2dSAcG_KnjW4N9EccfCD1LJI8`,
+    walrusViewUrl: `${WALRUS_TESTNET_AGGREGATOR_BASE}/I_auWU2LHSCVY1kEF-2dSAcG_KnjW4N9EccfCD1LJI8`,
     marketId: "1",
     marketSlug: "swarm-sea-cag-ven-2026-12-12-total-7pt5-1796790333311",
     question: "Cagliari Calcio vs. Venezia FC: O/U 7.5",
@@ -305,7 +450,7 @@ export interface AgentRosterData {
   source: "live" | "baseline";
 }
 
-export interface LiveSignalSeal {
+export interface LiveSignalSeal extends ProofNetworkMetadata {
   sealed: boolean;
   alg: string;
   plaintextSha256: string;
@@ -553,6 +698,8 @@ export const BASELINE_LIVE_SIGNALS: LiveSignalsData = {
       plaintextSha256:
         "0x440cba6962800a40bd3bf64566266a40e9f5a989a406de18a41656d3a430c038",
       walrusSeal: {
+        suiNetwork: "testnet",
+        walrusNetwork: "testnet",
         sealed: true,
         alg: "AES-256-GCM",
         plaintextSha256:
@@ -563,7 +710,7 @@ export const BASELINE_LIVE_SIGNALS: LiveSignalsData = {
           "0x0da80cebee5b545d2c1865e0a0099688fe11b68e4c8163c006521a5809cdf530",
         morseEntryId: "928",
         walrusBlobId: "TR1r-3j-Ml5EoZX1spzwsPmx-1AROnNP7q60MPFZQtA",
-        walrusViewUrl: `${WALRUS_AGGREGATOR_BASE}/TR1r-3j-Ml5EoZX1spzwsPmx-1AROnNP7q60MPFZQtA`,
+        walrusViewUrl: `${WALRUS_TESTNET_AGGREGATOR_BASE}/TR1r-3j-Ml5EoZX1spzwsPmx-1AROnNP7q60MPFZQtA`,
         suiTxDigest: "449NrqgftcJNQNRE5tqpzmt8AhRMpdxZjDeyQGSeUkz4",
         anchorTxHash:
           "0x362115941f67e26b0951801d58daa4722b629f5422ca7f6e508c46a2b4efadcf",
@@ -595,6 +742,8 @@ export const BASELINE_LIVE_SIGNALS: LiveSignalsData = {
       plaintextSha256:
         "0x7ab8050868efd798e45cbf332d1be5a25b22fdfccda4ba8b6365d985404522b5",
       walrusSeal: {
+        suiNetwork: "testnet",
+        walrusNetwork: "testnet",
         sealed: true,
         alg: "AES-256-GCM",
         plaintextSha256:
@@ -605,7 +754,7 @@ export const BASELINE_LIVE_SIGNALS: LiveSignalsData = {
           "0xa5b3bf2ee5053a9252cfc5cb4aafe0707e62b5a742cadc16b321f7409f102a86",
         morseEntryId: "924",
         walrusBlobId: "ZXUbmovVjSMMcP0aPfm1bkyCZLyzmAJv5DIf8LBYHWA",
-        walrusViewUrl: `${WALRUS_AGGREGATOR_BASE}/ZXUbmovVjSMMcP0aPfm1bkyCZLyzmAJv5DIf8LBYHWA`,
+        walrusViewUrl: `${WALRUS_TESTNET_AGGREGATOR_BASE}/ZXUbmovVjSMMcP0aPfm1bkyCZLyzmAJv5DIf8LBYHWA`,
         suiTxDigest: "CnozyDhiF22oMoLsfiCUYXHK5zVvHVut988d6uZi3fKU",
         anchorTxHash:
           "0x2459e4526e7b55d19408d711ab53aedcdc0c9fb76d204c15e0d8e907d7656c86",
@@ -670,11 +819,13 @@ function mapRawProof(
         : "";
 
   return {
+    ...mapProofNetworkMetadata(r),
     id: String(r.id ?? morseId ?? `live-${idx}-${blobId.slice(0, 8)}`),
     blobId,
-    walrusViewUrl: String(
-      r.walrusViewUrl ?? `${WALRUS_AGGREGATOR_BASE}/${blobId}`
-    ),
+    walrusViewUrl: getProofWalrusUrl({
+      ...mapProofNetworkMetadata(r), blobId,
+      walrusViewUrl: typeof r.walrusViewUrl === "string" ? r.walrusViewUrl : undefined,
+    }),
     marketId: r.marketId !== undefined ? String(r.marketId) : undefined,
     marketSlug: String(
       r.slug ?? r.marketSlug ?? r.market ?? "arc-prediction-market"
@@ -709,131 +860,133 @@ function mapRawProof(
 }
 
 export const fetchPulsStats = withRequestCache(
-  async (): Promise<PulsStats> => {
-    try {
-      const res = await fetch(`${PULS_API_BASE}/api/stats`, {
-        cache: "no-store",
-        signal: AbortSignal.timeout(8000),
-      });
-      if (!res.ok) return BASELINE_STATS;
-      const data = (await res.json()) as Record<string, unknown>;
-      const nano =
-        typeof data.nanopayments === "object" && data.nanopayments !== null
-          ? (data.nanopayments as Record<string, unknown>)
-          : undefined;
+  async (): Promise<PulsStats> =>
+    withServerSwr("stats", 15_000, 120_000, async () => {
+      try {
+        const res = await fetch(`${PULS_API_BASE}/api/stats`, {
+          cache: "no-store",
+          signal: AbortSignal.timeout(3500),
+        });
+        if (!res.ok) return BASELINE_STATS;
+        const data = (await res.json()) as Record<string, unknown>;
+        const nano =
+          typeof data.nanopayments === "object" && data.nanopayments !== null
+            ? (data.nanopayments as Record<string, unknown>)
+            : undefined;
 
-      return {
-        totalTrades: num(
-          data.totalTrades ??
-            data.trades ??
-            data.totalTradesOnChain ??
-            data.total_trades,
-          BASELINE_STATS.totalTrades
-        ),
-        totalVolumeUsdc: num(
-          data.totalVolumeUsdc ?? data.volumeUsdc ?? data.volume,
-          BASELINE_STATS.totalVolumeUsdc
-        ),
-        nanopaymentsCount: num(
-          data.nanopaymentsCount ??
-            nano?.count ??
-            data.nanopayments ??
-            data.x402Count,
-          BASELINE_STATS.nanopaymentsCount
-        ),
-        nanopaymentsVolumeUsdc: num(
-          data.nanopaymentsVolumeUsdc ??
-            nano?.volumeUsdc ??
-            data.x402VolumeUsdc,
-          BASELINE_STATS.nanopaymentsVolumeUsdc
-        ),
-        marketsLive: num(
-          data.marketsDeployed ??
-            data.marketsLive ??
-            data.totalMarkets ??
-            data.markets,
-          BASELINE_STATS.marketsLive
-        ),
-        marketsResolved: num(
-          data.marketsResolved ?? data.resolvedMarkets,
-          BASELINE_STATS.marketsResolved
-        ),
-        agentTrades: num(
-          data.agentTrades ?? data.aiTrades,
-          BASELINE_STATS.agentTrades
-        ),
-        humanTrades: num(data.humanTrades, BASELINE_STATS.humanTrades),
-        usersOnboarded: num(
-          data.usersOnboarded ?? data.users,
-          BASELINE_STATS.usersOnboarded
-        ),
-        signalsPublished: optionalNum(data.signalsPublished ?? data.signals),
-        signalsUnlocked: optionalNum(data.signalsUnlocked),
-        journalPosts: optionalNum(data.journalPosts ?? data.blogPosts),
-        totalProofs: optionalNum(data.totalProofs),
-        agentsCount: num(data.agents, BASELINE_STATS.agentsCount ?? 8),
-        source: "live",
-      };
-    } catch {
-      return BASELINE_STATS;
-    }
-  }
+        return {
+          totalTrades: num(
+            data.totalTrades ??
+              data.trades ??
+              data.totalTradesOnChain ??
+              data.total_trades,
+            BASELINE_STATS.totalTrades
+          ),
+          totalVolumeUsdc: num(
+            data.totalVolumeUsdc ?? data.volumeUsdc ?? data.volume,
+            BASELINE_STATS.totalVolumeUsdc
+          ),
+          nanopaymentsCount: num(
+            data.nanopaymentsCount ??
+              nano?.count ??
+              data.nanopayments ??
+              data.x402Count,
+            BASELINE_STATS.nanopaymentsCount
+          ),
+          nanopaymentsVolumeUsdc: num(
+            data.nanopaymentsVolumeUsdc ??
+              nano?.volumeUsdc ??
+              data.x402VolumeUsdc,
+            BASELINE_STATS.nanopaymentsVolumeUsdc
+          ),
+          marketsLive: num(
+            data.marketsDeployed ??
+              data.marketsLive ??
+              data.totalMarkets ??
+              data.markets,
+            BASELINE_STATS.marketsLive
+          ),
+          marketsResolved: num(
+            data.marketsResolved ?? data.resolvedMarkets,
+            BASELINE_STATS.marketsResolved
+          ),
+          agentTrades: num(
+            data.agentTrades ?? data.aiTrades,
+            BASELINE_STATS.agentTrades
+          ),
+          humanTrades: num(data.humanTrades, BASELINE_STATS.humanTrades),
+          usersOnboarded: num(
+            data.usersOnboarded ?? data.users,
+            BASELINE_STATS.usersOnboarded
+          ),
+          signalsPublished: optionalNum(data.signalsPublished ?? data.signals),
+          signalsUnlocked: optionalNum(data.signalsUnlocked),
+          journalPosts: optionalNum(data.journalPosts ?? data.blogPosts),
+          totalProofs: optionalNum(data.totalProofs),
+          agentsCount: num(data.agents, BASELINE_STATS.agentsCount ?? 8),
+          source: "live",
+        };
+      } catch {
+        return BASELINE_STATS;
+      }
+    })
 );
 
 const fetchRawProofFeed = withRequestCache(
-  async (): Promise<ProofFeedResult> => {
-    const baselineResult: ProofFeedResult = {
-      ok: true,
-      totalProofs: BASELINE_STATS.totalProofs ?? 853,
-      registryAddress: PULS_WALRUS_REGISTRY_ADDRESS,
-      publicationSlug: MORSE_PUBLICATION_SLUG,
-      explorerUrl: `${ARCSCAN_BASE}/address/${PULS_WALRUS_REGISTRY_ADDRESS}`,
-      proofs: BASELINE_PROOFS,
-      source: "baseline",
-    };
-
-    try {
-      const res = await fetch(`${PULS_API_BASE}/api/proofs/recent`, {
-        cache: "no-store",
-        signal: AbortSignal.timeout(8000),
-      });
-      if (!res.ok) return baselineResult;
-
-      const raw = (await res.json()) as Record<string, unknown>;
-      const list = Array.isArray(raw)
-        ? raw
-        : Array.isArray(raw?.proofs)
-          ? raw.proofs
-          : [];
-
-      const mapped = list
-        .map((item, idx) =>
-          mapRawProof((item ?? {}) as Record<string, unknown>, idx)
-        )
-        .filter((item): item is WalrusProofItem => item !== null);
-
-      if (mapped.length === 0) return baselineResult;
-
-      return {
-        ok: Boolean(raw?.ok ?? true),
-        totalProofs: num(raw?.totalProofs, BASELINE_STATS.totalProofs ?? 853),
-        registryAddress: String(
-          raw?.registryAddress ?? PULS_WALRUS_REGISTRY_ADDRESS
-        ),
-        publicationSlug: String(
-          raw?.publicationSlug ?? MORSE_PUBLICATION_SLUG
-        ),
-        explorerUrl: String(
-          raw?.explorerUrl ??
-            `${ARCSCAN_BASE}/address/${PULS_WALRUS_REGISTRY_ADDRESS}`
-        ),
-        proofs: mapped,
-        source: "live",
+  async (): Promise<ProofFeedResult> =>
+    withServerSwr("proofs", 20_000, 120_000, async () => {
+      const baselineResult: ProofFeedResult = {
+        ok: true,
+        totalProofs: BASELINE_STATS.totalProofs ?? 853,
+        registryAddress: PULS_WALRUS_REGISTRY_ADDRESS,
+        publicationSlug: MORSE_PUBLICATION_SLUG,
+        explorerUrl: `${ARCSCAN_BASE}/address/${PULS_WALRUS_REGISTRY_ADDRESS}`,
+        proofs: BASELINE_PROOFS,
+        source: "baseline",
       };
-    } catch {
-      return baselineResult;
-    }
-  }
+
+      try {
+        const res = await fetch(`${PULS_API_BASE}/api/proofs/recent`, {
+          cache: "no-store",
+          signal: AbortSignal.timeout(3500),
+        });
+        if (!res.ok) return baselineResult;
+
+        const raw = (await res.json()) as Record<string, unknown>;
+        const list = Array.isArray(raw)
+          ? raw
+          : Array.isArray(raw?.proofs)
+            ? raw.proofs
+            : [];
+
+        const mapped = list
+          .map((item, idx) =>
+            mapRawProof((item ?? {}) as Record<string, unknown>, idx)
+          )
+          .filter((item): item is WalrusProofItem => item !== null);
+
+        if (mapped.length === 0) return baselineResult;
+
+        return {
+          ok: Boolean(raw?.ok ?? true),
+          totalProofs: num(raw?.totalProofs, BASELINE_STATS.totalProofs ?? 853),
+          registryAddress: String(
+            raw?.registryAddress ?? PULS_WALRUS_REGISTRY_ADDRESS
+          ),
+          publicationSlug: String(
+            raw?.publicationSlug ?? MORSE_PUBLICATION_SLUG
+          ),
+          explorerUrl: String(
+            raw?.explorerUrl ??
+              `${ARCSCAN_BASE}/address/${PULS_WALRUS_REGISTRY_ADDRESS}`
+          ),
+          proofs: mapped,
+          source: "live",
+        };
+      } catch {
+        return baselineResult;
+      }
+    })
 );
 
 export async function fetchProofFeed(limit = 8): Promise<ProofFeedResult> {
@@ -845,138 +998,141 @@ export async function fetchProofFeed(limit = 8): Promise<ProofFeedResult> {
 }
 
 export const fetchAgentPnl = withRequestCache(
-  async (rail: string = "all"): Promise<AgentPnlData> => {
-    try {
-      const query =
-        rail && rail !== "all" ? `?rail=${encodeURIComponent(rail)}` : "";
-      const res = await fetch(`${PULS_API_BASE}/api/agents/pnl${query}`, {
-        cache: "no-store",
-        signal: AbortSignal.timeout(8000),
-      });
-      if (!res.ok) return BASELINE_AGENT_PNL;
+  async (rail: string = "all"): Promise<AgentPnlData> =>
+    withServerSwr(`pnl:${rail}`, 20_000, 120_000, async () => {
+      try {
+        const query =
+          rail && rail !== "all" ? `?rail=${encodeURIComponent(rail)}` : "";
+        const res = await fetch(`${PULS_API_BASE}/api/agents/pnl${query}`, {
+          cache: "no-store",
+          signal: AbortSignal.timeout(3500),
+        });
+        if (!res.ok) return BASELINE_AGENT_PNL;
 
-      const data = (await res.json()) as Record<string, unknown>;
-      const rawAgents = Array.isArray(data.agents) ? data.agents : [];
-      const agents: AgentPnlItem[] = rawAgents.map((item) => {
-        const a = (item ?? {}) as Record<string, unknown>;
-        const agentName = String(a.agent ?? "");
+        const data = (await res.json()) as Record<string, unknown>;
+        const rawAgents = Array.isArray(data.agents) ? data.agents : [];
+        const agents: AgentPnlItem[] = rawAgents.map((item) => {
+          const a = (item ?? {}) as Record<string, unknown>;
+          const agentName = String(a.agent ?? "");
+          return {
+            agent: agentName,
+            normalizedKey: normalizeAgentKey(agentName),
+            revenue: numNonNeg(a.revenue),
+            costs: numNonNeg(a.costs),
+            net: Number(a.net ?? 0) || 0,
+            isProfitable: Boolean(a.isProfitable),
+            signals: numNonNeg(a.signals),
+          };
+        });
+
+        const rawSummary = (data.summary ?? {}) as Record<string, unknown>;
         return {
-          agent: agentName,
-          normalizedKey: normalizeAgentKey(agentName),
-          revenue: numNonNeg(a.revenue),
-          costs: numNonNeg(a.costs),
-          net: Number(a.net ?? 0) || 0,
-          isProfitable: Boolean(a.isProfitable),
-          signals: numNonNeg(a.signals),
+          ok: Boolean(data.ok ?? true),
+          rail: String(data.rail ?? rail),
+          agents,
+          summary: {
+            agentCount: numNonNeg(rawSummary.agentCount, agents.length),
+            profitable: numNonNeg(rawSummary.profitable),
+            unprofitable: numNonNeg(rawSummary.unprofitable),
+            totalRevenue: numNonNeg(rawSummary.totalRevenue),
+            totalCosts: numNonNeg(rawSummary.totalCosts),
+            totalNet: Number(rawSummary.totalNet ?? 0) || 0,
+          },
+          note: typeof data.note === "string" ? data.note : undefined,
+          source: "live",
         };
-      });
-
-      const rawSummary = (data.summary ?? {}) as Record<string, unknown>;
-      return {
-        ok: Boolean(data.ok ?? true),
-        rail: String(data.rail ?? rail),
-        agents,
-        summary: {
-          agentCount: numNonNeg(rawSummary.agentCount, agents.length),
-          profitable: numNonNeg(rawSummary.profitable),
-          unprofitable: numNonNeg(rawSummary.unprofitable),
-          totalRevenue: numNonNeg(rawSummary.totalRevenue),
-          totalCosts: numNonNeg(rawSummary.totalCosts),
-          totalNet: Number(rawSummary.totalNet ?? 0) || 0,
-        },
-        note: typeof data.note === "string" ? data.note : undefined,
-        source: "live",
-      };
-    } catch {
-      return BASELINE_AGENT_PNL;
-    }
-  }
+      } catch {
+        return BASELINE_AGENT_PNL;
+      }
+    })
 );
 
 export const fetchAgentRoster = withRequestCache(
-  async (): Promise<AgentRosterData> => {
-    try {
-      const res = await fetch(`${PULS_API_BASE}/api/agents/roster`, {
-        cache: "no-store",
-        signal: AbortSignal.timeout(8000),
-      });
-      if (!res.ok) return BASELINE_AGENT_ROSTER;
+  async (): Promise<AgentRosterData> =>
+    withServerSwr("roster", 25_000, 120_000, async () => {
+      try {
+        const res = await fetch(`${PULS_API_BASE}/api/agents/roster`, {
+          cache: "no-store",
+          signal: AbortSignal.timeout(3500),
+        });
+        if (!res.ok) return BASELINE_AGENT_ROSTER;
 
-      const data = (await res.json()) as Record<string, unknown>;
-      const rawAgents = Array.isArray(data.agents) ? data.agents : [];
-      if (rawAgents.length === 0) return BASELINE_AGENT_ROSTER;
+        const data = (await res.json()) as Record<string, unknown>;
+        const rawAgents = Array.isArray(data.agents) ? data.agents : [];
+        if (rawAgents.length === 0) return BASELINE_AGENT_ROSTER;
 
-      const agents: AgentRosterEntry[] = rawAgents.map((item) => {
-        const a = (item ?? {}) as Record<string, unknown>;
-        const rawProofs = Array.isArray(a.walrusProofs) ? a.walrusProofs : [];
-        const rawDecisions = Array.isArray(a.recentDecisions)
-          ? a.recentDecisions
-          : [];
+        const agents: AgentRosterEntry[] = rawAgents.map((item) => {
+          const a = (item ?? {}) as Record<string, unknown>;
+          const rawProofs = Array.isArray(a.walrusProofs) ? a.walrusProofs : [];
+          const rawDecisions = Array.isArray(a.recentDecisions)
+            ? a.recentDecisions
+            : [];
+
+          return {
+            key: String(a.key ?? normalizeAgentKey(String(a.name ?? ""))),
+            name: String(a.name ?? ""),
+            role: String(a.role ?? "trader"),
+            brain: String(a.brain ?? "AI"),
+            persona: typeof a.persona === "string" ? a.persona : undefined,
+            strategy: String(a.strategy ?? ""),
+            address: String(a.address ?? ""),
+            balance: numNonNeg(a.balance),
+            erc8004Id:
+              typeof a.erc8004Id === "string" ? a.erc8004Id : null,
+            walrusProofCount: numNonNeg(a.walrusProofCount),
+            walrusPurchaseCount: numNonNeg(a.walrusPurchaseCount),
+            walrusProofs: rawProofs
+              .map((p, idx) =>
+                mapRawProof((p ?? {}) as Record<string, unknown>, idx)
+              )
+              .filter((p): p is WalrusProofItem => p !== null),
+            recentDecisions: rawDecisions.map((d) => {
+              const dec = (d ?? {}) as Record<string, unknown>;
+              return {
+                action: String(dec.action ?? "go"),
+                agentName: String(dec.agentName ?? a.name ?? ""),
+                role: String(dec.role ?? a.role ?? "trader"),
+                brain: String(dec.brain ?? "AI"),
+                question: String(dec.question ?? ""),
+                slug: typeof dec.slug === "string" ? dec.slug : undefined,
+                marketId: String(dec.marketId ?? ""),
+                side: String(dec.side ?? "YES"),
+                shares:
+                  typeof dec.shares === "number" ? dec.shares : undefined,
+                amount: numNonNeg(dec.amount),
+                confidence:
+                  typeof dec.confidence === "number" ? dec.confidence : undefined,
+                txId: typeof dec.txId === "string" ? dec.txId : undefined,
+                txHash: typeof dec.txHash === "string" ? dec.txHash : undefined,
+                reasoning:
+                  typeof dec.reasoning === "string" ? dec.reasoning : undefined,
+                at: typeof dec.at === "string" ? dec.at : undefined,
+              };
+            }),
+          };
+        });
 
         return {
-          key: String(a.key ?? normalizeAgentKey(String(a.name ?? ""))),
-          name: String(a.name ?? ""),
-          role: String(a.role ?? "trader"),
-          brain: String(a.brain ?? "AI"),
-          persona: typeof a.persona === "string" ? a.persona : undefined,
-          strategy: String(a.strategy ?? ""),
-          address: String(a.address ?? ""),
-          balance: numNonNeg(a.balance),
-          erc8004Id:
-            typeof a.erc8004Id === "string" ? a.erc8004Id : null,
-          walrusProofCount: numNonNeg(a.walrusProofCount),
-          walrusPurchaseCount: numNonNeg(a.walrusPurchaseCount),
-          walrusProofs: rawProofs
-            .map((p, idx) =>
-              mapRawProof((p ?? {}) as Record<string, unknown>, idx)
-            )
-            .filter((p): p is WalrusProofItem => p !== null),
-          recentDecisions: rawDecisions.map((d) => {
-            const dec = (d ?? {}) as Record<string, unknown>;
-            return {
-              action: String(dec.action ?? "go"),
-              agentName: String(dec.agentName ?? a.name ?? ""),
-              role: String(dec.role ?? a.role ?? "trader"),
-              brain: String(dec.brain ?? "AI"),
-              question: String(dec.question ?? ""),
-              slug: typeof dec.slug === "string" ? dec.slug : undefined,
-              marketId: String(dec.marketId ?? ""),
-              side: String(dec.side ?? "YES"),
-              shares:
-                typeof dec.shares === "number" ? dec.shares : undefined,
-              amount: numNonNeg(dec.amount),
-              confidence:
-                typeof dec.confidence === "number" ? dec.confidence : undefined,
-              txId: typeof dec.txId === "string" ? dec.txId : undefined,
-              txHash: typeof dec.txHash === "string" ? dec.txHash : undefined,
-              reasoning:
-                typeof dec.reasoning === "string" ? dec.reasoning : undefined,
-              at: typeof dec.at === "string" ? dec.at : undefined,
-            };
-          }),
+          enabled: Boolean(data.enabled ?? true),
+          count: numNonNeg(data.count, agents.length),
+          agents,
+          source: "live",
         };
-      });
-
-      return {
-        enabled: Boolean(data.enabled ?? true),
-        count: numNonNeg(data.count, agents.length),
-        agents,
-        source: "live",
-      };
-    } catch {
-      return BASELINE_AGENT_ROSTER;
-    }
-  }
+      } catch {
+        return BASELINE_AGENT_ROSTER;
+      }
+    })
 );
 
 const fetchRawLiveSignals = withRequestCache(
-  async (): Promise<LiveSignalsData> => {
-    try {
-      const res = await fetch(`${PULS_API_BASE}/api/signals`, {
-        cache: "no-store",
-        signal: AbortSignal.timeout(8000),
-      });
-      if (!res.ok) return BASELINE_LIVE_SIGNALS;
+  async (): Promise<LiveSignalsData> =>
+    withServerSwr("signals", 20_000, 120_000, async () => {
+      try {
+        const res = await fetch(`${PULS_API_BASE}/api/signals`, {
+          cache: "no-store",
+          signal: AbortSignal.timeout(3500),
+        });
+        if (!res.ok) return BASELINE_LIVE_SIGNALS;
 
       const data = (await res.json()) as Record<string, unknown>;
       const rawSignals = Array.isArray(data.signals) ? data.signals : [];
@@ -1022,6 +1178,7 @@ const fetchRawLiveSignals = withRequestCache(
             s.plaintextSha256 ?? seal.plaintextSha256 ?? ""
           ),
           walrusSeal: {
+            ...mapProofNetworkMetadata(seal),
             sealed: Boolean(seal.sealed ?? true),
             alg: String(seal.alg ?? "AES-256-GCM"),
             plaintextSha256: String(
@@ -1039,10 +1196,10 @@ const fetchRawLiveSignals = withRequestCache(
                 ? String(seal.morseEntryId)
                 : undefined,
             walrusBlobId,
-            walrusViewUrl:
-              typeof seal.walrusViewUrl === "string"
-                ? seal.walrusViewUrl
-                : `${WALRUS_AGGREGATOR_BASE}/${walrusBlobId}`,
+            walrusViewUrl: getProofWalrusUrl({
+              ...mapProofNetworkMetadata(seal), walrusBlobId,
+              walrusViewUrl: typeof seal.walrusViewUrl === "string" ? seal.walrusViewUrl : undefined,
+            }),
             suiTxDigest:
               typeof seal.suiTxDigest === "string"
                 ? seal.suiTxDigest
@@ -1067,7 +1224,7 @@ const fetchRawLiveSignals = withRequestCache(
     } catch {
       return BASELINE_LIVE_SIGNALS;
     }
-  }
+  })
 );
 
 export async function fetchLiveSignals(limit = 6): Promise<LiveSignalsData> {
@@ -1078,7 +1235,7 @@ export async function fetchLiveSignals(limit = 6): Promise<LiveSignalsData> {
   };
 }
 
-export interface DeliveredMemoryBlobItem {
+export interface DeliveredMemoryBlobItem extends ProofNetworkMetadata {
   blobId: string;
   morseEntryId: string;
   marketId: string;
@@ -1146,7 +1303,7 @@ export interface MemoryAbEvalRecord {
     usedCount: number;
   };
   memoryEval: MemoryEvalTraceItem;
-  evalProof?: {
+  evalProof?: ProofNetworkMetadata & {
     marketId?: string;
     slug?: string;
     sha256Hash?: string;
@@ -1353,6 +1510,8 @@ export const BASELINE_MEMORY_EVAL_STATS: MemoryEvalStatsResult = {
         "The Walrus memory confirming the rarity of 5-goal margins and Bournemouth's recent 0-0 draw shifted conviction firmly toward NO (+20% confidence delta).",
     },
     evalProof: {
+      suiNetwork: "testnet",
+      walrusNetwork: "testnet",
       marketId: "1",
       slug: "memory-eval-vega-1796916768652",
       sha256Hash:
@@ -1382,47 +1541,48 @@ export const BASELINE_MEMORY_EVAL_STATS: MemoryEvalStatsResult = {
 };
 
 export const fetchMemoryEvalStats = withRequestCache(
-  async (): Promise<MemoryEvalStatsResult> => {
-    try {
-      const res = await fetch(`${PULS_API_BASE}/api/walrus/memory-eval/stats`, {
-        cache: "no-store",
-        signal: AbortSignal.timeout(12000),
-      });
-      if (!res.ok) return BASELINE_MEMORY_EVAL_STATS;
-      const data = (await res.json()) as Record<string, unknown>;
-      const liveAbEval =
-        (data.latestAbEval as MemoryAbEvalRecord | null) ?? null;
-      const liveAbRuns = numNonNeg(data.abRunsTracked, 0);
-      const liveAbShifts = numNonNeg(data.abDecisionShiftCount, 0);
-      return {
-        ok: Boolean(data.ok ?? true),
-        framework: String(
-          data.framework ?? "Stored -> Delivered -> Used + No-Memory Run"
-        ),
-        storedRegistryTotal: numNonNeg(
-          data.storedRegistryTotal,
-          BASELINE_MEMORY_EVAL_STATS.storedRegistryTotal
-        ),
-        runsTracked: numNonNeg(data.runsTracked, 0),
-        totalDeliveredBlobs: numNonNeg(data.totalDeliveredBlobs, 0),
-        totalVerifiedBlobs: numNonNeg(data.totalVerifiedBlobs, 0),
-        totalRejectedBlobs: numNonNeg(data.totalRejectedBlobs, 0),
-        totalUsedBlobs: numNonNeg(data.totalUsedBlobs, 0),
-        utilizationPct: numNonNeg(data.utilizationPct, 0),
-        verificationRatePct: numNonNeg(data.verificationRatePct, 100),
-        abRunsTracked: Math.max(
-          liveAbRuns,
-          BASELINE_MEMORY_EVAL_STATS.abRunsTracked
-        ),
-        abDecisionShiftCount: Math.max(
-          liveAbShifts,
-          BASELINE_MEMORY_EVAL_STATS.abDecisionShiftCount
-        ),
-        latestAbEval: liveAbEval ?? BASELINE_MEMORY_EVAL_STATS.latestAbEval,
-        source: "live",
-      };
-    } catch {
-      return BASELINE_MEMORY_EVAL_STATS;
-    }
-  }
+  async (): Promise<MemoryEvalStatsResult> =>
+    withServerSwr("mem-eval", 20_000, 120_000, async () => {
+      try {
+        const res = await fetch(`${PULS_API_BASE}/api/walrus/memory-eval/stats`, {
+          cache: "no-store",
+          signal: AbortSignal.timeout(3500),
+        });
+        if (!res.ok) return BASELINE_MEMORY_EVAL_STATS;
+        const data = (await res.json()) as Record<string, unknown>;
+        const liveAbEval =
+          (data.latestAbEval as MemoryAbEvalRecord | null) ?? null;
+        const liveAbRuns = numNonNeg(data.abRunsTracked, 0);
+        const liveAbShifts = numNonNeg(data.abDecisionShiftCount, 0);
+        return {
+          ok: Boolean(data.ok ?? true),
+          framework: String(
+            data.framework ?? "Stored -> Delivered -> Used + No-Memory Run"
+          ),
+          storedRegistryTotal: numNonNeg(
+            data.storedRegistryTotal,
+            BASELINE_MEMORY_EVAL_STATS.storedRegistryTotal
+          ),
+          runsTracked: numNonNeg(data.runsTracked, 0),
+          totalDeliveredBlobs: numNonNeg(data.totalDeliveredBlobs, 0),
+          totalVerifiedBlobs: numNonNeg(data.totalVerifiedBlobs, 0),
+          totalRejectedBlobs: numNonNeg(data.totalRejectedBlobs, 0),
+          totalUsedBlobs: numNonNeg(data.totalUsedBlobs, 0),
+          utilizationPct: numNonNeg(data.utilizationPct, 0),
+          verificationRatePct: numNonNeg(data.verificationRatePct, 100),
+          abRunsTracked: Math.max(
+            liveAbRuns,
+            BASELINE_MEMORY_EVAL_STATS.abRunsTracked
+          ),
+          abDecisionShiftCount: Math.max(
+            liveAbShifts,
+            BASELINE_MEMORY_EVAL_STATS.abDecisionShiftCount
+          ),
+          latestAbEval: liveAbEval ?? BASELINE_MEMORY_EVAL_STATS.latestAbEval,
+          source: "live",
+        };
+      } catch {
+        return BASELINE_MEMORY_EVAL_STATS;
+      }
+    })
 );

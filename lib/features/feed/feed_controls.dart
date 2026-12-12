@@ -1065,9 +1065,9 @@ class _CompactThumb extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: t.border),
       ),
-      child: market.imageUrl.isNotEmpty
+      child: market.displayImageUrl.isNotEmpty
           ? CachedNetworkImage(
-              imageUrl: proxiedMarketImage(market.imageUrl),
+              imageUrl: proxiedMarketImage(market.displayImageUrl),
               fit: BoxFit.cover,
               memCacheHeight: 160,
               placeholder: (_, __) => const Skeleton(height: 76, radius: 0),

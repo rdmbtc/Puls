@@ -40,7 +40,7 @@ const DEFAULT_RETRY_DELAYS = [1500, 2000, 2500];
 
 export async function fetchWalrusBlobBytes(
   blobId: string,
-  options?: { retryOnLag?: boolean }
+  options?: { retryOnLag?: boolean; network?: "mainnet" | "testnet" }
 ): Promise<WalrusBlobFetchResult> {
   const cleanId = blobId.trim();
   if (!cleanId) {
@@ -49,7 +49,8 @@ export async function fetchWalrusBlobBytes(
 
   const maxRetries = options?.retryOnLag ? DEFAULT_RETRY_DELAYS.length : 1;
   const delays = options?.retryOnLag ? DEFAULT_RETRY_DELAYS : [1200];
-  const url = `/api/walrus/blob/${encodeURIComponent(cleanId)}`;
+  const networkQuery = options?.network ? `?network=${options.network}` : "";
+  const url = `/api/walrus/blob/${encodeURIComponent(cleanId)}${networkQuery}`;
 
   let lastError = "Failed to fetch Walrus blob";
 
@@ -201,7 +202,12 @@ export async function checkArcRegistryAnchored(
       result?: string;
       error?: { message?: string };
     };
-    if (body.error || typeof body.result !== "string" || !body.result.startsWith("0x")) {
+    if (
+      body.error ||
+      typeof body.result !== "string" ||
+      !/^0x[0-9a-fA-F]{64}$/.test(body.result) ||
+      ![BigInt(0), BigInt(1)].includes(BigInt(body.result))
+    ) {
       return {
         status: "unavailable",
         anchored: null,
@@ -227,6 +233,102 @@ export async function checkArcRegistryAnchored(
       error: err instanceof Error ? err.message : "Arc eth_call failed",
     };
   }
+}
+
+export interface ArcTransactionCheckResult {
+  status: "confirmed" | "failed" | "pending" | "unavailable";
+  transactionHash?: string;
+  receiptStatus?: string;
+  error?: string;
+}
+
+export async function checkArcTransactionConfirmed(
+  transactionHash: string | null | undefined,
+  registryAddress: string = DEFAULT_REGISTRY_ADDRESS
+): Promise<ArcTransactionCheckResult> {
+  const cleanHash = transactionHash?.trim();
+  if (!cleanHash || !/^0x[0-9a-fA-F]{64}$/.test(cleanHash)) {
+    return { status: "unavailable", error: "No Arc Testnet anchor transaction recorded" };
+  }
+
+  try {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 12000);
+    const request = (method: string, params: unknown[]) => fetch(DEFAULT_ARC_RPC_PROXY, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      cache: "no-store",
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 2,
+        method,
+        params,
+      }),
+      signal: controller.signal,
+    });
+    let res: Response;
+    try {
+      const chainResponse = await request("eth_chainId", []);
+      const chain = chainResponse.ok ? await chainResponse.json() : null;
+      if (
+        chain?.error ||
+        typeof chain?.result !== "string" ||
+        !/^0x[0-9a-f]+$/i.test(chain.result) ||
+        BigInt(chain.result) !== BigInt(5042002)
+      ) {
+        return { status: "unavailable", transactionHash: cleanHash, error: "Arc RPC did not confirm Arc Testnet (5042002)" };
+      }
+      res = await request("eth_getTransactionReceipt", [cleanHash]);
+    } finally {
+      window.clearTimeout(timer);
+    }
+
+    if (!res.ok) {
+      return { status: "unavailable", transactionHash: cleanHash, error: `Arc RPC proxy returned HTTP ${res.status}` };
+    }
+    const body = (await res.json()) as {
+      result?: { status?: string; transactionHash?: string; to?: string } | null;
+      error?: { message?: string };
+    };
+    if (body.error || body.result === undefined) {
+      return { status: "unavailable", transactionHash: cleanHash, error: body.error?.message ?? "Invalid Arc receipt response" };
+    }
+    if (body.result === null) {
+      return { status: "pending", transactionHash: cleanHash };
+    }
+    const receipt = body.result;
+    if (
+      typeof receipt !== "object" ||
+      typeof receipt.transactionHash !== "string" ||
+      receipt.transactionHash.toLowerCase() !== cleanHash.toLowerCase() ||
+      typeof receipt.to !== "string" ||
+      receipt.to.toLowerCase() !== registryAddress.toLowerCase() ||
+      (receipt.status !== "0x1" && receipt.status !== "0x0")
+    ) {
+      return { status: "unavailable", transactionHash: cleanHash, error: "Invalid Arc registry transaction receipt" };
+    }
+    return {
+      status: receipt.status === "0x1" ? "confirmed" : "failed",
+      transactionHash: cleanHash,
+      receiptStatus: receipt.status,
+    };
+  } catch (err) {
+    return { status: "unavailable", transactionHash: cleanHash, error: err instanceof Error ? err.message : "Arc receipt RPC unavailable" };
+  }
+}
+
+export function isArcProofConfirmed(
+  hashMatches: boolean | undefined,
+  registry: ArcRegistryCheckResult | undefined,
+  transaction: ArcTransactionCheckResult | undefined
+): boolean {
+  return (
+    hashMatches === true &&
+    registry?.status === "anchored" &&
+    registry.anchored === true &&
+    transaction?.status === "confirmed" &&
+    transaction.receiptStatus === "0x1"
+  );
 }
 
 export interface SingleByteTamperResult {

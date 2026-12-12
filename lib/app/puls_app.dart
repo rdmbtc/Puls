@@ -165,10 +165,8 @@ class _PulsAppState extends State<PulsApp> {
         // the detail screen gets a known-loaded market id (and skips its
         // own loader). For unknown slugs, stay on the feed.
         if (link is MarketDeepLink) {
-          final market = await _state.ensureMarketBySlug(link.slug);
           _pendingDeepLink = null;
           _deepLinkOpening = false;
-          if (market == null) return;
           if (!mounted) return;
           await link.open(_navigatorKey);
           return;

@@ -1,3 +1,4 @@
+import '../market/pari/pari_markets_screen.dart';
 import 'package:animate_do/animate_do.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -26,14 +27,20 @@ import '../onboarding/help_button.dart';
 import '../../app/puls_app.dart';
 import 'create_market_dialog.dart';
 
-class DiscoverScreen extends StatefulWidget {
+class DiscoverScreen extends StatelessWidget {
   const DiscoverScreen({super.key});
-
   @override
-  State<DiscoverScreen> createState() => _DiscoverScreenState();
+  Widget build(BuildContext context) => const PariMarketsScreen();
 }
 
-class _DiscoverScreenState extends State<DiscoverScreen> {
+class LegacyDiscoverScreen extends StatefulWidget {
+  const LegacyDiscoverScreen({super.key});
+
+  @override
+  State<LegacyDiscoverScreen> createState() => _LegacyDiscoverScreenState();
+}
+
+class _LegacyDiscoverScreenState extends State<LegacyDiscoverScreen> {
   String _query = '';
   String _category = 'All';
   bool _searchFocused = false;

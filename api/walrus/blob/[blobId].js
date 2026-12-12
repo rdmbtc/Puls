@@ -1,7 +1,10 @@
 // Vercel serverless proxy for GET /api/walrus/blob/:blobId
-// Proxies raw bytes from Walrus Testnet Aggregator as a CORS fallback.
+// Proxies Walrus mainnet and historical testnet bytes as a CORS fallback.
 
-const WALRUS_AGGREGATOR_BASE = 'https://aggregator.walrus-testnet.walrus.space/v1/blobs';
+const WALRUS_AGGREGATORS = {
+  mainnet: 'https://aggregator.walrus-mainnet.walrus.space/v1/blobs',
+  testnet: 'https://aggregator.walrus-testnet.walrus.space/v1/blobs',
+};
 const BLOB_ID_REGEX = /^[a-zA-Z0-9_-]{8,128}$/;
 
 module.exports = async (req, res) => {
@@ -25,12 +28,23 @@ module.exports = async (req, res) => {
     return res.end(JSON.stringify({ error: 'Invalid Walrus blobId format' }));
   }
 
+  const network = req.query.network;
+  if (network !== undefined && network !== 'mainnet' && network !== 'testnet') {
+    res.statusCode = 400;
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    return res.end(JSON.stringify({ error: 'Invalid Walrus network' }));
+  }
+  const networks = network ? [network] : ['mainnet', 'testnet'];
+  let lastStatus = 502;
+  for (const selectedNetwork of networks) {
   try {
-    const upstream = await fetch(`${WALRUS_AGGREGATOR_BASE}/${encodeURIComponent(blobId)}`);
+    const upstream = await fetch(`${WALRUS_AGGREGATORS[selectedNetwork]}/${encodeURIComponent(blobId)}`, {
+      headers: { 'User-Agent': 'Puls-Proof-Verifier/1.0' },
+      signal: AbortSignal.timeout(12000),
+    });
     if (!upstream.ok) {
-      res.statusCode = upstream.status;
-      res.setHeader('Content-Type', 'application/json; charset=utf-8');
-      return res.end(JSON.stringify({ error: `Walrus aggregator returned ${upstream.status}`, blobId }));
+      lastStatus = upstream.status;
+      continue;
     }
 
     const bytes = Buffer.from(await upstream.arrayBuffer());
@@ -40,10 +54,13 @@ module.exports = async (req, res) => {
     res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('X-Walrus-Blob-Id', blobId);
+    res.setHeader('X-Walrus-Network', selectedNetwork);
     return res.end(bytes);
-  } catch (err) {
-    res.statusCode = 502;
-    res.setHeader('Content-Type', 'application/json; charset=utf-8');
-    return res.end(JSON.stringify({ error: 'Failed to proxy Walrus blob', details: err.message }));
+  } catch {
+    lastStatus = 502;
   }
+  }
+  res.statusCode = lastStatus;
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  return res.end(JSON.stringify({ error: 'Failed to proxy Walrus blob', blobId }));
 };

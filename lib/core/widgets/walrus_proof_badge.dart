@@ -9,8 +9,7 @@ String _shortId(String v, {int head = 6, int tail = 4}) {
   return '${v.substring(0, head)}…${v.substring(v.length - tail)}';
 }
 
-/// Compact `WALRUS VERIFIED` badge showing Morse Entry ID, Walrus Blob ID,
-/// a direct `testnet.arcscan.app` link, and the "Verify Proof (Walrus == Arc)" button.
+/// Compact proof metadata with explicit networks and a local SHA-256 check.
 class WalrusProofBadge extends StatelessWidget {
   const WalrusProofBadge({
     super.key,
@@ -44,10 +43,10 @@ class WalrusProofBadge extends StatelessWidget {
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.verified_user_rounded, size: 13, color: t.yes),
+              Icon(Icons.description_outlined, size: 13, color: t.textMuted),
               const SizedBox(width: 4),
               Text(
-                'WALRUS VERIFIED',
+                'PROOF RECORD',
                 style: TextStyle(
                   color: t.yes,
                   fontSize: 10,
@@ -57,6 +56,8 @@ class WalrusProofBadge extends StatelessWidget {
               ),
             ],
           ),
+          Text(proof.networkLabel,
+              style: TextStyle(color: t.textMuted, fontSize: 10)),
           _MonoChip(
             label: 'Morse',
             value: _shortId(proof.morseEntryId),
@@ -77,7 +78,7 @@ class WalrusProofBadge extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    'Arcscan',
+                    'Arc Testnet Tx',
                     style: TextStyle(
                       color: t.brand,
                       fontSize: 10,
@@ -99,7 +100,7 @@ class WalrusProofBadge extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    'Suiscan',
+                    proof.suiNetworkLabel,
                     style: TextStyle(
                       color: t.brand,
                       fontSize: 10,
@@ -120,7 +121,7 @@ class WalrusProofBadge extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  'Walrus Blob',
+                  proof.walrusNetworkLabel,
                   style: TextStyle(
                     color: t.brand,
                     fontSize: 10,
@@ -147,7 +148,7 @@ class WalrusProofBadge extends StatelessWidget {
                   Icon(Icons.fingerprint_rounded, size: 11, color: t.text),
                   const SizedBox(width: 4),
                   Text(
-                    'Verify Proof (Walrus == Arc)',
+                    'Verify SHA-256',
                     style: TextStyle(
                       color: t.text,
                       fontSize: 10,
@@ -325,7 +326,7 @@ class _ArcWalrusProofSectionState extends State<ArcWalrusProofSection> {
                 child: Text(
                   _loading
                       ? 'CHECKING'
-                      : (proof != null ? 'VERIFIED' : 'ARC TESTNET'),
+                      : (proof != null ? 'PROOF RECORD' : 'ARC TESTNET'),
                   style: TextStyle(
                     color: proof != null ? t.yes : t.textMuted,
                     fontSize: 10,
@@ -338,6 +339,9 @@ class _ArcWalrusProofSectionState extends State<ArcWalrusProofSection> {
           ),
           const SizedBox(height: 12),
           if (proof != null) ...[
+            Text(proof.networkLabel,
+                style: TextStyle(color: t.textMuted, fontSize: 11)),
+            const SizedBox(height: 8),
             if (proof.walrusBlobId.isNotEmpty) ...[
               _ProofLinkRow(
                 label: 'Walrus Blob ID',
@@ -373,7 +377,7 @@ class _ArcWalrusProofSectionState extends State<ArcWalrusProofSection> {
                 onPressed: () => showWalrusVerifyDialog(context, proof),
                 icon: Icon(Icons.fingerprint_rounded, size: 16, color: t.yes),
                 label: Text(
-                  'Verify Proof (Walrus == Arc)',
+                  'Verify SHA-256',
                   style: TextStyle(
                     color: t.text,
                     fontSize: 12.5,
@@ -539,6 +543,7 @@ class _WalrusVerifyDialogState extends State<_WalrusVerifyDialog> {
     _verifyFuture = WalrusProofService.verifyProof(
       blobId: widget.proof.walrusBlobId,
       expectedSha256: widget.proof.sha256Hash,
+      walrusViewUrl: widget.proof.walrusAggregatorUrl,
     );
   }
 
@@ -563,11 +568,11 @@ class _WalrusVerifyDialogState extends State<_WalrusVerifyDialog> {
             children: [
               Row(
                 children: [
-                  Icon(Icons.verified_user_rounded, color: t.yes, size: 20),
+                  Icon(Icons.fingerprint_rounded, color: t.textMuted, size: 20),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'Walrus == Arc Proof Verification',
+                      'Walrus SHA-256 Verification',
                       style: TextStyle(
                         color: t.text,
                         fontSize: 16,
@@ -620,8 +625,8 @@ class _WalrusVerifyDialogState extends State<_WalrusVerifyDialog> {
                     );
                   }
 
-                  final statusColor = res.matched ? t.yes : t.no;
-                  final statusBg = res.matched ? t.yesBg : t.noBg;
+                  final statusColor = res.matched ? t.textMuted : t.no;
+                  final statusBg = res.matched ? t.surface : t.noBg;
 
                   return Flexible(
                     child: SingleChildScrollView(
@@ -641,7 +646,7 @@ class _WalrusVerifyDialogState extends State<_WalrusVerifyDialog> {
                               children: [
                                 Icon(
                                   res.matched
-                                      ? Icons.check_circle_rounded
+                                      ? Icons.fingerprint_rounded
                                       : Icons.error_rounded,
                                   color: statusColor,
                                   size: 18,
@@ -650,7 +655,7 @@ class _WalrusVerifyDialogState extends State<_WalrusVerifyDialog> {
                                 Expanded(
                                   child: Text(
                                     res.matched
-                                        ? 'SHA-256 MATCHED · WALRUS == ARC (${proof.proofTypeLabel})'
+                                        ? 'HASH MATCH · Arc Testnet confirmation not checked'
                                         : 'SHA-256 MISMATCH — PROOF TAMPERED',
                                     style: TextStyle(
                                       color: statusColor,
@@ -664,6 +669,11 @@ class _WalrusVerifyDialogState extends State<_WalrusVerifyDialog> {
                           ),
                           const SizedBox(height: 12),
                           _KVRow(
+                            label: 'Networks',
+                            value: proof.networkLabel,
+                            t: t,
+                          ),
+                          _KVRow(
                             label: 'Morse Entry ID',
                             value: proof.morseEntryId,
                             t: t,
@@ -674,7 +684,7 @@ class _WalrusVerifyDialogState extends State<_WalrusVerifyDialog> {
                             t: t,
                           ),
                           _KVRow(
-                            label: 'Arc SHA-256',
+                            label: 'Recorded SHA-256',
                             value: res.expectedSha256,
                             t: t,
                           ),

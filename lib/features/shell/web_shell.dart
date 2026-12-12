@@ -12,9 +12,7 @@ import '../../core/widgets/dot_grid_painter.dart';
 import '../../core/widgets/puls_backdrop.dart';
 import '../../core/widgets/puls_footer.dart';
 import '../../core/widgets/deferred_tab_builder.dart';
-import '../discover/discover_screen.dart' deferred as discover;
 import '../feed/feed_screen.dart' deferred as feed;
-import '../home/home_screen.dart' deferred as home;
 import '../portfolio/portfolio_screen.dart' deferred as portfolio;
 import '../profile/profile_screen.dart' deferred as profile;
 import '../profile/leaderboard_screen.dart' deferred as leaderboard;
@@ -43,14 +41,6 @@ class _WebShellState extends State<WebShell>
       builder: (context) => feed.FeedScreen(),
     ),
     DeferredTabBuilder(
-      loadLibrary: discover.loadLibrary,
-      builder: (context) => discover.DiscoverScreen(),
-    ),
-    DeferredTabBuilder(
-      loadLibrary: home.loadLibrary,
-      builder: (context) => home.HomeScreen(),
-    ),
-    DeferredTabBuilder(
       loadLibrary: portfolio.loadLibrary,
       builder: (context) => portfolio.PortfolioScreen(),
     ),
@@ -69,9 +59,7 @@ class _WebShellState extends State<WebShell>
   ];
 
   static final _items = [
-    _NavItem(Picons.lightning, 'Feed', tourFeedKey),
-    _NavItem(Picons.compass, 'Discover', tourDiscoverKey),
-    _NavItem(Picons.playCircle, 'Home', tourHomeKey),
+    _NavItem(Picons.compass, 'Markets', tourFeedKey),
     _NavItem(Picons.chartBar, 'Portfolio', tourPortfolioKey),
     _NavItem(Picons.star, 'Creators', tourCreatorsKey),
     _NavItem(Picons.robot, 'Agent', tourAgentKey),
@@ -100,15 +88,16 @@ class _WebShellState extends State<WebShell>
     super.dispose();
   }
 
-  // Map shell-independent tab ids → this shell's page index.
+  // Feed, Discover and Home were three names for the same market surface.
+  // Keep old destination ids working while presenting one Markets tab.
   static const _tabIndex = {
     PulsTab.feed: 0,
-    PulsTab.discover: 1,
-    PulsTab.home: 2,
-    PulsTab.portfolio: 3,
-    PulsTab.leaderboard: 4,
-    PulsTab.agent: 5,
-    PulsTab.profile: 6,
+    PulsTab.discover: 0,
+    PulsTab.home: 0,
+    PulsTab.portfolio: 1,
+    PulsTab.leaderboard: 2,
+    PulsTab.agent: 3,
+    PulsTab.profile: 4,
   };
 
   void _goToTab(PulsTab tab) => _navigate(_tabIndex[tab] ?? 0);
@@ -202,15 +191,19 @@ class _WebShellState extends State<WebShell>
                             radius: 1.3,
                             colors: [
                               isDark
-                                  ? const Color(0xFF6366F1).withValues(alpha: 0.07)
-                                  : const Color(0xFF6366F1).withValues(alpha: 0.05),
+                                  ? const Color(0xFF6366F1)
+                                      .withValues(alpha: 0.07)
+                                  : const Color(0xFF6366F1)
+                                      .withValues(alpha: 0.05),
                               canvas.withValues(alpha: 0.0),
                             ],
                             stops: const [0.0, 0.6],
                           ),
                         ),
                       ),
-                      CustomPaint(painter: DotGridPainter(color: dotColor, radius: 1.0)),
+                      CustomPaint(
+                          painter:
+                              DotGridPainter(color: dotColor, radius: 1.0)),
                       // Fixed film grain — physical paper feel, never repaints.
                       const FilmGrain(),
                     ],
@@ -274,9 +267,9 @@ class _TopNav extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, c) {
-        // Labels only on wide screens (7 labelled pills are ~880px wide and
-        // must clear the brand + right controls without overlapping).
-        final showLabels = c.maxWidth >= 1300;
+        // Five distinct destinations leave enough room to keep labels visible
+        // on standard laptop widths, where the old seven-item bar hid them.
+        final showLabels = c.maxWidth >= 840;
         // Compact: collapse brand text + wallet detail on small laptops.
         final compact = c.maxWidth < 780;
 

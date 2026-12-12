@@ -19,6 +19,9 @@ class WalrusProofRecord {
     this.side,
     this.amountUsdc,
     this.walrusViewUrl,
+    this.suiNetwork,
+    this.suiExplorerUrl,
+    this.walrusNetwork,
     this.timestamp,
   });
 
@@ -34,6 +37,9 @@ class WalrusProofRecord {
   final String? side;
   final String? amountUsdc;
   final String? walrusViewUrl;
+  final String? suiNetwork;
+  final String? suiExplorerUrl;
+  final String? walrusNetwork;
   final int? timestamp;
 
   String get proofTypeLabel =>
@@ -48,13 +54,69 @@ class WalrusProofRecord {
   String? get suiscanTxUrl {
     final tx = suiTxDigest;
     if (tx == null || tx.isEmpty) return null;
-    return 'https://suiscan.xyz/testnet/tx/$tx';
+    final explicit = Uri.tryParse(suiExplorerUrl ?? '');
+    if (explicit != null &&
+        explicit.scheme == 'https' &&
+        explicit.host == 'suiscan.xyz' &&
+        explicit.pathSegments.length == 3 &&
+        _network(explicit.pathSegments[0]) != null &&
+        explicit.pathSegments[1] == 'tx' &&
+        explicit.pathSegments[2] == tx &&
+        (_network(suiNetwork) == null ||
+            explicit.pathSegments[0] == _network(suiNetwork)) &&
+        explicit.userInfo.isEmpty &&
+        !explicit.hasPort &&
+        !explicit.hasQuery &&
+        !explicit.hasFragment) {
+      return explicit.toString();
+    }
+    // Sui and Walrus are independent networks. A Walrus URL cannot establish
+    // which Sui chain holds this publication, including historical entries.
+    final network = _network(suiNetwork);
+    return network == null ? null : 'https://suiscan.xyz/$network/tx/$tx';
   }
+
+  static String? _network(Object? value) =>
+      value == 'mainnet' || value == 'testnet' ? value as String : null;
+
+  String? get storageNetwork {
+    final uri = Uri.tryParse(walrusViewUrl ?? '');
+    if (uri?.scheme == 'https') {
+      final knownHost = switch (uri?.host) {
+        'aggregator.walrus-mainnet.walrus.space' => 'mainnet',
+        'aggregator.walrus-testnet.walrus.space' => 'testnet',
+        _ => null,
+      };
+      if (knownHost != null) return knownHost;
+    }
+    return _network(walrusNetwork);
+  }
+
+  String get suiNetworkLabel {
+    final explorer = suiscanTxUrl;
+    final network = _network(suiNetwork) ??
+        (explorer == null ? null : Uri.parse(explorer).pathSegments.first);
+    return switch (network) {
+      'mainnet' => 'Sui Mainnet',
+      'testnet' => 'Sui Testnet',
+      _ => 'Sui · network unspecified',
+    };
+  }
+
+  String get walrusNetworkLabel => switch (storageNetwork) {
+        'mainnet' => 'Walrus Mainnet',
+        'testnet' => 'Walrus Testnet',
+        _ => 'Walrus · network unspecified',
+      };
+
+  String get networkLabel =>
+      'Arc Testnet · $suiNetworkLabel + $walrusNetworkLabel';
 
   String get walrusAggregatorUrl {
     final view = walrusViewUrl;
     if (view != null && view.isNotEmpty) return view;
-    return 'https://aggregator.walrus-testnet.walrus.space/v1/blobs/$walrusBlobId';
+    final network = storageNetwork ?? 'testnet';
+    return 'https://aggregator.walrus-$network.walrus.space/v1/blobs/$walrusBlobId';
   }
 
   factory WalrusProofRecord.fromJson(Map<String, dynamic> json,
@@ -75,13 +137,16 @@ class WalrusProofRecord {
       anchorTxHash:
           (json['anchorTxHash'] ?? json['anchor_tx_hash'])?.toString(),
       betTxHash: (json['betTxHash'] ?? json['tx_hash'])?.toString(),
-      suiTxDigest:
-          (json['suiTxDigest'] ?? json['sui_tx_digest'])?.toString(),
+      suiTxDigest: (json['suiTxDigest'] ?? json['sui_tx_digest'])?.toString(),
       agentId: (json['agentId'] ?? json['agent_id'])?.toString(),
       side: json['side']?.toString(),
       amountUsdc: (json['amountUsdc'] ?? json['amount_usdc'])?.toString(),
       walrusViewUrl:
           (json['walrusViewUrl'] ?? json['walrus_view_url'])?.toString(),
+      suiNetwork: _network(json['suiNetwork'] ?? json['sui_network']),
+      suiExplorerUrl:
+          (json['suiscanTxUrl'] ?? json['suiExplorerUrl'])?.toString(),
+      walrusNetwork: _network(json['walrusNetwork'] ?? json['walrus_network']),
       timestamp: int.tryParse((json['timestamp'] ?? '').toString()),
     );
   }
@@ -197,11 +262,13 @@ class WalrusProofService {
   static Future<WalrusVerifyResult> verifyProof({
     required String blobId,
     required String expectedSha256,
+    String? walrusViewUrl,
   }) async {
     final result = await verifyWalrusProofInBrowser(
       blobId: blobId,
       expectedSha256: expectedSha256,
       backendUrl: backendUrl,
+      walrusViewUrl: walrusViewUrl,
     );
 
     if (result['error'] != null) {

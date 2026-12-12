@@ -428,10 +428,26 @@ class _PredictionFeedCardState extends State<PredictionFeedCard>
                                 fontWeight: FontWeight.w800,
                                 letterSpacing: -0.3,
                               ),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
+                      maxLines: MediaQuery.sizeOf(context).width < 600
+                          ? null
+                          : 2,
+                      overflow: MediaQuery.sizeOf(context).width < 600
+                          ? TextOverflow.visible
+                          : TextOverflow.ellipsis,
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        Icon(Icons.schedule_rounded,
+                            size: 13, color: t.textSubtle),
+                        const SizedBox(width: 5),
+                        Text(
+                          'Resolves ${_resolutionDate(context, market.deadline)}',
+                          style: TextStyle(color: t.textMuted, fontSize: 11),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
                     // Topic image — a clean plate inside the card. No scrim
                     // wash over it: the hairline border already seats it.
                     // NOTE: intentionally NOT a Hero. A Hero whose tag repeats
@@ -440,7 +456,7 @@ class _PredictionFeedCardState extends State<PredictionFeedCard>
                     // screen keeps its own hero image; the cross-fade flight
                     // is simply skipped from the feed side.
                     Container(
-                      height: 132,
+                      height: MediaQuery.sizeOf(context).width < 600 ? 92 : 132,
                       width: double.infinity,
                       clipBehavior: Clip.antiAlias,
                       decoration: BoxDecoration(
@@ -448,15 +464,24 @@ class _PredictionFeedCardState extends State<PredictionFeedCard>
                         borderRadius: BorderRadius.circular(14),
                         border: Border.all(color: t.border),
                       ),
-                      child: market.imageUrl.isNotEmpty
+                      child: market.displayImageUrl.isNotEmpty
                           ? CachedNetworkImage(
-                              imageUrl: _proxied(market.imageUrl),
-                              height: 132,
+                              imageUrl: _proxied(market.displayImageUrl),
+                              height: MediaQuery.sizeOf(context).width < 600
+                                  ? 92
+                                  : 132,
                               width: double.infinity,
-                              memCacheHeight: 264,
+                              memCacheHeight:
+                                  MediaQuery.sizeOf(context).width < 600
+                                      ? 184
+                                      : 264,
                               fit: BoxFit.cover,
-                              placeholder: (context, url) =>
-                                  const Skeleton(height: 132, radius: 0),
+                              placeholder: (context, url) => Skeleton(
+                                  height:
+                                      MediaQuery.sizeOf(context).width < 600
+                                          ? 92
+                                          : 132,
+                                  radius: 0),
                               errorWidget: (context, url, error) =>
                                   _MarketArtworkFallback(
                                 category: market.category,
@@ -479,7 +504,8 @@ class _PredictionFeedCardState extends State<PredictionFeedCard>
                               color: t.textMuted,
                               height: 1.4,
                             ),
-                        maxLines: 2,
+                        maxLines:
+                            MediaQuery.sizeOf(context).width < 600 ? 1 : 2,
                         overflow: TextOverflow.ellipsis,
                       ),
                     ],
@@ -914,6 +940,9 @@ String _proxied(String url) {
   if (url.isEmpty) return url;
   return proxifyImageUrl(url);
 }
+
+String _resolutionDate(BuildContext context, DateTime deadline) =>
+    MaterialLocalizations.of(context).formatMediumDate(deadline.toLocal());
 
 class _MarketArtworkFallback extends StatelessWidget {
   const _MarketArtworkFallback({

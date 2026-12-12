@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -46,12 +47,15 @@ class PulsAppState extends ChangeNotifier {
         onboardingComplete = true;
       }
     }
-    _loadMarkets();
+    _hydrateCachedMarkets();
+    _loadMarkets(silent: _markets.isNotEmpty);
   }
 
   static const String _kThemeKey = 'puls_theme_mode';
   static const String _kOracleKey = 'puls_ai_oracle';
   static const String _kReduceMotionKey = 'puls_reduce_motion';
+  static const String _kMarketsCacheKey = 'puls_markets_cache_v2';
+  static const int _kMarketsCacheMaxAgeMs = 15 * 60 * 1000;
 
   final MockMarketRepository mockRepo;
   final _polymarket = PolymarketRepository();
@@ -158,25 +162,94 @@ class PulsAppState extends ChangeNotifier {
 
   bool isWatchlisted(String marketId) => _watchlistIds.contains(marketId);
 
-  Future<void> _loadMarkets() async {
-    feedStatus = FeedStatus.loading;
-    notifyListeners();
+  void _hydrateCachedMarkets() {
+    try {
+      final raw = kvGet(_kMarketsCacheKey);
+      if (raw == null || raw.isEmpty) return;
+      final envelope = jsonDecode(raw) as Map<String, dynamic>?;
+      if (envelope == null) return;
+      final savedAt = (envelope['ts'] as num?)?.toInt() ?? 0;
+      final now = DateTime.now().millisecondsSinceEpoch;
+      if (now - savedAt > _kMarketsCacheMaxAgeMs) return;
+      final body = envelope['body'] as String?;
+      if (body == null || body.isEmpty) return;
+      final hydrated = _polymarket.parseRawMarketsJson(body);
+      if (hydrated.isNotEmpty) {
+        _markets = hydrated;
+        _invalidateFeedCache();
+        feedStatus = FeedStatus.loaded;
+      }
+    } catch (_) {}
+  }
+
+  void _saveCachedMarkets(String? rawJson) {
+    if (rawJson == null || rawJson.isEmpty || rawJson.length > 350000) return;
+    try {
+      kvSet(
+        _kMarketsCacheKey,
+        jsonEncode({
+          'ts': DateTime.now().millisecondsSinceEpoch,
+          'body': rawJson,
+        }),
+      );
+    } catch (_) {}
+  }
+
+  bool _wcMerged = false;
+
+  Future<void> _mergeWorldCupMarketsInBackground() async {
+    if (_wcMerged) return;
+    _wcMerged = true;
+    try {
+      final wc = await _polymarket.fetchWorldCupMarkets();
+      if (wc.isEmpty) return;
+      final seen = <String>{
+        for (final m in _markets) m.id.isNotEmpty ? m.id : m.slug,
+      };
+      final extra = <Market>[];
+      for (final m in wc) {
+        final key = m.id.isNotEmpty ? m.id : m.slug;
+        if (key.isNotEmpty && seen.add(key)) extra.add(m);
+      }
+      if (extra.isNotEmpty) {
+        _markets = [..._markets, ...extra];
+        _invalidateFeedCache();
+        notifyListeners();
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _loadMarkets({bool silent = false}) async {
+    if (!silent) {
+      feedStatus = FeedStatus.loading;
+      notifyListeners();
+    }
     try {
       debugPrint('[Puls] Fetching Polymarket markets…');
       final fetched = await _polymarket.fetchMarkets(limit: 100);
-      _markets = fetched;
-      _invalidateFeedCache();
-      debugPrint('[Puls] Loaded ${_markets.length} markets');
-      feedStatus = FeedStatus.loaded;
+      if (fetched.isNotEmpty) {
+        _markets = fetched;
+        _invalidateFeedCache();
+        _saveCachedMarkets(_polymarket.lastRawMarketsJson);
+        debugPrint('[Puls] Loaded ${_markets.length} markets');
+        feedStatus = FeedStatus.loaded;
+        feedError = null;
+        // Populate World Cup category asynchronously without delaying first paint.
+        _mergeWorldCupMarketsInBackground();
+      } else if (_markets.isEmpty) {
+        feedStatus = FeedStatus.loaded;
+      }
     } catch (e, st) {
       debugPrint('[Puls] Fetch error: $e\n$st');
-      feedError = e.toString();
-      feedStatus = FeedStatus.error;
+      if (_markets.isEmpty) {
+        feedError = e.toString();
+        feedStatus = FeedStatus.error;
+      }
     }
     notifyListeners();
   }
 
-  Future<void> refresh() => _loadMarkets();
+  Future<void> refresh() => _loadMarkets(silent: _markets.isNotEmpty);
 
   void completeOnboarding() {
     onboardingComplete = true;

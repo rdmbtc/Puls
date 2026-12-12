@@ -3,6 +3,8 @@ analyzer:
     - build/**
     - android/**
     - web/**
+    # Partial historical handoff copies are not an independent Dart package.
+    - contracts/frontend/**
 include: package:flutter_lints/flutter.yaml
 
 linter:

@@ -127,7 +127,8 @@ Future<SealedCommitmentCheck> verifySealedCommitment(
 
   final httpClient = client ?? http.Client();
   try {
-    final envelope = await _fetchEnvelope(blobId, httpClient);
+    final envelope = await _fetchEnvelope(blobId, httpClient,
+        walrusViewUrl: seal?.resolvedBlobUrl);
     return SealedCommitmentCheck(
       recomputedSha256: recomputed,
       sealedSha256: (envelope['plaintextSha256'] ?? '').toString(),
@@ -145,9 +146,11 @@ Future<SealedCommitmentCheck> verifySealedCommitment(
   }
 }
 
-Future<Map<String, dynamic>> _fetchEnvelope(String blobId, http.Client client) async {
+Future<Map<String, dynamic>> _fetchEnvelope(String blobId, http.Client client,
+    {String? walrusViewUrl}) async {
   final urls = [
-    'https://aggregator.walrus-testnet.walrus.space/v1/blobs/$blobId',
+    walrusViewUrl ??
+        'https://aggregator.walrus-testnet.walrus.space/v1/blobs/$blobId',
     '$backendUrl/api/walrus/blob/$blobId',
   ];
   Object? lastError;

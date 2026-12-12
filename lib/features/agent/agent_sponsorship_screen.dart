@@ -13,6 +13,7 @@ import '../../core/widgets/puls_snack.dart';
 import '../../core/widgets/tactile.dart';
 import '../wallet/wallet_service.dart';
 import '../wallet/web3_wallet_bridge.dart';
+import 'widgets/agent_testnet_badge.dart';
 
 /// ── Puls Invest: sponsor an AI agent with USDC ─────────────────────────────
 ///
@@ -491,6 +492,11 @@ class _AgentSponsorshipScreenState extends State<AgentSponsorshipScreen> {
                     child: ListView(
                       padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
                       children: [
+                        const Align(
+                          alignment: Alignment.centerLeft,
+                          child: AgentTestnetBadge(),
+                        ),
+                        const SizedBox(height: 10),
                         _summaryCard(t),
                         const SizedBox(height: 14),
                         _sectionLabel(t, 'CAPITAL POOL'),

@@ -2,8 +2,10 @@ import { NextResponse } from "next/server";
 
 const BLOB_ID_REGEX = /^[a-zA-Z0-9_-]{8,128}$/;
 const PULS_API_BLOB_BASE = "https://puls-api.mercenta.xyz/api/walrus/blob";
-const WALRUS_AGGREGATOR_BASE =
-  "https://aggregator.walrus-testnet.walrus.space/v1/blobs";
+const WALRUS_AGGREGATOR_BASES = {
+  mainnet: "https://aggregator.walrus-mainnet.walrus.space/v1/blobs",
+  testnet: "https://aggregator.walrus-testnet.walrus.space/v1/blobs",
+} as const;
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -42,6 +44,7 @@ async function fetchUpstreamBlob(
     method: "GET",
     cache: "no-store",
     signal: AbortSignal.timeout(timeoutMs),
+    headers: { "User-Agent": "Puls-Proof-Verifier/1.0" },
   });
   if (!res.ok) {
     return {
@@ -61,7 +64,7 @@ async function fetchUpstreamBlob(
 }
 
 export async function GET(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ blobId: string }> }
 ) {
   const { blobId: rawBlobId } = await context.params;
@@ -81,7 +84,14 @@ export async function GET(
   }
 
   const encodedId = encodeURIComponent(blobId);
+  const network = new URL(request.url).searchParams.get("network");
+  if (network !== null && network !== "mainnet" && network !== "testnet") {
+    return NextResponse.json({ error: "Invalid Walrus network" }, { status: 400, headers: CORS_HEADERS });
+  }
 
+  // The backend can serve mixed history. Explicit network requests go straight
+  // to that network instead of silently reading a different chain.
+  if (network === null) {
   try {
     const primary = await fetchUpstreamBlob(
       `${PULS_API_BLOB_BASE}/${encodedId}`,
@@ -101,12 +111,16 @@ export async function GET(
       });
     }
   } catch {
-    // Fall through to direct Walrus Testnet aggregator
+    // Fall through to both aggregators for records without network metadata.
+  }
   }
 
+  const networks = network ? [network] as const : ["mainnet", "testnet"] as const;
+  let lastStatus = 502;
+  for (const selectedNetwork of networks) {
   try {
     const fallback = await fetchUpstreamBlob(
-      `${WALRUS_AGGREGATOR_BASE}/${encodedId}`,
+      `${WALRUS_AGGREGATOR_BASES[selectedNetwork]}/${encodedId}`,
       12000
     );
     if (fallback.ok && fallback.body) {
@@ -118,38 +132,19 @@ export async function GET(
           "Content-Length": String(fallback.body.byteLength),
           "Cache-Control": "public, max-age=31536000, immutable",
           "X-Walrus-Blob-Id": blobId,
-          "X-Walrus-Upstream": "walrus-aggregator",
+          "X-Walrus-Upstream": `walrus-${selectedNetwork}-aggregator`,
+          "X-Walrus-Network": selectedNetwork,
         },
       });
     }
 
-    return NextResponse.json(
-      {
-        error: `Walrus aggregator returned ${fallback.status}`,
-        blobId,
-      },
-      {
-        status: fallback.status >= 400 ? fallback.status : 502,
-        headers: {
-          ...CORS_HEADERS,
-          "Cache-Control": "no-store",
-        },
-      }
-    );
-  } catch (err) {
-    return NextResponse.json(
-      {
-        error: "Failed to proxy Walrus blob",
-        blobId,
-        details: err instanceof Error ? err.message : "Unknown upstream error",
-      },
-      {
-        status: 502,
-        headers: {
-          ...CORS_HEADERS,
-          "Cache-Control": "no-store",
-        },
-      }
-    );
+    lastStatus = fallback.status >= 400 ? fallback.status : 502;
+  } catch {
+    lastStatus = 502;
   }
+  }
+  return NextResponse.json(
+    { error: "Failed to fetch Walrus blob from the recorded network", blobId },
+    { status: lastStatus, headers: { ...CORS_HEADERS, "Cache-Control": "no-store" } }
+  );
 }

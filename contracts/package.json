@@ -7,6 +7,11 @@
     "build": "forge build",
     "test": "forge test",
     "fmt": "forge fmt",
+    "build:arc": "node scripts/buildArc.mjs",
+    "test:arc": "arc-forge test --network arc -vv",
+    "export:abi": "node scripts/exportAbi.mjs",
+    "preflight:mainnet": "node scripts/deployMainnet.mjs",
+    "deploy:mainnet": "node scripts/deployMainnet.mjs --broadcast",
     "deploy:factory": "node scripts/deployFactory.mjs",
     "deploy:signal-registry": "node scripts/deploySignalRegistry.mjs",
     "deploy:walrus-registry": "node scripts/deployWalrusRegistry.mjs",
@@ -28,6 +33,7 @@
   "author": "Puls Team",
   "license": "MIT",
   "dependencies": {
+    "@openzeppelin/contracts": "5.5.0",
     "dotenv": "^16.4.5",
     "viem": "^2.19.8"
   }

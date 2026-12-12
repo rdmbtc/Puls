@@ -1,3 +1,4 @@
+import '../market/pari/pari_markets_screen.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
@@ -54,6 +55,13 @@ Map<String, dynamic>? _decodeTradeJson(String raw) {
 
 class FeedScreen extends StatelessWidget {
   const FeedScreen({this.isDemoMode = false, super.key});
+  final bool isDemoMode;
+  @override
+  Widget build(BuildContext context) => const PariMarketsScreen();
+}
+
+class LegacyFeedScreen extends StatelessWidget {
+  const LegacyFeedScreen({this.isDemoMode = false, super.key});
 
   final bool isDemoMode;
 

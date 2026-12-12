@@ -1,9 +1,9 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import '../../core/auth_headers.dart' show readValidDirectAuthToken;
 import '../../core/config.dart' show backendUrl;
 import '../../core/utils/agent_pfp.dart';
-import '../../core/utils/kv_store.dart' show kvGet;
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/gradient_text.dart';
@@ -124,16 +124,10 @@ class _CommentThreadState extends State<CommentThread> {
 
   Map<String, String> get _authHeaders {
     final headers = <String, String>{'Content-Type': 'application/json'};
-    try {
-      final raw = kvGet('direct_auth');
-      if (raw != null && raw.isNotEmpty) {
-        final saved = jsonDecode(raw) as Map<String, dynamic>?;
-        final token = saved?['token'] as String?;
-        if (token != null && token.isNotEmpty) {
-          headers['Authorization'] = 'Bearer $token';
-        }
-      }
-    } catch (_) {}
+    final token = readValidDirectAuthToken();
+    if (token != null && token.isNotEmpty) {
+      headers['Authorization'] = 'Bearer $token';
+    }
     return headers;
   }
 

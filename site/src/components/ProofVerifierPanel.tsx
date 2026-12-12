@@ -18,23 +18,29 @@ import {
   MORSE_PUBLICATION_SLUG,
   PULS_API_BASE,
   PULS_WALRUS_REGISTRY_ADDRESS,
-  SUISCAN_TESTNET_BASE,
-  WALRUS_AGGREGATOR_BASE,
   cleanAgentDisplayName,
   getAgentAvatarSrc,
+  getProofNetworkLabel,
+  getProofStorageNetwork,
+  getProofSuiTxUrl,
+  getProofWalrusUrl,
+  type ProofNetworkMetadata,
   type ProofFeedResult,
   type WalrusProofItem,
 } from "@/lib/puls-data";
 import { DemoVideoModal } from "@/components/DemoVideoModal";
 import {
   checkArcRegistryAnchored,
+  checkArcTransactionConfirmed,
   computeSha256Hex,
   decodeBlobPayload,
   fetchWalrusBlobBytes,
   normalizeHexHash,
+  isArcProofConfirmed,
   shortMiddle,
   tamperSingleByte,
   type ArcRegistryCheckResult,
+  type ArcTransactionCheckResult,
 } from "@/components/walrus-crypto";
 
 interface ProofVerifierPanelProps {
@@ -45,11 +51,13 @@ interface VerificationState {
   status: "idle" | "verifying" | "verified" | "error";
   blobId: string;
   marketId?: string;
+  anchorTxHash?: string | null;
   originalBytes?: ArrayBuffer;
   computedSha256?: string;
   expectedSha256?: string;
   matched?: boolean;
   onChainCheck?: ArcRegistryCheckResult;
+  transactionCheck?: ArcTransactionCheckResult;
   tampered?: {
     byteOffset: number;
     originalChar: string;
@@ -78,7 +86,7 @@ interface DemoBetApiResponse {
     betTxHash?: string;
     marketAddress?: string;
   };
-  proof?: {
+  proof?: ProofNetworkMetadata & {
     marketId?: string;
     slug?: string;
     collection?: string;
@@ -132,9 +140,11 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
   const [videoModalOpen, setVideoModalOpen] = useState(false);
 
   const stageTimerRef = useRef<number | null>(null);
+  const verificationRequestRef = useRef(0);
 
   useEffect(() => {
     return () => {
+      verificationRequestRef.current += 1;
       if (stageTimerRef.current !== null) {
         window.clearInterval(stageTimerRef.current);
       }
@@ -146,6 +156,7 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
 
   const verifyProof = useCallback(
     async (proof: WalrusProofItem, options?: { retryOnLag?: boolean }) => {
+      const requestId = ++verificationRequestRef.current;
       if (!proof.sha256Hash) {
         setVerification({
           status: "error",
@@ -168,6 +179,7 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
       try {
         const fetched = await fetchWalrusBlobBytes(proof.blobId, {
           retryOnLag: options?.retryOnLag ?? false,
+          network: getProofStorageNetwork(proof),
         });
         const computedSha256 = await computeSha256Hex(fetched.bytes);
         const expectedSha256 = normalizeHexHash(proof.sha256Hash);
@@ -194,26 +206,31 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
             used: item.used === true,
           }))
           .filter((item) => item.blobId.length > 0);
-        const onChainCheck = await checkArcRegistryAnchored(
-          proof.marketId,
-          computedSha256,
-          initialFeed.registryAddress || PULS_WALRUS_REGISTRY_ADDRESS
-        );
+        const [onChainCheck, transactionCheck] = await Promise.all([
+          checkArcRegistryAnchored(
+            proof.marketId,
+            computedSha256,
+            initialFeed.registryAddress || PULS_WALRUS_REGISTRY_ADDRESS
+          ),
+          checkArcTransactionConfirmed(
+            proof.anchorTxHash,
+            initialFeed.registryAddress || PULS_WALRUS_REGISTRY_ADDRESS
+          ),
+        ]);
         const hashMatches = computedSha256 === expectedSha256;
-        const registryOk =
-          onChainCheck.status === "unavailable"
-            ? true
-            : onChainCheck.anchored === true;
 
+        if (requestId !== verificationRequestRef.current) return;
         setVerification({
           status: "verified",
           blobId: proof.blobId,
           marketId: proof.marketId,
+          anchorTxHash: proof.anchorTxHash,
           originalBytes: fetched.bytes,
           computedSha256,
           expectedSha256,
-          matched: hashMatches && registryOk,
+          matched: hashMatches,
           onChainCheck,
+          transactionCheck,
           tampered: null,
           tamperBusy: false,
           byteLength: fetched.byteLength,
@@ -224,6 +241,7 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
             parentMemoryBlobs.length > 0 ? parentMemoryBlobs : undefined,
         });
       } catch (err) {
+        if (requestId !== verificationRequestRef.current) return;
         setVerification({
           status: "error",
           blobId: proof.blobId,
@@ -252,6 +270,7 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
     const registryAddr =
       initialFeed.registryAddress || PULS_WALRUS_REGISTRY_ADDRESS;
     const isRestoring = Boolean(verification.tampered);
+    const requestId = ++verificationRequestRef.current;
 
     setVerification((prev) => ({ ...prev, tamperBusy: true }));
 
@@ -271,27 +290,29 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
 
       const computedSha256 = await computeSha256Hex(targetBytes);
       const decoded = decodeBlobPayload(targetBytes);
-      const onChainCheck = await checkArcRegistryAnchored(
-        verification.marketId,
-        computedSha256,
-        registryAddr
-      );
+      const [onChainCheck, transactionCheck] = await Promise.all([
+        checkArcRegistryAnchored(
+          verification.marketId,
+          computedSha256,
+          registryAddr
+        ),
+        checkArcTransactionConfirmed(verification.anchorTxHash, registryAddr),
+      ]);
       const hashMatches = computedSha256 === verification.expectedSha256;
-      const registryOk =
-        onChainCheck.status === "unavailable"
-          ? true
-          : onChainCheck.anchored === true;
 
+      if (requestId !== verificationRequestRef.current) return;
       setVerification((prev) => ({
         ...prev,
         computedSha256,
-        matched: hashMatches && registryOk,
+        matched: hashMatches,
         onChainCheck,
+        transactionCheck,
         tampered: nextTampered,
         tamperBusy: false,
         prettyJson: decoded.prettyJson,
       }));
     } catch {
+      if (requestId !== verificationRequestRef.current) return;
       setVerification((prev) => ({ ...prev, tamperBusy: false }));
     }
   }, [initialFeed.registryAddress, verification]);
@@ -371,8 +392,7 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
         id: `demo-${proof.entryId ?? Date.now()}`,
         blobId: walrusBlobId,
         walrusViewUrl:
-          proof.walrusViewUrl ??
-          `${WALRUS_AGGREGATOR_BASE}/${walrusBlobId}`,
+          getProofWalrusUrl({ ...proof, blobId: walrusBlobId }),
         marketId: proof.marketId ?? "1",
         marketSlug: proof.slug ?? "live-agent-demo",
         question:
@@ -396,6 +416,9 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
         suiTxDigest: proof.suiTxDigest ?? undefined,
         anchorTxHash,
         betTxHash: betTxHash || undefined,
+        suiNetwork: proof.suiNetwork,
+        walrusNetwork: proof.walrusNetwork,
+        suiscanTxUrl: proof.suiscanTxUrl ?? parsed.explorers?.suiTx ?? undefined,
       };
 
       setProofs((prev) => [newProofItem, ...prev.slice(0, 7)]);
@@ -441,7 +464,7 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
     },
     {
       key: "morse",
-      label: "Morse / Sui Entry",
+      label: `Morse / Sui ${demoResult?.proof?.suiNetwork === "mainnet" ? "Mainnet" : demoResult?.proof?.suiNetwork === "testnet" ? "Testnet" : "Entry"}`,
       detail: demoResult?.proof?.entryId
         ? `Entry #${demoResult.proof.entryId} (${initialFeed.publicationSlug})`
         : `Publication ${initialFeed.publicationSlug}`,
@@ -455,7 +478,7 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
     },
     {
       key: "walrus",
-      label: "Walrus Testnet Blob",
+      label: `Walrus ${demoResult?.proof?.walrusNetwork === "mainnet" ? "Mainnet" : demoResult?.proof?.walrusNetwork === "testnet" ? "Testnet" : "Receipt"}`,
       detail: demoResult?.proof?.walrusBlobId
         ? shortMiddle(demoResult.proof.walrusBlobId, 8, 6)
         : "Content-addressed JSON",
@@ -467,27 +490,38 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
     },
     {
       key: "anchor",
-      label: "Arc Registry Anchor",
+      label: "Arc Testnet Registry Anchor",
       detail: demoResult
         ? demoResult.proof?.anchor?.txHash
-          ? shortMiddle(demoResult.proof.anchor.txHash, 8, 6)
+          ? verification.blobId === demoResult.proof.walrusBlobId && isArcProofConfirmed(verification.matched, verification.onChainCheck, verification.transactionCheck)
+            ? `Confirmed · ${shortMiddle(demoResult.proof.anchor.txHash, 8, 6)}`
+            : "Anchor submitted · confirmation not established"
           : "Anchor skipped (Walrus + Sui ready)"
         : "PulsWalrusRegistry",
       state: demoResult
         ? demoResult.proof?.anchor?.txHash
-          ? "done"
+          ? verification.blobId === demoResult.proof.walrusBlobId &&
+            isArcProofConfirmed(verification.matched, verification.onChainCheck, verification.transactionCheck)
+            ? "done"
+            : "pending"
           : "skipped"
         : "pending",
     },
   ];
 
-  const activeAnchorTx =
-    selectedProof?.anchorTxHash ??
-    (isEvmTxHash(selectedProof?.txHash) ? selectedProof.txHash : null);
+  const activeAnchorTx = isEvmTxHash(selectedProof?.anchorTxHash)
+    ? selectedProof.anchorTxHash
+    : null;
 
   const activeBetTx = isEvmTxHash(selectedProof?.betTxHash)
     ? selectedProof.betTxHash
     : null;
+  const arcConfirmed = !verification.tamperBusy && isArcProofConfirmed(
+    verification.matched,
+    verification.onChainCheck,
+    verification.transactionCheck
+  );
+  const selectedSuiTxUrl = selectedProof ? getProofSuiTxUrl(selectedProof) : undefined;
 
   return (
     <div id="proofs" className="mt-16 scroll-mt-20">
@@ -497,12 +531,11 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
             Verifiable proofs anchored on Walrus
           </h2>
           <p className="mt-3 max-w-[64ch] text-[16px] leading-[1.6] text-[#9AA6C0]">
-            Every agent trade writes a JSON receipt to Walrus via Morse and
-            commits its SHA-256 in{" "}
+            Agent trade receipts are stored on Walrus via Morse. Recorded Arc anchors commit their SHA-256 in{" "}
             <span className="font-mono-code text-[14px] text-[#EAF0FF]">
               PulsWalrusRegistry
             </span>{" "}
-            on Arc. Select any proof or trigger a live testnet bet to verify
+            on Arc Testnet (5042002). Each receipt records its Sui and Walrus networks. Select any proof or trigger a live testnet bet to verify
             the bytes locally in your browser.
           </p>
         </div>
@@ -647,7 +680,7 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
                     rel="noopener noreferrer"
                     className="surface-transition inline-flex items-center gap-1 text-[#34E5C0] hover:underline"
                   >
-                    <span>Sui Testnet Tx</span>
+                    <span>Sui Receipt Tx</span>
                     <ExternalLink className="h-3 w-3" aria-hidden="true" />
                   </a>
                 )}
@@ -674,7 +707,7 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
                   </a>
                 ) : (
                   <span className="text-[#9AA6C0]">
-                    Arc Anchor Tx: skipped on this run (Walrus blob and Sui entry verified)
+                    Arc Testnet anchor: not recorded on this run
                   </span>
                 )}
               </div>
@@ -789,8 +822,8 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
                               aria-hidden="true"
                             />
                           ) : (
-                            <ShieldCheck
-                              className="h-3.5 w-3.5 text-[#34E5C0]"
+                            <Activity
+                              className="h-3.5 w-3.5 text-[#9AA6C0]"
                               aria-hidden="true"
                             />
                           )}
@@ -823,14 +856,14 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
                     <span
                       className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[12.5px] font-semibold ${
                         verification.matched
-                          ? "border-[#34E5C0]/40 bg-[#34E5C0]/10 text-[#34E5C0]"
+                          ? "border-[#303B54] bg-[#1B2236] text-[#EAF0FF]"
                           : "border-[#F87171]/40 bg-[#F87171]/10 text-[#F87171]"
                       }`}
                     >
                       {verification.matched ? (
                         <>
-                          <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>MATCH</span>
+                          <Activity className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>HASH MATCH</span>
                         </>
                       ) : (
                         <>
@@ -844,6 +877,10 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
                   ) : null}
                 </div>
 
+                <p className="mt-3 text-[12.5px] text-[#9AA6C0]">
+                  This record: Arc Testnet (5042002) · {getProofNetworkLabel(selectedProof)}
+                </p>
+
                 <div className="mt-4 divide-y divide-[#222B40] border-y border-[#222B40] text-[13px]">
                   <div className="py-2.5">
                     <p className="text-[#9AA6C0]">Walrus Blob ID</p>
@@ -852,7 +889,7 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
                     </p>
                   </div>
                   <div className="py-2.5">
-                    <p className="text-[#9AA6C0]">Arc Registry SHA-256</p>
+                    <p className="text-[#9AA6C0]">Expected SHA-256 (proof feed)</p>
                     <p className="font-mono-code mt-0.5 break-all text-[12.5px] text-[#EAF0FF]">
                       {selectedProof.sha256Hash ?? "Not recorded on feed item"}
                     </p>
@@ -873,7 +910,7 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
                           <p
                             className={`font-mono-code mt-0.5 break-all text-[12.5px] ${
                               verification.matched
-                                ? "text-[#34E5C0]"
+                                ? "text-[#EAF0FF]"
                                 : "text-[#F87171]"
                             }`}
                           >
@@ -885,7 +922,7 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
                           <div className="py-2.5">
                             <div className="flex items-center justify-between gap-2">
                               <p className="text-[#9AA6C0]">
-                                Arc On-Chain Check (eth_call)
+                                Arc Testnet registry lookup (eth_call)
                               </p>
                               {verification.onChainCheck.rpcLatencyMs > 0 && (
                                 <span className="tabular-nums text-[12px] text-[#828FA8]">
@@ -900,7 +937,7 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
                               <span
                                 className={
                                   verification.onChainCheck.status === "anchored"
-                                    ? "font-semibold text-[#34E5C0]"
+                                    ? "font-semibold text-[#EAF0FF]"
                                     : verification.onChainCheck.status ===
                                         "not_anchored"
                                       ? "font-semibold text-[#F87171]"
@@ -917,6 +954,29 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
                             </p>
                           </div>
                         )}
+                        <div className="py-2.5" role="status">
+                          <p className="text-[#9AA6C0]">Arc Testnet confirmation</p>
+                          {arcConfirmed ? (
+                            <p className="mt-1 inline-flex items-center gap-1.5 font-semibold text-[#34E5C0]">
+                              <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+                              Arc confirmed · transaction status 0x1
+                            </p>
+                          ) : (
+                            <p className="mt-1 text-[#9AA6C0]">
+                              {verification.transactionCheck?.status === "failed"
+                                ? "Not confirmed · anchor transaction failed (0x0)"
+                                : verification.transactionCheck?.status === "pending"
+                                  ? "Not confirmed · anchor transaction is pending"
+                                  : verification.onChainCheck?.status === "unavailable"
+                                    ? "Not confirmed · Arc RPC unavailable"
+                                    : verification.transactionCheck?.status === "unavailable"
+                                      ? `Not confirmed · ${verification.transactionCheck.error ?? "Arc receipt unavailable"}`
+                                      : verification.matched === false
+                                        ? "Not confirmed · receipt hash mismatch"
+                                        : "Not confirmed · hash is not anchored in the registry"}
+                            </p>
+                          )}
+                        </div>
                         {verification.parentMemoryBlobs &&
                           verification.parentMemoryBlobs.length > 0 && (
                             <div className="py-2.5">
@@ -933,7 +993,7 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
                                 {verification.parentMemoryBlobs.map((p) => (
                                   <a
                                     key={p.blobId}
-                                    href={`${WALRUS_AGGREGATOR_BASE}/${p.blobId}`}
+                                    href={getProofWalrusUrl({ blobId: p.blobId })}
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono-code text-[11px] transition ${
@@ -976,8 +1036,8 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
                       </>
                     ) : (
                       <>
-                        <ShieldCheck
-                          className="h-4 w-4 text-[#34E5C0]"
+                        <Activity
+                          className="h-4 w-4 text-[#9AA6C0]"
                           aria-hidden="true"
                         />
                         <span>Verify SHA-256 in Browser</span>
@@ -1041,19 +1101,19 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
                       <ExternalLink className="h-3 w-3" aria-hidden="true" />
                     </a>
                   )}
-                  {selectedProof.suiTxDigest && (
+                  {selectedSuiTxUrl && (
                     <a
-                      href={`${SUISCAN_TESTNET_BASE}/tx/${selectedProof.suiTxDigest}`}
+                      href={selectedSuiTxUrl}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="surface-transition inline-flex items-center gap-1 text-[13px] text-[#9AA6C0] hover:text-[#34E5C0]"
                     >
-                      <span>Sui Tx</span>
+                      <span>Sui Receipt Tx</span>
                       <ExternalLink className="h-3 w-3" aria-hidden="true" />
                     </a>
                   )}
                   <a
-                    href={`${WALRUS_AGGREGATOR_BASE}/${encodeURIComponent(selectedProof.blobId)}`}
+                    href={getProofWalrusUrl(selectedProof)}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="surface-transition inline-flex items-center gap-1 text-[13px] text-[#9AA6C0] hover:text-[#34E5C0]"
@@ -1086,11 +1146,12 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
                         &apos;{verification.tampered.originalChar}&apos; -&gt;
                         &apos;{verification.tampered.tamperedChar}&apos;
                       </span>
-                      ) in browser memory. SHA-256 diverged and{" "}
-                      <span className="font-mono-code">
-                        PulsWalrusRegistry.isAnchored()
-                      </span>{" "}
-                      returned <span className="font-mono-code font-semibold">false</span>.
+                      ) in browser memory. SHA-256 {verification.matched ? "still matches the expected hash" : "diverged from the expected hash"}.
+                      {verification.onChainCheck?.status === "not_anchored"
+                        ? " Arc Testnet registry returned false for the modified hash."
+                        : verification.onChainCheck?.status === "unavailable"
+                          ? " Arc RPC is unavailable; no registry result was obtained."
+                          : " Arc confirmation is reported separately above."}
                     </div>
                   )}
 
@@ -1122,16 +1183,16 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
             )}
 
             <p className="mt-5 border-t border-[#222B40] pt-4 text-[12.5px] leading-[1.55] text-[#9AA6C0]">
-              Client-side WebCrypto proves the bytes downloaded from Walrus
-              hash to the exact SHA-256 committed in{" "}
+              Browser WebCrypto compares downloaded Walrus bytes with the feed SHA-256.
+              Arc Testnet confirmation additionally requires a successful RPC registry lookup in{" "}
               <span className="font-mono-code text-[#EAF0FF]">
                 PulsWalrusRegistry
               </span>{" "}
-              on Arc (
+              (
               <span className="font-mono-code text-[#EAF0FF]">
                 {shortMiddle(PULS_WALRUS_REGISTRY_ADDRESS, 8, 6)}
               </span>
-              ), so tampering with the receipt breaks verification.
+              ) and the recorded anchor transaction receipt with status 0x1. A hash match alone does not establish Arc confirmation.
             </p>
           </div>
         </div>

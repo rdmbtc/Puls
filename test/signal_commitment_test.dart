@@ -2,9 +2,37 @@ import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:puls/core/services/signal_commitment.dart';
+import 'package:puls/data/models/creator_signal.dart';
 
 void main() {
+  test('reads sealed envelope from the record storage network', () async {
+    final requests = <String>[];
+    final client = MockClient((request) async {
+      requests.add(request.url.toString());
+      return http.Response(jsonEncode({'plaintextSha256': '0x1234'}), 200);
+    });
+    final signal = CreatorSignal(
+      id: 'signal',
+      creatorUserId: 'creator',
+      title: 'Forecast',
+      priceUsdc: 1,
+      status: 'published',
+      stance: 'YES',
+      thesis: 'Forecast thesis',
+      walrusSeal: const WalrusSignalSeal(
+        walrusBlobId: 'blob',
+        walrusNetwork: 'mainnet',
+      ),
+    );
+    await verifySealedCommitment(signal, client: client);
+    expect(requests,
+        ['https://aggregator.walrus-mainnet.walrus.space/v1/blobs/blob']);
+    client.close();
+  });
+
   // Vector produced by an independent serde_json-compatible encoder (Python
   // json.dumps with ensure_ascii=False, separators=(",", ":")) and SHA-256.
   const thesis =

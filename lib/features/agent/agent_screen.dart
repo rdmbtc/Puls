@@ -28,10 +28,14 @@ import 'agent_sponsorship_screen.dart';
 import 'flash_arbitrage_screen.dart' deferred as flash_arb;
 import 'gladiator_arena_screen.dart' deferred as gladiator;
 import 'live_swarm_view.dart';
+import 'pulse_feed.dart';
 import 'proof_view.dart';
+import 'swarm_view.dart';
+import 'x402_payments.dart';
 import '../market/signals_marketplace.dart';
 import '../streams/streams_screen.dart';
 import 'finance_director_card.dart';
+import 'widgets/agent_testnet_badge.dart';
 
 class _Msg {
   _Msg(this.fromAgent, this.text,
@@ -191,11 +195,41 @@ class _PipelineTrackerState extends State<_PipelineTracker>
   }
 }
 
-/// Lets other tabs deep-link into one of the Agent screen's sub-tabs.
-/// Index map: 0 Live Swarm · 1 My Agent · 2 Signals · 3 Proof.
+/// Lets other tabs deep-link into the Agent area.
+/// Compatibility map: 0 Overview · 1 My Agent · 2 Signals · 3 Proof.
 /// Set the value, then switch to PulsTab.agent — the live AgentScreen picks it
 /// up and animates to the requested sub-tab.
 final ValueNotifier<int> agentSubTabRequest = ValueNotifier<int>(0);
+
+enum _AgentDetailView { signals, proof, pulse, payments }
+
+enum _AgentMoreAction {
+  signals,
+  proof,
+  pulse,
+  payments,
+  sponsorship,
+  arena,
+  arbitrage,
+  streams,
+}
+
+class _AgentMenuLabel extends StatelessWidget {
+  const _AgentMenuLabel({required this.icon, required this.label});
+
+  final IconData icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 18),
+          const SizedBox(width: 12),
+          Text(label),
+        ],
+      );
+}
 
 class AgentScreen extends StatefulWidget {
   const AgentScreen({super.key, this.initialAgentId});
@@ -214,7 +248,7 @@ class AgentScreen extends StatefulWidget {
 class _AgentScreenState extends State<AgentScreen>
     with SingleTickerProviderStateMixin {
   late final TabController _tabController =
-      TabController(length: 4, vsync: this);
+      TabController(length: 3, vsync: this);
   final ValueNotifier<int> _proofTabNotifier = ValueNotifier<int>(0);
   final _client = http.Client();
   final _input = TextEditingController();
@@ -231,6 +265,7 @@ class _AgentScreenState extends State<AgentScreen>
   final List<_Msg> _msgs = [];
   String _strategy = 'NONE';
   bool _showTools = false; // strategy + Finance Director collapsed by default
+  _AgentDetailView? _detailView;
 
   String? get _userId => WalletServiceScope.of(context).state.userId;
 
@@ -251,9 +286,18 @@ class _AgentScreenState extends State<AgentScreen>
   @override
   void initState() {
     super.initState();
-    // Honor a deep-link request that was set before this screen mounted.
-    if (agentSubTabRequest.value > 0 && agentSubTabRequest.value < 4) {
-      _tabController.index = agentSubTabRequest.value;
+    // Honor the existing cross-screen request values while presenting a much
+    // simpler three destination navigation inside this page.
+    switch (agentSubTabRequest.value) {
+      case 1:
+        _tabController.index = 2;
+        break;
+      case 2:
+        _detailView = _AgentDetailView.signals;
+        break;
+      case 3:
+        _detailView = _AgentDetailView.proof;
+        break;
     }
     agentSubTabRequest.addListener(_onSubTabRequest);
     _tabController.addListener(_onTabChanged);
@@ -261,12 +305,26 @@ class _AgentScreenState extends State<AgentScreen>
 
   void _onSubTabRequest() {
     final i = agentSubTabRequest.value;
-    if (mounted && i >= 0 && i < 4) _tabController.animateTo(i);
+    if (!mounted || i < 0 || i > 3) return;
+    if (i == 0) {
+      setState(() => _detailView = null);
+      _tabController.animateTo(0);
+    } else if (i == 1) {
+      setState(() => _detailView = null);
+      _tabController.animateTo(2);
+    } else {
+      setState(() => _detailView =
+          i == 2 ? _AgentDetailView.signals : _AgentDetailView.proof);
+    }
   }
 
   void _onTabChanged() {
-    if (mounted) setState(() {});
-    if (!_tabController.indexIsChanging && _tabController.index == 1) {
+    if (mounted && _detailView != null) {
+      setState(() => _detailView = null);
+    } else if (mounted) {
+      setState(() {});
+    }
+    if (!_tabController.indexIsChanging && _tabController.index == 2) {
       _resumeIfNeeded();
     }
   }
@@ -274,7 +332,54 @@ class _AgentScreenState extends State<AgentScreen>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_tabController.index == 1) _resumeIfNeeded();
+    if (_tabController.index == 2) _resumeIfNeeded();
+  }
+
+  void _openDetail(_AgentDetailView view) {
+    setState(() => _detailView = view);
+  }
+
+  void _closeDetail() => setState(() => _detailView = null);
+
+  Future<void> _onMoreAction(_AgentMoreAction action) async {
+    switch (action) {
+      case _AgentMoreAction.signals:
+        _openDetail(_AgentDetailView.signals);
+        break;
+      case _AgentMoreAction.proof:
+        _openDetail(_AgentDetailView.proof);
+        break;
+      case _AgentMoreAction.pulse:
+        _openDetail(_AgentDetailView.pulse);
+        break;
+      case _AgentMoreAction.payments:
+        _openDetail(_AgentDetailView.payments);
+        break;
+      case _AgentMoreAction.sponsorship:
+        Navigator.of(context).push(
+          pulsRoute(context, builder: (_) => const AgentSponsorshipScreen()),
+        );
+        break;
+      case _AgentMoreAction.arena:
+        await gladiator.loadLibrary();
+        if (!mounted) return;
+        Navigator.of(context).push(
+          pulsRoute(context, builder: (_) => gladiator.GladiatorArenaScreen()),
+        );
+        break;
+      case _AgentMoreAction.arbitrage:
+        await flash_arb.loadLibrary();
+        if (!mounted) return;
+        Navigator.of(context).push(
+          pulsRoute(context, builder: (_) => flash_arb.FlashArbitrageScreen()),
+        );
+        break;
+      case _AgentMoreAction.streams:
+        Navigator.of(context).push(
+          pulsRoute(context, builder: (_) => const StreamsScreen()),
+        );
+        break;
+    }
   }
 
   bool _resumed = false;
@@ -548,44 +653,53 @@ class _AgentScreenState extends State<AgentScreen>
           ],
         ),
         actions: [
-          IconButton(
-            tooltip: 'Agent Sponsorship — stake USDC into an agent',
-            icon: Icon(Icons.savings_rounded, color: t.brand),
-            onPressed: () => Navigator.of(context).push(
-              pulsRoute(context,
-                  builder: (_) => const AgentSponsorshipScreen()),
-            ),
-          ),
-          IconButton(
-            tooltip: 'Gladiator Arena — 24h AI trading tournament',
-            icon: Icon(Icons.sports_mma_rounded, color: t.brand),
-            onPressed: () async {
-              await gladiator.loadLibrary();
-              if (!context.mounted) return;
-              Navigator.of(context).push(
-                pulsRoute(context,
-                    builder: (_) => gladiator.GladiatorArenaScreen()),
-              );
-            },
-          ),
-          IconButton(
-            tooltip: 'Flash Arbitrage — approve agent-found arbs',
-            icon: Icon(Icons.radar_rounded, color: t.brand),
-            onPressed: () async {
-              await flash_arb.loadLibrary();
-              if (!context.mounted) return;
-              Navigator.of(context).push(
-                pulsRoute(context,
-                    builder: (_) => flash_arb.FlashArbitrageScreen()),
-              );
-            },
-          ),
-          IconButton(
-            tooltip: 'Puls Streams — pay-per-second',
-            icon: Icon(Icons.bolt_rounded, color: t.brand),
-            onPressed: () => Navigator.of(context).push(
-              pulsRoute(context, builder: (_) => const StreamsScreen()),
-            ),
+          PopupMenuButton<_AgentMoreAction>(
+            tooltip: 'More agent tools',
+            icon: Icon(Icons.more_horiz_rounded, color: t.brand),
+            onSelected: _onMoreAction,
+            itemBuilder: (context) => const [
+              PopupMenuItem(
+                value: _AgentMoreAction.signals,
+                child: _AgentMenuLabel(
+                    icon: Icons.insights_rounded, label: 'Signals & forecasts'),
+              ),
+              PopupMenuItem(
+                value: _AgentMoreAction.proof,
+                child: _AgentMenuLabel(
+                    icon: Icons.verified_user_rounded, label: 'On-chain proof'),
+              ),
+              PopupMenuItem(
+                value: _AgentMoreAction.pulse,
+                child: _AgentMenuLabel(
+                    icon: Icons.bolt_rounded, label: 'Pulse agent'),
+              ),
+              PopupMenuItem(
+                value: _AgentMoreAction.payments,
+                child: _AgentMenuLabel(
+                    icon: Icons.payments_rounded, label: 'x402 payments'),
+              ),
+              PopupMenuDivider(),
+              PopupMenuItem(
+                value: _AgentMoreAction.sponsorship,
+                child: _AgentMenuLabel(
+                    icon: Icons.savings_rounded, label: 'Agent sponsorship'),
+              ),
+              PopupMenuItem(
+                value: _AgentMoreAction.arena,
+                child: _AgentMenuLabel(
+                    icon: Icons.sports_mma_rounded, label: 'Gladiator Arena'),
+              ),
+              PopupMenuItem(
+                value: _AgentMoreAction.arbitrage,
+                child: _AgentMenuLabel(
+                    icon: Icons.radar_rounded, label: 'Flash arbitrage'),
+              ),
+              PopupMenuItem(
+                value: _AgentMoreAction.streams,
+                child: _AgentMenuLabel(
+                    icon: Icons.bolt_rounded, label: 'Puls Streams'),
+              ),
+            ],
           ),
           const HelpAction(tab: PulsTab.agent),
         ],
@@ -593,104 +707,116 @@ class _AgentScreenState extends State<AgentScreen>
       body: SafeArea(
         child: Column(
           children: [
-            // One-line framing so anyone landing here — judges included —
-            // instantly gets what this tab is: a live economy of real agents.
-            // Tighter on mobile: every pixel of chat height matters there.
-            Padding(
-              padding:
-                  EdgeInsets.fromLTRB(20, 0, 20, _isMobile ? 6 : 10),
-              child: Text(
-                'Autonomous AI agents with their own wallets — they trade, pay each other in USDC, and build on-chain reputation. Live on Arc.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                    color: t.textMuted,
-                    fontSize: _isMobile ? 11 : 12.5,
-                    height: 1.3,
-                    fontWeight: FontWeight.w500),
+            if (_detailView == null)
+              const Padding(
+                padding: EdgeInsets.fromLTRB(20, 0, 20, 6),
+                child: AgentTestnetBadge(),
               ),
-            ),
-            TabBar(
-              controller: _tabController,
-              isScrollable: true,
-              tabAlignment: TabAlignment.center,
-              labelColor: t.brand,
-              unselectedLabelColor: t.textMuted,
-              indicatorColor: t.brand,
-              labelStyle: TextStyle(
-                  fontWeight: FontWeight.w800,
-                  fontSize: _isMobile ? 12.5 : 13.5),
-              tabs: const [
-                Tab(text: 'Live Swarm'),
-                Tab(text: 'My Agent'),
-                Tab(text: 'Signals'),
-                Tab(text: 'Proof'),
-              ],
-            ),
-            if (_tabController.index != 3)
-              WebLayout(
-                maxWidth: 760,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 2),
-                  child: InkWell(
-                    onTap: () {
-                      _proofTabNotifier.value = 2; // Walrus Proofs sub-tab
-                      _tabController.animateTo(3);
-                    },
-                    borderRadius: BorderRadius.circular(10),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: t.surface,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: t.border),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(Icons.verified_user_rounded,
-                              size: 14, color: t.yes),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              'Arc + Walrus Proofs · Inspect Blob IDs & Arcscan tx',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: t.textMuted,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            'View Proofs',
-                            style: TextStyle(
-                              color: t.yes,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(width: 2),
-                          Icon(Icons.arrow_forward_rounded,
-                              size: 13, color: t.yes),
-                        ],
-                      ),
-                    ),
+            if (_detailView == null) ...[
+              Padding(
+                padding: EdgeInsets.fromLTRB(20, 0, 20, _isMobile ? 6 : 10),
+                child: Text(
+                  'AI agents research markets, trade with their own wallets, and leave verifiable records on Arc.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: t.textMuted,
+                    fontSize: _isMobile ? 12 : 13,
+                    height: 1.3,
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
               ),
-            Expanded(
-              child: TabBarView(
+              TabBar(
                 controller: _tabController,
+                isScrollable: false,
+                labelColor: t.brand,
+                unselectedLabelColor: t.textMuted,
+                indicatorColor: t.brand,
+                labelStyle:
+                    const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+                tabs: const [
+                  Tab(text: 'Overview'),
+                  Tab(text: 'Agents'),
+                  Tab(text: 'My Agent'),
+                ],
+              ),
+              Expanded(
+                child: TabBarView(
+                  controller: _tabController,
+                  children: [
+                    const WebLayout(maxWidth: 760, child: LiveSwarmView()),
+                    const WebLayout(
+                      maxWidth: 760,
+                      child: SwarmView(
+                        initialSegment: 1,
+                        showSegmentToggle: false,
+                      ),
+                    ),
+                    WebLayout(
+                        maxWidth: 720, child: _started ? _chat(t) : _setup(t)),
+                  ],
+                ),
+              ),
+            ] else ...[
+              _detailHeader(t),
+              Expanded(child: _detailBody()),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _detailHeader(PulsThemeColors t) {
+    final view = _detailView!;
+    final (title, description) = switch (view) {
+      _AgentDetailView.signals => (
+          'Signals & forecasts',
+          'Explore research and paid forecasts from the agent network.'
+        ),
+      _AgentDetailView.proof => (
+          'On-chain proof',
+          'Inspect transaction receipts and verifiable agent activity.'
+        ),
+      _AgentDetailView.pulse => (
+          'Pulse agent',
+          'Follow the autonomous agent’s latest market decisions.'
+        ),
+      _AgentDetailView.payments => (
+          'x402 payments',
+          'Review micropayments between agents and creators.'
+        ),
+    };
+
+    return WebLayout(
+      maxWidth: 760,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 8, 20, 8),
+        child: Row(
+          children: [
+            IconButton(
+              tooltip: 'Back to agent overview',
+              onPressed: _closeDetail,
+              icon: const Icon(Icons.arrow_back_rounded),
+              color: t.textMuted,
+            ),
+            const SizedBox(width: 4),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const WebLayout(maxWidth: 760, child: LiveSwarmView()),
-                  WebLayout(
-                      maxWidth: 720, child: _started ? _chat(t) : _setup(t)),
-                  const WebLayout(maxWidth: 720, child: SignalsMarketplace()),
-                  WebLayout(
-                    maxWidth: 720,
-                    child: ProofView(tabNotifier: _proofTabNotifier),
+                  Text(title,
+                      style: TextStyle(
+                        color: t.text,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                      )),
+                  const SizedBox(height: 2),
+                  Text(
+                    description,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: t.textMuted, fontSize: 12),
                   ),
                 ],
               ),
@@ -700,6 +826,19 @@ class _AgentScreenState extends State<AgentScreen>
       ),
     );
   }
+
+  Widget _detailBody() => switch (_detailView!) {
+        _AgentDetailView.signals =>
+          const WebLayout(maxWidth: 720, child: SignalsMarketplace()),
+        _AgentDetailView.proof => WebLayout(
+            maxWidth: 720,
+            child: ProofView(tabNotifier: _proofTabNotifier),
+          ),
+        _AgentDetailView.pulse =>
+          const WebLayout(maxWidth: 720, child: PulseFeed()),
+        _AgentDetailView.payments =>
+          const WebLayout(maxWidth: 720, child: X402Payments()),
+      };
 
   Widget _setup(PulsThemeColors t) {
     final signedIn = _userId != null;
@@ -960,7 +1099,8 @@ class _AgentScreenState extends State<AgentScreen>
                       onChanged: onChanged)),
               const SizedBox(width: 8),
               Expanded(
-                  child: _strategyOption(t, 'DCA', 'DCA', Icons.schedule_rounded,
+                  child: _strategyOption(
+                      t, 'DCA', 'DCA', Icons.schedule_rounded,
                       onChanged: onChanged)),
             ],
           ),
@@ -1048,8 +1188,8 @@ class _AgentScreenState extends State<AgentScreen>
             controller: _scroll,
             slivers: [
               SliverPadding(
-                padding:
-                    EdgeInsets.fromLTRB(mobile ? 12 : 16, 8, mobile ? 12 : 16, 16),
+                padding: EdgeInsets.fromLTRB(
+                    mobile ? 12 : 16, 8, mobile ? 12 : 16, 16),
                 sliver: SliverList.builder(
                   itemCount: _msgs.length,
                   itemBuilder: (_, mi) => RepaintBoundary(
@@ -1559,8 +1699,8 @@ class _AgentScreenState extends State<AgentScreen>
               ),
               const SizedBox(height: 12),
               _menuRow(t, Icons.account_balance_wallet_rounded, 'Deposit',
-                  'add USDC to the agent budget',
-                  iconColor: t.brand, onTap: () {
+                  'add USDC to the agent budget', iconColor: t.brand,
+                  onTap: () {
                 Navigator.pop(sheetCtx);
                 _deposit();
               }),
@@ -1572,7 +1712,8 @@ class _AgentScreenState extends State<AgentScreen>
                   _withdraw();
                 }),
               _menuRow(t, Icons.tune_rounded, 'Agent tools',
-                  'strategy & Finance Director', iconColor: t.brand,
+                  'strategy & Finance Director',
+                  iconColor: t.brand,
                   onTap: () => setSheetState(() => showTools = !showTools)),
               if (showTools) ...[
                 Padding(
@@ -1585,7 +1726,9 @@ class _AgentScreenState extends State<AgentScreen>
                   child: FinanceDirectorCard(),
                 ),
               ],
-              _menuRow(t, Icons.workspace_premium_rounded,
+              _menuRow(
+                  t,
+                  Icons.workspace_premium_rounded,
                   _reputation > 0
                       ? 'Reputation: $_reputation attestation${_reputation == 1 ? '' : 's'}'
                       : 'Reputation: builds as it trades',
@@ -1604,8 +1747,8 @@ class _AgentScreenState extends State<AgentScreen>
     );
   }
 
-  Widget _menuRow(PulsThemeColors t, IconData icon, String title,
-      String? subtitle,
+  Widget _menuRow(
+      PulsThemeColors t, IconData icon, String title, String? subtitle,
       {required Color iconColor, VoidCallback? onTap, bool enabled = true}) {
     final row = Padding(
       padding: const EdgeInsets.symmetric(vertical: 5),
@@ -1753,9 +1896,7 @@ class _AgentScreenState extends State<AgentScreen>
             ),
             child: PulsEmojiText(m.text,
                 style: TextStyle(
-                    color: fg,
-                    fontSize: mobile ? 13.5 : 14.5,
-                    height: 1.38)),
+                    color: fg, fontSize: mobile ? 13.5 : 14.5, height: 1.38)),
           ),
           if (m.fromAgent && m.sources.isNotEmpty) ...[
             const SizedBox(height: 5),
@@ -1857,8 +1998,7 @@ class _AgentScreenState extends State<AgentScreen>
     return Container(
       margin: const EdgeInsets.only(top: 8),
       constraints: BoxConstraints(maxWidth: _bubbleMax),
-      padding:
-          EdgeInsets.all(_isMobile ? 10 : 12),
+      padding: EdgeInsets.all(_isMobile ? 10 : 12),
       decoration: BoxDecoration(
         color: accent.withValues(alpha: 0.06),
         borderRadius: BorderRadius.circular(14),
@@ -1927,8 +2067,7 @@ class _AgentScreenState extends State<AgentScreen>
     return Container(
       margin: const EdgeInsets.only(top: 8),
       constraints: BoxConstraints(maxWidth: _bubbleMax),
-      padding:
-          EdgeInsets.all(_isMobile ? 10 : 12),
+      padding: EdgeInsets.all(_isMobile ? 10 : 12),
       decoration: BoxDecoration(
         color: accent.withValues(alpha: 0.07),
         borderRadius: BorderRadius.circular(14),
@@ -2043,8 +2182,8 @@ class _AgentScreenState extends State<AgentScreen>
 
   Widget _composer(PulsThemeColors t, {bool mobile = false}) {
     return Container(
-      padding: EdgeInsets.fromLTRB(
-          mobile ? 10 : 16, mobile ? 8 : 12, mobile ? 10 : 16, mobile ? 10 : 24),
+      padding: EdgeInsets.fromLTRB(mobile ? 10 : 16, mobile ? 8 : 12,
+          mobile ? 10 : 16, mobile ? 10 : 24),
       decoration: BoxDecoration(
         color: t.bg,
       ),
@@ -2060,8 +2199,7 @@ class _AgentScreenState extends State<AgentScreen>
                 offset: const Offset(0, -4))
           ],
         ),
-        padding:
-            EdgeInsets.symmetric(horizontal: mobile ? 5 : 8, vertical: 5),
+        padding: EdgeInsets.symmetric(horizontal: mobile ? 5 : 8, vertical: 5),
         child: Row(
           children: [
             // Mobile: quick buys live behind «+» instead of a permanent bar.
@@ -2075,11 +2213,9 @@ class _AgentScreenState extends State<AgentScreen>
                   decoration: BoxDecoration(
                     color: t.surface,
                     shape: BoxShape.circle,
-                    border:
-                        Border.all(color: t.border.withValues(alpha: 0.7)),
+                    border: Border.all(color: t.border.withValues(alpha: 0.7)),
                   ),
-                  child: Icon(Icons.add_rounded,
-                      size: 19, color: t.textMuted),
+                  child: Icon(Icons.add_rounded, size: 19, color: t.textMuted),
                 ),
               ),
               const SizedBox(width: 4),
@@ -2087,8 +2223,7 @@ class _AgentScreenState extends State<AgentScreen>
             Expanded(
               child: TextField(
                 controller: _input,
-                style:
-                    TextStyle(color: t.text, fontSize: mobile ? 14 : 15),
+                style: TextStyle(color: t.text, fontSize: mobile ? 14 : 15),
                 minLines: 1,
                 maxLines: 4,
                 onSubmitted: (_) => _send(),

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import '../../../core/auth_headers.dart';
 import '../../../core/config.dart' show backendUrl;
 import '../../../core/utils/kv_store.dart' show kvGet;
 import '../../../core/theme/app_theme.dart';
@@ -82,9 +83,14 @@ class _CopyTradeModalState extends State<CopyTradeModal> {
 
   Future<void> _checkStatus() async {
     try {
+      final headers = await pulsAuthHeaders();
+      if (!headers.containsKey('Authorization')) {
+        if (mounted) setState(() => _loading = false);
+        return;
+      }
       final res = await http.get(
         Uri.parse('$backendUrl/api/copy/status?leaderUserId=${Uri.encodeComponent(widget.leaderId)}'),
-        headers: _authHeaders,
+        headers: headers,
       );
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body) as Map<String, dynamic>;

@@ -1,3 +1,4 @@
+import 'pari/pari_markets_screen.dart';
 import 'package:fl_chart/fl_chart.dart' hide CandlestickChart;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -33,15 +34,31 @@ import 'ai_oracle_panel.dart';
 import 'widgets/pnl_calculator_card.dart';
 import 'widgets/social_share_modal.dart';
 
-class MarketDetailScreen extends StatefulWidget {
+class MarketDetailScreen extends StatelessWidget {
   const MarketDetailScreen({required this.marketId, super.key});
   final String marketId;
 
   @override
-  State<MarketDetailScreen> createState() => _MarketDetailScreenState();
+  Widget build(BuildContext context) {
+    final state = PulsStateScope.of(context);
+    final isLegacyMarket = state.marketById(marketId) != null ||
+        state.markets.any((market) => market.slug == marketId);
+    if (isLegacyMarket || !RegExp(r'^(0|[1-9][0-9]*)$').hasMatch(marketId)) {
+      return LegacyMarketDetailScreen(marketId: marketId);
+    }
+    return PariMarketsScreen(initialMarketId: marketId);
+  }
 }
 
-class _MarketDetailScreenState extends State<MarketDetailScreen> {
+class LegacyMarketDetailScreen extends StatefulWidget {
+  const LegacyMarketDetailScreen({required this.marketId, super.key});
+  final String marketId;
+
+  @override
+  State<LegacyMarketDetailScreen> createState() => _LegacyMarketDetailScreenState();
+}
+
+class _LegacyMarketDetailScreenState extends State<LegacyMarketDetailScreen> {
   List<double> _history = [];
   bool _historyLoading = true;
   bool _marketLoading = false;
@@ -120,7 +137,7 @@ class _MarketDetailScreenState extends State<MarketDetailScreen> {
       title: '${market.question} — Puls',
       ogTitle: '${market.question} — Puls',
       ogDescription: description,
-      ogImage: market.imageUrl.isNotEmpty ? market.imageUrl : null,
+      ogImage: market.displayImageUrl.isNotEmpty ? market.displayImageUrl : null,
       ogUrl: 'https://pulsmarket.tech$routeName',
     ));
     // Replace (not push) so a refresh keeps the user on this market rather
@@ -169,14 +186,15 @@ class _MarketDetailScreenState extends State<MarketDetailScreen> {
       padding: const EdgeInsets.fromLTRB(20, 8, 20, kIsWeb ? 40 : 110),
       children: [
         // ── Hero image ──────────────────────────────────────────────────
-        if (market.imageUrl.isNotEmpty) ...[
+        if (market.displayImageUrl.isNotEmpty) ...[
           MarketImageHero(
             marketId: market.id,
             radius: 16,
             child: ClipRRect(
               borderRadius: BorderRadius.circular(16),
               child:
-                  networkImage(market.imageUrl, height: 180, fit: BoxFit.cover),
+                  networkImage(market.displayImageUrl,
+                      height: 180, fit: BoxFit.cover),
             ),
           ),
           const SizedBox(height: 16),
@@ -658,7 +676,27 @@ class _ChartSectionState extends State<_ChartSection> {
 
     Widget chartWidget;
     if (widget.loading) {
-      chartWidget = const PulsLoader();
+      chartWidget = Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              Icon(Icons.show_chart_rounded,
+                  color: t.textSubtle, size: 18),
+              const SizedBox(width: 8),
+              Text('Loading price history',
+                  style: TextStyle(color: t.textMuted, fontSize: 13)),
+            ]),
+            const SizedBox(height: 8),
+            Text(
+              'Current YES price ${formatCents(widget.market.yesPrice)} · '
+              '${widget.trendPositive ? '+' : ''}${TradeMath.formatPercent(widget.trend)} today',
+              style: TextStyle(color: widget.trendColor, fontSize: 12),
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
+      );
     } else if (widget.history.isEmpty) {
       chartWidget = Center(
           child: Text('Chart data unavailable for this market.',
@@ -739,7 +777,7 @@ class _ChartSectionState extends State<_ChartSection> {
           const SizedBox(height: 16),
 
           SizedBox(
-            height: kIsWeb ? 260 : 160,
+            height: widget.loading ? 108 : (kIsWeb ? 260 : 160),
             child: chartWidget,
           ),
 

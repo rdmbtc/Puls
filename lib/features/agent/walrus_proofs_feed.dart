@@ -100,7 +100,7 @@ class _WalrusProofsFeedState extends State<WalrusProofsFeed> {
           ),
           const SizedBox(height: 4),
           Text(
-            'AI trade receipts & market settlements stored on Walrus, indexed on Sui via Morse, and SHA-256 anchored on Arc Testnet.',
+            'New receipts use Sui Mainnet + Walrus Mainnet; historical records retain their original networks. Agent trades and SHA-256 anchors use Arc Testnet (5042002).',
             style: TextStyle(color: t.textMuted, fontSize: 13),
           ),
           const SizedBox(height: 14),
@@ -136,8 +136,8 @@ class _WalrusProofsFeedState extends State<WalrusProofsFeed> {
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(color: t.yes.withValues(alpha: 0.35)),
                 ),
-                child: Icon(Icons.verified_user_rounded,
-                    color: t.yes, size: 24),
+                child:
+                    Icon(Icons.verified_user_rounded, color: t.yes, size: 24),
               ),
               const SizedBox(width: 14),
               Expanded(
@@ -162,6 +162,24 @@ class _WalrusProofsFeedState extends State<WalrusProofsFeed> {
                 ),
               ),
             ],
+          ),
+          const SizedBox(height: 12),
+          Text(
+            'Sui + Walrus · mainnet',
+            key: const ValueKey('proof-storage-network'),
+            style: TextStyle(
+                color: t.yes, fontSize: 12, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Arc anchors · testnet',
+            key: const ValueKey('proof-anchor-network'),
+            style: TextStyle(color: t.textMuted, fontSize: 12),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'History includes testnet records. Each record shows its storage network.',
+            style: TextStyle(color: t.textMuted, fontSize: 12),
           ),
           const SizedBox(height: 18),
           Row(
@@ -200,8 +218,11 @@ class _WalrusProofsFeedState extends State<WalrusProofsFeed> {
     );
   }
 
-  Widget _statDivider(PulsThemeColors t) =>
-      Container(width: 1, height: 30, color: t.border, margin: const EdgeInsets.symmetric(horizontal: 10));
+  Widget _statDivider(PulsThemeColors t) => Container(
+      width: 1,
+      height: 30,
+      color: t.border,
+      margin: const EdgeInsets.symmetric(horizontal: 10));
 
   Widget _registryCard(PulsThemeColors t) {
     final addr = _registryAddress!;
@@ -225,8 +246,7 @@ class _WalrusProofsFeedState extends State<WalrusProofsFeed> {
             Container(
               width: 38,
               height: 38,
-              decoration:
-                  BoxDecoration(color: t.yesBg, shape: BoxShape.circle),
+              decoration: BoxDecoration(color: t.yesBg, shape: BoxShape.circle),
               child: Icon(Icons.hub_rounded, color: t.yes, size: 19),
             ),
             const SizedBox(width: 12),
@@ -274,7 +294,8 @@ class _WalrusProofsFeedState extends State<WalrusProofsFeed> {
             : p.marketId.replaceAll('-', ' '));
     final when = (p.timestamp != null && p.timestamp! > 0)
         ? timeAgoShort(
-            DateTime.fromMillisecondsSinceEpoch(p.timestamp! * 1000, isUtc: true),
+            DateTime.fromMillisecondsSinceEpoch(p.timestamp! * 1000,
+                isUtc: true),
           )
         : '';
     final sideUpper = p.side?.toUpperCase();
@@ -381,6 +402,11 @@ class _WalrusProofsFeedState extends State<WalrusProofsFeed> {
             ],
           ),
           const SizedBox(height: 10),
+          Text(
+            p.networkLabel,
+            style: TextStyle(color: t.textMuted, fontSize: 11.5),
+          ),
+          const SizedBox(height: 6),
           WalrusProofBadge(proof: p, compact: true),
         ],
       ),
@@ -436,7 +462,7 @@ class _WalrusProofsFeedState extends State<WalrusProofsFeed> {
             '1. Each AI trade receipt or sealed thesis JSON is uploaded to Walrus decentralized storage.\n'
             '2. The blob is indexed in Sui via Morse, producing an immutable entry ID.\n'
             '3. Its SHA-256 digest is anchored on Arc Testnet inside PulsWalrusRegistry.\n'
-            '4. Tap "Verify Proof (Walrus == Arc)" on any item to fetch bytes from Walrus and recompute SHA-256 locally in your browser.',
+            '4. Tap "Verify SHA-256" to compare the blob with the recorded hash in your browser. Hash match alone does not confirm an Arc transaction.',
             style: TextStyle(color: t.textMuted, fontSize: 12, height: 1.45),
           ),
         ],

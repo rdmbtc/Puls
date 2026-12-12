@@ -21,21 +21,23 @@ Widget _host(Widget child, {bool disableAnimations = false}) {
   );
 }
 
-// The 5 cells: a dynamic "Browse" cell (Feed/Discover/Home) + 4 fixed ones.
-const _browseLabel = 'Feed';
-const _expectedLabels = [_browseLabel, 'Portfolio', 'Creators', 'Agent', 'Profile'];
+// The five fixed destinations now start with Markets.
+const _expectedLabels = [
+  'Markets',
+  'Portfolio',
+  'Creators',
+  'Agent',
+  'Profile'
+];
 
 PulsBottomNav _nav({
   required int index,
   required ValueChanged<int> onTap,
-  String browseLabel = _browseLabel,
 }) =>
     PulsBottomNav(
       index: index,
       isDark: true,
       onTap: onTap,
-      browseLabel: browseLabel,
-      browseIcon: PulsBottomNav.browseIcons.first,
     );
 
 // The gliding pill is the AnimatedPositioned wearing the brand gradient.
@@ -56,7 +58,8 @@ void main() {
     }
   });
 
-  testWidgets('the single gliding pill wears the pulseGradient', (tester) async {
+  testWidgets('the single gliding pill wears the pulseGradient',
+      (tester) async {
     await tester.pumpWidget(_host(_nav(index: 0, onTap: (_) {})));
 
     // Exactly one gliding pill, not one-per-tab.
@@ -66,7 +69,8 @@ void main() {
     );
     expect(pills, findsOneWidget);
 
-    final deco = (_pill(tester).child as DecoratedBox).decoration as BoxDecoration;
+    final deco =
+        (_pill(tester).child as DecoratedBox).decoration as BoxDecoration;
     expect(deco.gradient, PulsColors.pulseGradient);
   });
 
@@ -96,7 +100,7 @@ void main() {
     final taps = <int>[];
     await tester.pumpWidget(_host(_nav(index: 0, onTap: taps.add)));
 
-    await tester.tap(find.text(_browseLabel));
+    await tester.tap(find.text('Markets'));
     await tester.pump();
     expect(taps, [0]);
   });

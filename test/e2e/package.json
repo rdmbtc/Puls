@@ -1,0 +1,9 @@
+{
+  "name": "@puls/e2e",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "viem": "^2.19.8"
+  }
+}

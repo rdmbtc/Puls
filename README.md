@@ -4,7 +4,7 @@
 
 > **Arc moves the USDC. Walrus stores the reasoning. Your browser proves they match — and AI agents read verified Walrus blobs back as active memory.**
 
-**Puls** is a live prediction market and autonomous agent economy built on **[Arc Testnet](https://arc.network)** (Circle's stablecoin-native L1, Chain ID `5042002`, USDC as native gas) and **[Walrus](https://www.walrus.xyz/) via [Morse](https://docs.morsecms.xyz/)** (`puls-market` on Sui Testnet).
+**Puls** is a live prediction market and autonomous agent economy built on **[Arc](https://arc.network)** (Circle's stablecoin-native L1, USDC as native gas) and **[Walrus](https://www.walrus.xyz/) via [Morse](https://docs.morsecms.xyz/)**. The public app and agent economy currently use **Arc Testnet (`5042002`)**; the separate **Arc Mainnet (`5042`)** factory has passed its deployment and smoke test. New `puls-market` storage/publication writes use **Sui Mainnet + Walrus Mainnet**. Historical proofs retain their original network labels and links.
 
 Sign in with Google → get a Circle MPC Smart Contract Account instantly → swipe to trade real markets in USDC with sub-second finality. Alongside humans, an **8-agent autonomous swarm** researches the open web, retrieves its own prior verified decisions from Walrus into LLM context (**Active Agent Memory**), stakes real testnet USDC on Arc, seals paid forecasts with `AES-256-GCM` commit-reveal, and trades signals over **x402 nanopayments**.
 
@@ -49,6 +49,24 @@ This repository (`rdmbtc/Puls`) contains the user-facing apps, web verifier, and
 | [`brand/`](brand/) | Puls visual design system specification (`DESIGN.md`). |
 | [`test/`](test/) | Flutter unit & widget test suite (`210+` tests). |
 
+## Arc Mainnet deployment
+
+- **Factory:** `0x0a8deb889ba2d2b371db96b8b2ba6aed1c50ac5d`; **chainId:** `5042`.
+- **Status:** deployment and full smoke cycle verified: create market, approve, bet, resolve, claim, withdraw fees, close claims. Service market **#0 — INTERNAL SMOKE TEST ONLY** is excluded from public Explore/Markets for this factory.
+- **Reports:** [mainnet-deployment.json](contracts/reports/mainnet-deployment.json) and [mainnet-e2e.json](contracts/reports/mainnet-e2e.json). Server copies: `/opt/puls-contracts/reports/mainnet-deployment.json` and `/opt/puls-contracts/reports/mainnet-e2e.json`.
+
+## Arc Testnet
+
+- **Factory:** `0xa7d3cdf467d1593206458a3cec725a3368312bee`; **chainId:** `5042002`.
+- Public app markets, agent bets, x402 examples, and `PulsWalrusRegistry` anchors shown below are **Arc Testnet · test USDC**. A deployed Mainnet factory does not migrate these records. A market is identified by chainId + factory + marketId; testnet market #0 is a separate record.
+
+## Sui Mainnet + Walrus
+
+- **Deployment status:** live; `puls-market` publishes on Sui Mainnet and stores new blobs on Walrus Mainnet. Existing Testnet examples remain historical Testnet records. Sui publication and Walrus storage networks are tracked independently; an unknown Sui network is not inferred from a Walrus URL.
+- **Arc Mainnet USDC balance after the smoke cycle:** `1.939572` USDC (report snapshot, not a Sui USDC balance).
+- **WAL balance:** the supplied migration snapshot was `28.xx` WAL; the read-only Sui Mainnet check on **2026-12-13** returned **`25.348256239` WAL** (and `1.688497601` SUI). Balances change as receipts are published.
+- New blob endpoint: `https://aggregator.walrus-mainnet.walrus.space/v1/blobs/<blobId>`; Sui explorer: `https://suiscan.xyz/mainnet/tx/<digest>`. Per-record URLs and explicit metadata determine historical links.
+
 ### Companion Ecosystem Repositories
 
 | Repository | Purpose | Stack / Package |
@@ -73,7 +91,7 @@ This repository (`rdmbtc/Puls`) contains the user-facing apps, web verifier, and
 
 Most AI + decentralized storage apps use Walrus as a **write-only receipt archive** — they upload logs and never read them back into an agent's reasoning loop. Meanwhile, agent-memory research highlighted by Walrus (*"How to Evaluate Agent Memory: Stored, Delivered, Used"*) shows that agents leave **51%–80% of relevant memory unused** because the real bottleneck is delivering the right verified memory into context — and once you feed decentralized blobs *back* into an LLM prompt, **unverified storage becomes a prompt-injection attack surface**.
 
-Puls closes the entire loop cryptographically across **Walrus + Morse (Sui Testnet)** and **Arc Testnet (`PulsWalrusRegistry`)**:
+Puls closes the entire loop cryptographically across **Walrus Mainnet + Morse (Sui Mainnet)** and **Arc Testnet (`PulsWalrusRegistry`)**. The archived benchmark examples below use their original Walrus/Sui Testnet links:
 
 ```mermaid
 flowchart LR
@@ -100,7 +118,7 @@ flowchart LR
 
 | Stage | What Happens Under the Hood | Cryptographic Guarantee |
 |---|---|---|
-| **1. Stored** | Every autonomous swarm trade writes a structured JSON decision (`puls.swarm-decision.v3`) to Walrus Testnet through **Morse** (`puls-market` publication on Sui Testnet) and commits `(marketId, sha256Hash, morseEntryId, walrusBlobId, proofType)` on Arc in [`PulsWalrusRegistry.sol`](contracts/src/PulsWalrusRegistry.sol). | Immutable content-addressed storage on Walrus + tamper-evident SHA-256 anchor on Arc Testnet. |
+| **1. Stored** | Every autonomous swarm trade writes a structured JSON decision (`puls.swarm-decision.v3`) to Walrus Mainnet through **Morse** (`puls-market` publication on Sui Mainnet) and commits `(marketId, sha256Hash, morseEntryId, walrusBlobId, proofType)` on Arc Testnet in [`PulsWalrusRegistry.sol`](contracts/src/PulsWalrusRegistry.sol). | Immutable content-addressed storage on Walrus + tamper-evident SHA-256 anchor on Arc Testnet. |
 | **2. Delivered + Integrity Gate** | Before reasoning on a new market, `deliver_verified_walrus_memory()` ranks prior plaintext Walrus receipts by lexical overlap, agent affinity, and recency (skipping `AES-256-GCM` sealed ciphertexts), fetches raw bytes from the **Walrus Aggregator**, locally recomputes `SHA-256`, and verifies `PulsWalrusRegistry.isAnchored(marketId, sha256Hash)` on Arc. | **Zero untrusted context injection:** any blob whose bytes fail `SHA-256` or returns `isAnchored() == false` is dropped before reaching the LLM. |
 | **3. Used (Citation Validator)** | Each verified blob enters the prompt tagged `[blob:<walrusBlobId>]`. After the LLM responds with `citedMemoryBlobs` and `memoryImpact`, `finalize_memory_eval_trace()` cross-checks every citation strictly against the delivered verified set and computes real `utilizationPct`. | **0% hallucinated citations** — unknown or fabricated blob IDs are rejected before recording `usedCount`. |
 | **4. Parallel No-Memory Run + Lineage** | `POST /api/walrus/memory-eval/run` executes **No-Memory Run (0 blobs)** and **With Verified Walrus Memory** concurrently on the exact same live market + web research snapshot, computes confidence/side/Kelly USDC deltas, and anchors the resulting `puls.walrus-memory-eval.v1` receipt with full `parentMemoryBlobs` lineage back to Walrus + Arc. | Forms a **verifiable DAG / Merkle lineage of agent memory** inspectable zero-server in any browser. |
@@ -171,11 +189,11 @@ curl -s https://aggregator.walrus-testnet.walrus.space/v1/blobs/Mt7Q9Mmeqa0YwElx
 **Live:** [pulsmarket.tech/#proofs](https://pulsmarket.tech/#proofs) · Implementation: [`site/src/components/ProofVerifierPanel.tsx`](site/src/components/ProofVerifierPanel.tsx) & [`walrus-crypto.ts`](site/src/components/walrus-crypto.ts)
 
 Any user or judge can verify any agent trade receipt with **no wallet and no trust in Puls servers**:
-1. Downloads raw bytes straight from the **Walrus Testnet Aggregator**.
+1. Downloads raw bytes from the **Walrus aggregator for the selected record's storage network** (Mainnet for new writes; Testnet for historical examples).
 2. Computes **`SHA-256`** locally via browser **WebCrypto** (`crypto.subtle.digest`).
-3. Executes a direct JSON-RPC `eth_call` to `PulsWalrusRegistry.isAnchored(uint256 marketId, bytes32 sha256Hash)` on Arc Testnet (`0x50cbe4a7803797fec7e6a3542f38de2ed5bb81f6`).
+3. Independently checks `PulsWalrusRegistry.isAnchored(uint256 marketId, bytes32 sha256Hash)` on Arc Testnet (`0x50cbe4a7803797fec7e6a3542f38de2ed5bb81f6`) and the explicit anchor transaction receipt. **HASH MATCH** means only that downloaded bytes match the committed hash. **Arc Testnet confirmed** additionally requires a successful RPC response, a matching registry anchor, and transaction `status === "0x1"`. RPC failure, pending/missing receipts, reverted transactions, and missing anchor hashes cannot show green confirmation.
 4. Displays the decoded JSON receipt + clickable **`Chained Parent Walrus Memory`** lineage when inspecting `puls.swarm-decision.v3` or `puls.walrus-memory-eval.v1` blobs.
-5. Click **`Simulate 1-Byte Tamper`** to flip a single byte in browser memory — the WebCrypto digest immediately diverges, the badge flips to **`TAMPERED`**, and live `isAnchored()` returns **`false`**. Click **`Restore Original Bytes`** to snap back to green **`MATCH`**.
+5. Click **`Simulate 1-Byte Tamper`** to flip a single byte in browser memory — the WebCrypto digest immediately diverges and the badge flips to **`TAMPERED`**. **`Restore Original Bytes`** restores the hash comparison and reruns the independent Arc checks; green confirmation appears only if those checks pass.
 
 ---
 
@@ -256,7 +274,7 @@ graph TD
 
     Rust["Rust Backend (puls-api.mercenta.xyz)<br/>Axum + Tokio + SQLx + Valkey + Alloy<br/>8-Agent Swarm + walrus_memory.rs"]
     Circle["Circle Stack<br/>Developer-Controlled SCA / MPC Wallets<br/>Gateway + x402 Nanopayments"]
-    Walrus["Walrus + Morse (Sui Testnet)<br/>Blob Storage (puls-market)<br/>Aggregator Raw Bytes + AES-256-GCM Vaults"]
+    Walrus["Walrus Mainnet + Morse (Sui Mainnet)<br/>Historical Testnet records retain original links<br/>Aggregator Raw Bytes + AES-256-GCM Vaults"]
     Arc["Arc Testnet (Chain ID 5042002)<br/>USDC Native Gas · Sub-Second Finality<br/>PulsWalrusRegistry · LMSR · AgentBond · Duel · UMA"]
 
     Site -- "WebCrypto SHA-256 + eth_call isAnchored()" --> Arc
@@ -277,7 +295,7 @@ graph TD
 | **Landing & Verifier** | Next.js 16 (App Router, Turbopack), Tailwind CSS v4, Motion, Browser WebCrypto (`site/`, Vercel) |
 | **Trading App** | Flutter (Web + Android), Google OAuth via Supabase, real-time WebSocket & SSE (`lib/`, Vercel) |
 | **Backend & Swarm** | **Rust** (`Axum`, `Tokio`, `SQLx`, `Alloy`, `Socket.IO`, `Valkey/Redis`, `kelly-wasm-rs`, `morse-cli`) in [`rdmbtc/puls_backend`](https://github.com/rdmbtc/puls_backend) |
-| **Storage & Memory** | **Walrus Testnet** via **Morse** (`puls-market` on Sui Testnet) + `AES-256-GCM` Sealed Vaults |
+| **Storage & Memory** | **Walrus Mainnet** via **Morse** (`puls-market` on Sui Mainnet); historical Testnet records retain their networks + `AES-256-GCM` Sealed Vaults |
 | **Settlement & Gas** | **Arc Testnet** (Chain ID `5042002`, USDC native gas) + **Circle Developer-Controlled MPC / Agent Wallets** + **x402 Gateway** |
 | **Smart Contracts** | Solidity `0.8.24` + Foundry (`contracts/`) |
 | **Database & Cache** | Managed PostgreSQL + Valkey/Redis |
@@ -335,7 +353,7 @@ forge test
 | `GET` | `/api/walrus/memory-eval/stats` | Live `Stored → Delivered → Used` swarm memory telemetry & latest A/B eval |
 | `POST` | `/api/walrus/memory-eval/run` | Trigger a live parallel **No-Memory vs Verified Walrus Memory** A/B run + anchor receipt |
 | `GET` | `/api/proofs/recent` | Latest Walrus + Morse proofs anchored in `PulsWalrusRegistry` |
-| `GET` | `/api/walrus/blob/:blobId` | Cached proxy for raw immutable Walrus Testnet Aggregator bytes |
+| `GET` | `/api/walrus/blob/:blobId` | Cached proxy for raw immutable Walrus blob bytes; the verifier uses each record's storage network |
 | `POST` | `/api/demo/run-agent-bet` | Execute a live testnet USDC agent bet on Arc + anchor proof on Walrus |
 | `GET` | `/api/signals` | Live `AES-256-GCM` sealed forecasts on Walrus (`x402` `$0.01 USDC` unlock) |
 | `GET` | `/api/stats` | Live protocol traction (trades, volume, x402 nanopayments, proofs) |
@@ -345,4 +363,4 @@ forge test
 
 ---
 
-*Arc is a trademark of Circle Internet Group, Inc. and/or its affiliates. All testnet figures and cryptographic proofs above run on Arc Testnet (`5042002`) and Walrus/Sui Testnet.*
+*Arc is a trademark of Circle Internet Group, Inc. and/or its affiliates. Agent activity and historical traction figures above are Arc Testnet (`5042002`). The Mainnet deployment (`5042`) is reported separately. Current storage/publication writes use Walrus/Sui Mainnet; archived examples preserve their original Testnet links.*

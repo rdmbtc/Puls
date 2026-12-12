@@ -1,0 +1,19 @@
+{
+  "chainId": 5042,
+  "hash": "0x1515e328143c3c5740e8653b237cdb3da96d709894f21e628e7e59ecce15ddac",
+  "deployer": "0xD138925168aD03fEe0Cca73cD949F1077C82c093",
+  "status": "verified",
+  "timestamp": "2026-12-12T21:10:43.649Z",
+  "address": "0x0a8deb889ba2d2b371db96b8b2ba6aed1c50ac5d",
+  "blockNumber": "36036914",
+  "gasUsed": "2157370",
+  "config": {
+    "usdc": "0x3600000000000000000000000000000000000000",
+    "treasury": "0xD138925168aD03fEe0Cca73cD949F1077C82c093",
+    "resolver": "0xD138925168aD03fEe0Cca73cD949F1077C82c093",
+    "owner": "0xD138925168aD03fEe0Cca73cD949F1077C82c093",
+    "feeBps": 200,
+    "MAX_FEE": "500",
+    "marketCount": "0"
+  }
+}

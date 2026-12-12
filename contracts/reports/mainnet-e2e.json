@@ -1,0 +1,146 @@
+{
+  "chainId": 5042,
+  "factory": "0x0a8deb889ba2d2b371db96b8b2ba6aed1c50ac5d",
+  "txs": [
+    {
+      "functionName": "createMarket",
+      "hash": "0x21916ac4d7e434711b63b4cebf6da419533cbb380d721a09cd850a174c98d1ef"
+    },
+    {
+      "functionName": "approve",
+      "hash": "0x8f4537a76d9355f7689911f3f84a1746169a06cda12b69ac348aee6af9af51c1"
+    },
+    {
+      "functionName": "bet",
+      "hash": "0x1854e55828eec6a72fc35dd8f2e647225af46721836f5225f54f4088cdb0ed21"
+    },
+    {
+      "functionName": "bet",
+      "hash": "0xfc33e5e5d849b203855e655b180397085a7a9597b950d95c14d4ca795d205e2a"
+    },
+    {
+      "functionName": "resolveMarket",
+      "hash": "0x695e2dbef6c8e2c7ebc08ef96f1d84f6897055ed723a1a61eb6992b8ec8641f9"
+    },
+    {
+      "functionName": "claim",
+      "hash": "0xeda00cf9ee5e817cc8a5fcc2459a2444673b72cbefb816775fca185d37eb193b"
+    },
+    {
+      "functionName": "withdrawFees",
+      "hash": "0xa2a8baf2f5cbe1427d0da6ad35a6b6699a40a776e6343ecd19cc5e83ec59f5cf"
+    },
+    {
+      "functionName": "closeClaims",
+      "hash": "0xec7e6dcc17e5bdb8bad2cbac78d15ef3995869530f2b64dbc97f071ede48f856"
+    }
+  ],
+  "status": "verified",
+  "marketId": 0,
+  "deadline": "1797110092",
+  "payoutRaw": "29600",
+  "feeRaw": "400",
+  "factoryBalanceRaw": "0",
+  "balanceWei": "1939572454500047543",
+  "verification": {
+    "verifiedAt": "2026-12-12T21:55:36.109Z",
+    "mode": "read-only verification of completed market 0 execution",
+    "scriptAttempt": {
+      "command": "node /opt/puls-e2e/mainnet-smoke.mjs",
+      "exitCode": 1,
+      "error": "Existing e2e report; inspect before any retry",
+      "additionalTransactionsSent": 0
+    },
+    "blockNumber": "36042297",
+    "blockHash": "0x66ea35189424f1d6c5d2514afe45e96d44786f97e56efce8310e284c3fe1b716",
+    "operator": "0xD138925168aD03fEe0Cca73cD949F1077C82c093",
+    "usdc": "0x3600000000000000000000000000000000000000",
+    "marketCount": "1",
+    "deploymentHash": "0x1515e328143c3c5740e8653b237cdb3da96d709894f21e628e7e59ecce15ddac",
+    "deploymentReceiptStatus": "success",
+    "question": "INTERNAL SMOKE TEST ONLY: deterministic YES settlement after deadline; operator funds only; not a public prediction market",
+    "deadline": "1797110092",
+    "deadlineDeltaFromCreationSeconds": "99",
+    "yesBetRaw": "10000",
+    "noBetRaw": "20000",
+    "multiplierBpsYes": "29600",
+    "multiplierYes": "2.96",
+    "multiplierBpsNo": "14900",
+    "previewBeforeClaimRaw": "29600",
+    "previewAfterClaimRaw": "0",
+    "payoutRaw": "29600",
+    "payoutUSDC": "0.0296",
+    "feeRaw": "400",
+    "feeUSDC": "0.0004",
+    "factoryBalanceRaw": "0",
+    "allowanceRaw": "0",
+    "claimed": true,
+    "postClaimPreviewRaw": "0",
+    "resolved": true,
+    "outcomeYes": true,
+    "claimsClosed": true,
+    "feeClaimed": true,
+    "eligibleClaims": "1",
+    "processedClaims": "1",
+    "receiptChecks": [
+      {
+        "functionName": "createMarket",
+        "hash": "0x21916ac4d7e434711b63b4cebf6da419533cbb380d721a09cd850a174c98d1ef",
+        "status": "success",
+        "blockNumber": "36037213",
+        "gasUsed": "190148"
+      },
+      {
+        "functionName": "approve",
+        "hash": "0x8f4537a76d9355f7689911f3f84a1746169a06cda12b69ac348aee6af9af51c1",
+        "status": "success",
+        "blockNumber": "36037222",
+        "gasUsed": "55426"
+      },
+      {
+        "functionName": "bet",
+        "hash": "0x1854e55828eec6a72fc35dd8f2e647225af46721836f5225f54f4088cdb0ed21",
+        "status": "success",
+        "blockNumber": "36037230",
+        "gasUsed": "142130"
+      },
+      {
+        "functionName": "bet",
+        "hash": "0xfc33e5e5d849b203855e655b180397085a7a9597b950d95c14d4ca795d205e2a",
+        "status": "success",
+        "blockNumber": "36037232",
+        "gasUsed": "137305"
+      },
+      {
+        "functionName": "resolveMarket",
+        "hash": "0x695e2dbef6c8e2c7ebc08ef96f1d84f6897055ed723a1a61eb6992b8ec8641f9",
+        "status": "success",
+        "blockNumber": "36037417",
+        "gasUsed": "87319"
+      },
+      {
+        "functionName": "claim",
+        "hash": "0xeda00cf9ee5e817cc8a5fcc2459a2444673b72cbefb816775fca185d37eb193b",
+        "status": "success",
+        "blockNumber": "36037419",
+        "gasUsed": "141379"
+      },
+      {
+        "functionName": "withdrawFees",
+        "hash": "0xa2a8baf2f5cbe1427d0da6ad35a6b6699a40a776e6343ecd19cc5e83ec59f5cf",
+        "status": "success",
+        "blockNumber": "36037421",
+        "gasUsed": "88898"
+      },
+      {
+        "functionName": "closeClaims",
+        "hash": "0xec7e6dcc17e5bdb8bad2cbac78d15ef3995869530f2b64dbc97f071ede48f856",
+        "status": "success",
+        "blockNumber": "36037424",
+        "gasUsed": "34503"
+      }
+    ],
+    "lastOperation": "closeClaims",
+    "lastTransactionHash": "0xec7e6dcc17e5bdb8bad2cbac78d15ef3995869530f2b64dbc97f071ede48f856"
+  }
+}

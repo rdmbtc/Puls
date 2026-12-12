@@ -22,3 +22,20 @@ pnpm-lock.yaml
 # OS files
 .DS_Store
 Thumbs.db
+
+# Local delivery copies and generated validation snapshots
+/frontend/
+/reports/task2-baseline/
+/reports/**/memory-*.json
+/reports/**/memory-*.jsonl
+/reports/**/*-live.json
+/reports/**/arc-config.json
+/reports/**/diff-baselines.json
+/reports/**/source-files.json
+/reports/**/verified-source-hashes.json
+/reports/**/*.patch
+/reports/**/*.jpg
+/reports/**/*.png
+/reports/**/DELIVERY_SHA256SUMS
+/reports/HANDOFF_SHA256SUMS
+*.tgz.sha256

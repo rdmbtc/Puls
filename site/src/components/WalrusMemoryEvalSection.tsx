@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   Database,
   ExternalLink,
+  Search,
   GitCompare,
   Loader2,
   Play,
@@ -19,8 +20,10 @@ import {
   BASELINE_MEMORY_EVAL_STATS,
   PULS_API_BASE,
   PULS_WALRUS_REGISTRY_ADDRESS,
-  SUISCAN_TESTNET_BASE,
-  WALRUS_AGGREGATOR_BASE,
+  getProofSuiTxUrl,
+  getProofWalrusUrl,
+  getProofStorageNetwork,
+  getProofNetworkLabel,
   cleanAgentDisplayName,
   getAgentAvatarSrc,
   type MemoryAbEvalRecord,
@@ -28,11 +31,14 @@ import {
 } from "@/lib/puls-data";
 import {
   checkArcRegistryAnchored,
+  checkArcTransactionConfirmed,
+  isArcProofConfirmed,
   computeSha256Hex,
   fetchWalrusBlobBytes,
   normalizeHexHash,
   shortMiddle,
   type ArcRegistryCheckResult,
+  type ArcTransactionCheckResult,
 } from "@/components/walrus-crypto";
 
 interface WalrusMemoryEvalSectionProps {
@@ -50,10 +56,12 @@ const SWARM_AGENT_OPTIONS = [
 
 interface EvalReceiptVerifyState {
   status: "idle" | "verifying" | "verified" | "error";
+  blobId?: string;
   computedSha256?: string;
   expectedSha256?: string;
   matched?: boolean;
   onChain?: ArcRegistryCheckResult;
+  transactionCheck?: ArcTransactionCheckResult;
   byteLength?: number;
   error?: string;
 }
@@ -131,9 +139,22 @@ export function WalrusMemoryEvalSection({
     status: "idle",
   });
   const timerRef = useRef<number | null>(null);
+  const activeEvalRef = useRef(activeEval);
+  const verificationGeneration = useRef(0);
+  const mountedRef = useRef(true);
+
+  const replaceActiveEval = useCallback((next: MemoryAbEvalRecord) => {
+    verificationGeneration.current += 1;
+    activeEvalRef.current = next;
+    setReceiptVerify({ status: "idle" });
+    setActiveEval(next);
+  }, []);
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
+      verificationGeneration.current += 1;
       if (timerRef.current !== null) {
         window.clearInterval(timerRef.current);
       }
@@ -141,6 +162,7 @@ export function WalrusMemoryEvalSection({
   }, []);
 
   const applyStatsData = useCallback((data: Partial<MemoryEvalStatsResult>) => {
+    if (!mountedRef.current) return;
     const fin = (v: unknown, fallback: number): number =>
       typeof v === "number" && Number.isFinite(v) ? v : fallback;
 
@@ -172,12 +194,12 @@ export function WalrusMemoryEvalSection({
     }));
     if (data.latestAbEval) {
       const liveEval = data.latestAbEval;
-      setActiveEval((prev) => {
-        if (!prev) return liveEval;
-        return liveEval.timestamp > prev.timestamp ? liveEval : prev;
-      });
+      const current = activeEvalRef.current;
+      if (!current || liveEval.timestamp > current.timestamp) {
+        replaceActiveEval(liveEval);
+      }
     }
-  }, []);
+  }, [replaceActiveEval]);
 
   const refreshStats = useCallback(async () => {
     const data = await fetchLiveMemoryStatsClient();
@@ -201,6 +223,7 @@ export function WalrusMemoryEvalSection({
     setRunning(true);
     setRunError(null);
     setRunPhase(1);
+    verificationGeneration.current += 1;
     setReceiptVerify({ status: "idle" });
 
     let step = 1;
@@ -228,7 +251,8 @@ export function WalrusMemoryEvalSection({
           data.error || `Memory evaluation failed (HTTP ${res.status}).`
         );
       }
-      setActiveEval(data.eval);
+      if (!mountedRef.current) return;
+      replaceActiveEval(data.eval);
       setRunPhase(4);
       void refreshStats();
     } catch (err) {
@@ -244,16 +268,22 @@ export function WalrusMemoryEvalSection({
       }
       setRunning(false);
     }
-  }, [refreshStats, running, selectedAgent]);
+  }, [refreshStats, replaceActiveEval, running, selectedAgent]);
 
   const verifyEvalReceiptInBrowser = useCallback(async () => {
     const proof = activeEval?.evalProof;
-    if (!proof?.walrusBlobId || !proof?.sha256Hash) return;
-    setReceiptVerify({ status: "verifying" });
+    if (running || !proof?.walrusBlobId || !proof?.sha256Hash) return;
+    const blobId = proof.walrusBlobId;
+    const generation = ++verificationGeneration.current;
+    const isCurrent = () => mountedRef.current &&
+      generation === verificationGeneration.current &&
+      activeEvalRef.current?.evalProof?.walrusBlobId === blobId;
+    setReceiptVerify({ status: "verifying", blobId });
 
     try {
       const fetched = await fetchWalrusBlobBytes(proof.walrusBlobId, {
         retryOnLag: true,
+        network: getProofStorageNetwork(proof),
       });
       const computedSha256 = await computeSha256Hex(fetched.bytes);
       const expectedSha256 = normalizeHexHash(proof.sha256Hash);
@@ -263,27 +293,36 @@ export function WalrusMemoryEvalSection({
         PULS_WALRUS_REGISTRY_ADDRESS
       );
       const hashOk = computedSha256 === expectedSha256;
-      const chainOk =
-        onChain.status === "unavailable" ? true : onChain.anchored === true;
+      const transactionCheck = await checkArcTransactionConfirmed(
+        proof.anchor?.txHash, PULS_WALRUS_REGISTRY_ADDRESS
+      );
 
+      if (!isCurrent()) return;
       setReceiptVerify({
         status: "verified",
+        blobId,
         computedSha256,
         expectedSha256,
-        matched: hashOk && chainOk,
+        matched: hashOk,
         onChain,
+        transactionCheck,
         byteLength: fetched.byteLength,
       });
     } catch (err) {
+      if (!isCurrent()) return;
       setReceiptVerify({
         status: "error",
+        blobId,
         error:
           err instanceof Error
             ? err.message
             : "Browser SHA-256 check failed for this eval receipt.",
       });
     }
-  }, [activeEval]);
+  }, [activeEval, running]);
+
+  const receiptIsCurrent = !running &&
+    receiptVerify.blobId === activeEval?.evalProof?.walrusBlobId;
 
   const displayStored = Math.max(
     stats.storedRegistryTotal,
@@ -758,7 +797,7 @@ export function WalrusMemoryEvalSection({
                         <a
                           href={
                             blob.walrusViewUrl ||
-                            `${WALRUS_AGGREGATOR_BASE}/${blob.blobId}`
+                            getProofWalrusUrl(blob)
                           }
                           target="_blank"
                           rel="noopener noreferrer"
@@ -808,21 +847,24 @@ export function WalrusMemoryEvalSection({
                       <button
                         type="button"
                         onClick={verifyEvalReceiptInBrowser}
-                        disabled={receiptVerify.status === "verifying"}
+                        disabled={running || (receiptIsCurrent && receiptVerify.status === "verifying")}
                         className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#34E5C0]/40 bg-[#34E5C0]/10 px-3 py-1.5 text-[12.5px] font-semibold text-[#34E5C0] transition hover:bg-[#34E5C0]/20"
                       >
-                        {receiptVerify.status === "verifying" ? (
+                        {receiptIsCurrent && receiptVerify.status === "verifying" ? (
                           <Loader2 className="h-3.5 w-3.5 animate-spin" />
                         ) : (
-                          <ShieldCheck className="h-3.5 w-3.5" />
+                          <Search className="h-3.5 w-3.5" />
                         )}
                         Verify Eval Receipt in Browser
                       </button>
 
+                      <span className="w-full text-[12px] text-[#9AA6C0]">
+                        {getProofNetworkLabel(activeEval.evalProof)} · Arc Testnet (5042002)
+                      </span>
                       <a
                         href={
                           activeEval.explorers?.walrusBlob ||
-                          `${WALRUS_AGGREGATOR_BASE}/${activeEval.evalProof.walrusBlobId}`
+                          getProofWalrusUrl(activeEval.evalProof)
                         }
                         target="_blank"
                         rel="noopener noreferrer"
@@ -839,14 +881,14 @@ export function WalrusMemoryEvalSection({
                           rel="noopener noreferrer"
                           className="inline-flex items-center gap-1 rounded-lg border border-[#222B40] px-2.5 py-1.5 text-[12px] text-[#9AA6C0] hover:border-[#34E5C0]/40 hover:text-[#EAF0FF]"
                         >
-                          Arc Anchor
+                          Arc Testnet Anchor
                           <ExternalLink className="h-3 w-3" />
                         </a>
                       )}
 
-                      {activeEval.evalProof.suiTxDigest && (
+                      {getProofSuiTxUrl(activeEval.evalProof) && (
                         <a
-                          href={`${SUISCAN_TESTNET_BASE}/tx/${activeEval.evalProof.suiTxDigest}`}
+                          href={getProofSuiTxUrl(activeEval.evalProof)}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="inline-flex items-center gap-1 rounded-lg border border-[#222B40] px-2.5 py-1.5 text-[12px] text-[#9AA6C0] hover:border-[#34E5C0]/40 hover:text-[#EAF0FF]"
@@ -858,23 +900,26 @@ export function WalrusMemoryEvalSection({
                     </div>
                   </div>
 
-                  {receiptVerify.status === "verified" && (
+                  {receiptIsCurrent && receiptVerify.status === "verified" && (
                     <div
                       className={`mt-3 rounded-lg border px-3 py-2 font-mono-code text-[12px] ${
-                        receiptVerify.matched
+                        isArcProofConfirmed(receiptVerify.matched, receiptVerify.onChain, receiptVerify.transactionCheck)
                           ? "border-[#34E5C0]/35 bg-[#34E5C0]/10 text-[#34E5C0]"
+                          : receiptVerify.matched ? "border-[#303B54] bg-[#1B2236] text-[#9AA6C0]"
                           : "border-[#F65FA9]/40 bg-[#F65FA9]/10 text-[#F65FA9]"
                       }`}
                     >
                       {receiptVerify.matched
-                        ? `VERIFIED IN BROWSER · WebCrypto SHA-256 MATCH (${receiptVerify.byteLength} B) · Arc isAnchored() = ${
-                            receiptVerify.onChain?.anchored ? "TRUE" : "CHECKED"
+                        ? `HASH MATCH (${receiptVerify.byteLength} B) - ${
+                            isArcProofConfirmed(receiptVerify.matched, receiptVerify.onChain, receiptVerify.transactionCheck)
+                              ? "Arc Testnet confirmed (receipt 0x1)"
+                              : "Arc Testnet not confirmed"
                           }`
                         : `MISMATCH · computed ${receiptVerify.computedSha256}`}
                     </div>
                   )}
 
-                  {receiptVerify.status === "error" && (
+                  {receiptIsCurrent && receiptVerify.status === "error" && (
                     <p className="mt-2 text-[12px] text-[#F65FA9]">
                       {receiptVerify.error}
                     </p>

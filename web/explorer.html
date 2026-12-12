@@ -338,7 +338,7 @@
     }
 
     function tick() {
-      fetch(API + '/api/live', { cache: 'no-store' })
+      fetch(API + '/api/live')
         .then(function (r) { return r.json(); })
         .then(function (d) {
           if (!d || d.trades == null) return;
@@ -472,7 +472,7 @@
     }
 
     function loadFlow() {
-      fetch(API + '/api/x402/payments?limit=100', { cache: 'no-store' })
+      fetch(API + '/api/x402/payments?limit=100')
         .then(function (r) { return r.json(); })
         .then(function (d) {
           if (!d || !Array.isArray(d.payments)) return;
@@ -500,7 +500,7 @@
       return name ? name.charAt(0).toUpperCase() + name.slice(1) : 'Agent';
     }
     function loadBonds() {
-      fetch(API + '/api/agents/bonds', { cache: 'no-store' })
+      fetch(API + '/api/agents/bonds')
         .then(function (r) { return r.json(); })
         .then(function (d) {
           if (!d) return;
@@ -538,7 +538,7 @@
 
     // ── Live x402 nanopayment receipts ──────────────────────────────────
     function loadReceipts() {
-      fetch(API + '/api/x402/payments?limit=5', { cache: 'no-store' })
+      fetch(API + '/api/x402/payments?limit=5')
         .then(function(r) { return r.json(); })
         .then(function(data) {
           var rows = (data.payments || data || []).slice(0, 5);

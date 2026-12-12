@@ -14,6 +14,9 @@ class WalrusSignalSeal {
     this.walrusViewUrl,
     this.suiTxDigest,
     this.anchorTxHash,
+    this.suiNetwork,
+    this.suiExplorerUrl,
+    this.walrusNetwork,
   });
 
   final bool sealed;
@@ -27,6 +30,9 @@ class WalrusSignalSeal {
   final String? walrusViewUrl;
   final String? suiTxDigest;
   final String? anchorTxHash;
+  final String? suiNetwork;
+  final String? suiExplorerUrl;
+  final String? walrusNetwork;
 
   bool get isAnchoredOnWalrus =>
       walrusBlobId != null && walrusBlobId!.isNotEmpty;
@@ -36,7 +42,14 @@ class WalrusSignalSeal {
       return walrusViewUrl;
     }
     if (isAnchoredOnWalrus) {
-      return 'https://aggregator.walrus-testnet.walrus.space/v1/blobs/$walrusBlobId';
+      return WalrusProofRecord(
+        marketId: marketId ?? '',
+        sha256Hash: sha256Hash ?? '',
+        morseEntryId: morseEntryId ?? '',
+        walrusBlobId: walrusBlobId!,
+        proofType: 1,
+        walrusNetwork: walrusNetwork,
+      ).walrusAggregatorUrl;
     }
     return null;
   }
@@ -57,6 +70,9 @@ class WalrusSignalSeal {
       anchorTxHash: anchorTxHash,
       suiTxDigest: suiTxDigest,
       walrusViewUrl: resolvedBlobUrl,
+      suiNetwork: suiNetwork,
+      suiExplorerUrl: suiExplorerUrl,
+      walrusNetwork: walrusNetwork,
     );
   }
 
@@ -72,6 +88,9 @@ class WalrusSignalSeal {
         walrusViewUrl: j['walrusViewUrl']?.toString(),
         suiTxDigest: j['suiTxDigest']?.toString(),
         anchorTxHash: j['anchorTxHash']?.toString(),
+        suiNetwork: j['suiNetwork']?.toString(),
+        suiExplorerUrl: (j['suiscanTxUrl'] ?? j['suiExplorerUrl'])?.toString(),
+        walrusNetwork: j['walrusNetwork']?.toString(),
       );
 }
 

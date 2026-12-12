@@ -62,6 +62,30 @@ class WalletService extends ChangeNotifier {
   WalletState get state => _state;
   Timer? _refreshTimer;
   final http.Client _client = http.Client();
+  final Map<String, ({DateTime at, dynamic data})> _readCache = {};
+  final Map<String, Future<dynamic>> _inFlightReads = {};
+
+  Future<T> _cachedRead<T>(
+    String key,
+    Duration ttl,
+    Future<T> Function() loader,
+  ) {
+    final hit = _readCache[key];
+    if (hit != null && DateTime.now().difference(hit.at) < ttl && hit.data is T) {
+      return Future<T>.value(hit.data as T);
+    }
+    final existing = _inFlightReads[key];
+    if (existing != null) {
+      return existing.then((v) => v as T);
+    }
+    final fut = loader().then((val) {
+      _readCache[key] = (at: DateTime.now(), data: val);
+      return val;
+    });
+    _inFlightReads[key] = fut;
+    fut.whenComplete(() => _inFlightReads.remove(key));
+    return fut;
+  }
 
   /// Bumped whenever a trade is placed (by the user or the agent) so other
   /// screens (Portfolio) can reload instantly instead of waiting on realtime.
@@ -141,27 +165,8 @@ class WalletService extends ChangeNotifier {
       }
     }
 
-    // 1b. Claim the one-time OAuth handoff cookie (backend sets puls_session on
-    // .pulsmarket.tech and redirects to a clean URL — no token in the query
-    // string, which edge firewalls like Vercel can 403).
-    if (kIsWeb) {
-      final session = await fetchSessionWithCookies('$_backendUrl/api/auth/session');
-      if (session != null) {
-        final userId = session['userId'] as String?;
-        if (userId != null && userId.isNotEmpty) {
-          final data = {
-            'userId': userId,
-            'token': session['token'] as String? ?? '',
-          };
-          kvSet('direct_auth', jsonEncode(data));
-          _setState(_state.copyWith(userId: userId, isLoading: true));
-          _getOrCreateWallet(userId);
-          return;
-        }
-      }
-    }
-
-    // 2. Check saved direct_auth session
+    // 1b. Check saved direct_auth session FIRST (0ms localStorage read) so
+    // returning users never block on a cross-origin /api/auth/session round-trip.
     Map<String, dynamic>? savedAuth;
     try {
       final raw = kvGet('direct_auth');
@@ -171,9 +176,61 @@ class WalletService extends ChangeNotifier {
     } catch (_) {}
     if (savedAuth != null && savedAuth['userId'] != null) {
       final userId = savedAuth['userId'] as String;
-      _setState(_state.copyWith(userId: userId, isLoading: true));
-      _getOrCreateWallet(userId);
-      return;
+      // Hydrate last known wallet state immediately for instant Frame-1 UI.
+      String? cachedWalletId;
+      String? cachedAddr;
+      String cachedBal = '0';
+      try {
+        final wsRaw = kvGet('wallet_state');
+        if (wsRaw != null && wsRaw.isNotEmpty) {
+          final ws = jsonDecode(wsRaw) as Map<String, dynamic>?;
+          if (ws != null && ws['userId'] == userId) {
+            cachedWalletId = ws['walletId'] as String?;
+            cachedAddr = ws['walletAddress'] as String?;
+            cachedBal = ws['usdcBalance'] as String? ?? '0';
+          }
+        }
+      } catch (_) {}
+      // Validate/refresh token BEFORE calling get-or-create so an expired
+      // direct_auth token never fires a 401 on boot.
+      final validToken = await _freshAccessToken();
+      if (validToken != null && validToken.isNotEmpty) {
+        _setState(_state.copyWith(
+          userId: userId,
+          walletId: cachedWalletId,
+          walletAddress: cachedAddr,
+          usdcBalance: cachedBal,
+          isLoading: cachedWalletId == null,
+        ));
+        _getOrCreateWallet(userId);
+        return;
+      } else {
+        // Unrecoverable stale session — clear silently instead of looping 401s.
+        kvRemove('direct_auth');
+        kvRemove('wallet_state');
+        savedAuth = null;
+      }
+    }
+
+    // 2. Claim the one-time OAuth handoff cookie only when not already signed in.
+    // Backend returns HTTP 200 { authenticated: false } when no cookie exists
+    // (0 red 404 console errors).
+    if (kIsWeb) {
+      final session = await fetchSessionWithCookies('$_backendUrl/api/auth/session');
+      if (session != null) {
+        final userId = session['userId'] as String?;
+        final token = session['token'] as String? ?? '';
+        if (userId != null && userId.isNotEmpty && token.isNotEmpty) {
+          final data = {
+            'userId': userId,
+            'token': token,
+          };
+          kvSet('direct_auth', jsonEncode(data));
+          _setState(_state.copyWith(userId: userId, isLoading: true));
+          _getOrCreateWallet(userId);
+          return;
+        }
+      }
     }
 
     // 3. Fallback to Supabase auth listener
@@ -351,10 +408,19 @@ class WalletService extends ChangeNotifier {
   Future<void> _getOrCreateWallet(String userId) async {
     try {
       final res = await _post('/api/wallet/get-or-create', {'userId': userId});
+      final walletId = res['walletId'] as String;
       final address = res['address'] as String? ?? '';
       final balance = res['usdcBalance'] as String? ?? '0';
+      try {
+        kvSet('wallet_state', jsonEncode({
+          'userId': userId,
+          'walletId': walletId,
+          'walletAddress': address,
+          'usdcBalance': balance,
+        }));
+      } catch (_) {}
       _setState(_state.copyWith(
-        walletId: res['walletId'] as String,
+        walletId: walletId,
         walletAddress: address,
         usdcBalance: balance,
         isLoading: false,
@@ -370,6 +436,15 @@ class WalletService extends ChangeNotifier {
       _maybeClaimReferral();
     } catch (e) {
       debugPrint('[Puls] get-or-create error: $e');
+      final msg = e.toString().toLowerCase();
+      if (msg.contains('unauthorized') || msg.contains('401')) {
+        // Stale/revoked credentials: reset cleanly so the app never loops 401s.
+        kvRemove('direct_auth');
+        kvRemove('wallet_state');
+        _refreshTimer?.cancel();
+        _setState(const WalletState());
+        return;
+      }
       _setState(_state.copyWith(isLoading: false, error: e.toString()));
     }
   }
@@ -532,9 +607,7 @@ class WalletService extends ChangeNotifier {
   /// trade (e.g. when its detail screen opens) so the user's first buy/sell
   /// doesn't wait on a cold deploy. Server-side no-op if already deployed.
   void prewarmMarket(String slug, int deadline) {
-    if (slug.isEmpty) return;
-    _post('/api/market/activate', {'slug': slug, 'deadline': deadline})
-        .then((_) {}, onError: (_) {});
+    // Pari markets are factory records; browsing never deploys a contract.
   }
 
   Future<Map<String, dynamic>> buyPosition({
@@ -546,70 +619,7 @@ class WalletService extends ChangeNotifier {
     double entryPrice = 0.5,
     String? contractAddress,
   }) async {
-    if (_state.userId == null) throw Exception('Not signed in');
-    if (!_state.hasWallet) throw Exception('No wallet');
-
-    // Optimistic balance update: subtract transaction amount immediately (1ms UI response)
-    final currentVal = double.tryParse(_state.usdcBalance) ?? 0.0;
-    final newVal = (currentVal - usdcAmount).clamp(0.0, double.infinity);
-    _setState(_state.copyWith(usdcBalance: newVal.toStringAsFixed(2)));
-
-    try {
-      if (_state.isExternalWallet) {
-        String addr = contractAddress ?? '';
-        if (addr.isEmpty) {
-          final activateRes = await _post('/api/market/activate', {
-            'slug': slug,
-            'deadline': deadline,
-          });
-          addr = activateRes['contractAddress'] as String? ?? '';
-          if (addr.isEmpty) throw Exception('Failed to activate prediction market contract');
-        }
-        final web3Res = await web3.buyPositionOnChain(isYes, usdcAmount, addr);
-        if (web3Res.error != null) throw Exception(web3Res.error!);
-        
-        final txHash = web3Res.txHash!;
-        await _post('/api/trade/save-external', {
-          'userId': _state.userId!,
-          'side': isYes ? 'YES' : 'NO',
-          'usdcAmount': usdcAmount.toStringAsFixed(6),
-          'entryPrice': entryPrice.toStringAsFixed(4),
-          'question': question,
-          'txHash': txHash,
-          'marketId': addr,
-        });
-        
-        refreshBalance();
-        return {'txId': txHash, 'state': 'COMPLETE'};
-      }
-
-      // Cold markets deploy their LMSR contract on-chain inside this request
-      // (several seconds), so give the first trade a generous timeout — a 15s
-      // cap was causing a "Future not completed" error on the first buy.
-      final res = await _post('/api/trade/buy', {
-        'userId': _state.userId!,
-        'side': isYes ? 'YES' : 'NO',
-        'usdcAmount': usdcAmount.toStringAsFixed(6),
-        'question': question,
-        'entryPrice': entryPrice.toStringAsFixed(4),
-        'slug': slug,
-        'deadline': deadline,
-      }, timeout: contractAddress == null
-          ? const Duration(seconds: 75)
-          : const Duration(seconds: 30));
-
-      // Trigger a sync in the background immediately
-      refreshBalance();
-      // Instant portfolio update: the trade row already exists server-side, so
-      // listeners (portfolio) can show the position right away and then poll it
-      // from pending -> confirmed without a page reload.
-      notifyTrade();
-      return res;
-    } catch (e) {
-      // Revert optimistic update on failure by fetching real balance
-      refreshBalance();
-      rethrow;
-    }
+    throw StateError('Use the pari-mutuel market screen and bet(marketId, side, amount).');
   }
 
   Future<Map<String, dynamic>> sellPosition({
@@ -622,72 +632,7 @@ class WalletService extends ChangeNotifier {
     String? contractAddress,
     String owner = 'user',
   }) async {
-    if (_state.userId == null) throw Exception('Not signed in');
-    if (!_state.hasWallet) throw Exception('No wallet');
-
-    // Agent-bought positions are held by the user's AI-agent (MPC) wallet, so they
-    // must be sold server-side from that wallet — never via the browser wallet.
-    final isAgentPosition = owner == 'agent';
-
-    // Optimistic balance update: estimate payout based on entryPrice (1ms UI update)
-    final currentVal = double.tryParse(_state.usdcBalance) ?? 0.0;
-    final estimatedPayout = shares * entryPrice;
-    final newVal = currentVal + estimatedPayout;
-    _setState(_state.copyWith(usdcBalance: newVal.toStringAsFixed(2)));
-
-    try {
-      final safeShares = (shares * 1000000).floor() / 1000000.0;
-      final sendShares = safeShares > 0 ? safeShares : shares;
-
-      if (_state.isExternalWallet && !isAgentPosition) {
-        String addr = contractAddress ?? '';
-        if (addr.isEmpty) {
-          final activateRes = await _post('/api/market/activate', {
-            'slug': slug,
-            'deadline': deadline,
-          });
-          addr = activateRes['contractAddress'] as String? ?? '';
-          if (addr.isEmpty) throw Exception('Failed to retrieve contract address for selling');
-        }
-        final web3Res = await web3.sellPositionOnChain(isYes, sendShares, addr);
-        if (web3Res.error != null) throw Exception(web3Res.error!);
-        
-        final txHash = web3Res.txHash!;
-        final estimatedPayout = sendShares * entryPrice;
-        await _post('/api/trade/save-external', {
-          'userId': _state.userId!,
-          'side': isYes ? 'YES' : 'NO',
-          'usdcAmount': (-estimatedPayout).toStringAsFixed(6), // Estimated USDC payout (reconciled by webhook)
-          'entryPrice': entryPrice.toStringAsFixed(4),
-          'question': question,
-          'txHash': txHash,
-          'marketId': addr,
-        });
-        
-        refreshBalance();
-        return {'txId': txHash, 'state': 'COMPLETE'};
-      }
-
-      final res = await _post('/api/trade/sell', {
-        'userId': _state.userId!,
-        'side': isYes ? 'YES' : 'NO',
-        'shares': sendShares.toStringAsFixed(6),
-        'question': question,
-        'entryPrice': entryPrice.toStringAsFixed(4),
-        'slug': slug,
-        'deadline': deadline,
-        'owner': owner,
-        if (contractAddress != null && contractAddress.isNotEmpty) 'contractAddress': contractAddress,
-      }, timeout: const Duration(seconds: 40));
-
-      // Trigger a sync in the background immediately
-      refreshBalance();
-      return res;
-    } catch (e) {
-      // Revert optimistic update on failure by fetching real balance
-      refreshBalance();
-      rethrow;
-    }
+    throw StateError('Pari-mutuel stakes cannot exit before resolution.');
   }
 
   /// Resolve the caller's currently held open shares on a market (for Sell preview when opened from Feed/Detail).
@@ -732,62 +677,30 @@ class WalletService extends ChangeNotifier {
   }
 
   Future<Map<String, dynamic>> claimWinnings({String? contractAddress, String? slug}) async {
-    if (_state.userId == null) throw Exception('Not signed in');
-    
-    if (_state.isExternalWallet) {
-      if (contractAddress == null || contractAddress.isEmpty) {
-        throw Exception('Market contract address not available');
-      }
-      final addr = contractAddress;
-      final web3Res = await web3.claimOnChain(addr);
-      if (web3Res.error != null) throw Exception(web3Res.error!);
-      
-      final txHash = web3Res.txHash!;
-      await _post('/api/trade/save-external', {
-        'userId': _state.userId!,
-        'side': 'CLAIM',
-        'usdcAmount': '0',
-        'entryPrice': '0',
-        'question': 'Claim Winnings',
-        'txHash': txHash,
-        'marketId': addr,
-      });
-      
-      refreshBalance();
-      return {'txId': txHash, 'state': 'COMPLETE'};
-    }
-    
-    final res = await _post('/api/trade/claim', {
-      'userId': _state.userId!,
-      'slug': slug ?? '',
-      if (contractAddress != null && contractAddress.isNotEmpty) 'contractAddress': contractAddress,
-    });
-    // Refresh immediately + again after 8s for on-chain confirmation
-    refreshBalance();
-    Future.delayed(const Duration(seconds: 8), refreshBalance);
-    return res;
+    throw StateError('Use the pari-mutuel market screen and claim(marketId).');
   }
 
   // ── Profiles & Leaderboard ────────────────────────────────────────────────
   
   Future<List<dynamic>> getLeaderboard({String sort = 'pnl', int limit = 50, String type = 'all'}) async {
-    final headers = <String, String>{};
-    final session = _supabase.auth.currentSession;
-    if (session != null) {
-      headers['Authorization'] = 'Bearer ${session.accessToken}';
-    }
-    final uri = Uri.parse('$backendUrl/api/leaderboard').replace(queryParameters: {
-      'sort': sort,
-      'limit': limit.toString(),
-      'type': type,
-    });
-    final res = await _client.get(uri, headers: headers).timeout(const Duration(seconds: 10));
-    if (res.statusCode != 200) {
-      final data = jsonDecode(res.body) as Map<String, dynamic>;
-      throw Exception(data['error'] ?? 'Failed to load leaderboard');
-    }
-    final decoded = jsonDecode(res.body);
-    return decoded is List ? decoded : [];
+    return _cachedRead<List<dynamic>>(
+      'lb:$sort:$limit:$type',
+      const Duration(seconds: 15),
+      () async {
+        final uri = Uri.parse('$backendUrl/api/leaderboard').replace(queryParameters: {
+          'sort': sort,
+          'limit': limit.toString(),
+          'type': type,
+        });
+        final res = await _client.get(uri).timeout(const Duration(seconds: 10));
+        if (res.statusCode != 200) {
+          final data = jsonDecode(res.body) as Map<String, dynamic>;
+          throw Exception(data['error'] ?? 'Failed to load leaderboard');
+        }
+        final decoded = jsonDecode(res.body);
+        return decoded is List ? decoded : [];
+      },
+    );
   }
 
   Future<Map<String, dynamic>> getUserProfile(String userId) async {
@@ -938,31 +851,48 @@ class WalletService extends ChangeNotifier {
   /// drafts + analytics + thesis; others = published teasers). Returns the raw
   /// { signals: [...], live } map.
   Future<Map<String, dynamic>> getSignals({String? creatorUserId}) async {
-    return _get('/api/signals', {
-      if (_state.userId != null) 'userId': _state.userId!,
-      'guestViewerId': guestViewerId,
-      if (creatorUserId != null) 'creatorUserId': creatorUserId,
-    });
+    final key = 'signals:${_state.userId ?? ''}:${creatorUserId ?? ''}';
+    return _cachedRead<Map<String, dynamic>>(
+      key,
+      const Duration(seconds: 10),
+      () => _get(
+        '/api/signals',
+        {
+          if (_state.userId != null) 'userId': _state.userId!,
+          'guestViewerId': guestViewerId,
+          if (creatorUserId != null) 'creatorUserId': creatorUserId,
+        },
+        authRequired: false,
+      ),
+    );
   }
 
   /// The autonomous agent swarm roster (names, brains, balances, decisions).
   Future<Map<String, dynamic>> getAgentRoster() async {
-    return _get('/api/agents/roster', const {});
+    return _cachedRead<Map<String, dynamic>>(
+      'roster',
+      const Duration(seconds: 15),
+      () => _get('/api/agents/roster', const {}, authRequired: false),
+    );
   }
 
   /// Unified AI Colony feed — every swarm agent's actions, newest first.
   Future<Map<String, dynamic>> getColonyFeed({int limit = 40}) async {
-    return _get('/api/agents/feed', {'limit': '$limit'});
+    return _cachedRead<Map<String, dynamic>>(
+      'colony:$limit',
+      const Duration(seconds: 10),
+      () => _get('/api/agents/feed', {'limit': '$limit'}, authRequired: false),
+    );
   }
 
   /// AI Oracle Panel — swarm consensus vs crowd (Polymarket) for a market.
   Future<Map<String, dynamic>> getOracle(String slug) async {
-    return _get('/api/oracle/$slug', const {});
+    return _get('/api/oracle/$slug', const {}, authRequired: false);
   }
 
   /// AI predict-to-predict correlations for a market.
   Future<Map<String, dynamic>> getOracleCorrelations(String slug) async {
-    return _get('/api/oracle/correlations/$slug', const {});
+    return _get('/api/oracle/correlations/$slug', const {}, authRequired: false);
   }
 
   /// Ask an agent to defend a side of a market with live sources.
@@ -996,17 +926,21 @@ class WalletService extends ChangeNotifier {
 
   /// Blog feed — posts by humans + AI agents (public).
   Future<Map<String, dynamic>> getBlogPosts({String? tag, String? author, int limit = 30, int offset = 0}) async {
-    return _get('/api/blog', {
-      'limit': '$limit',
-      if (offset > 0) 'offset': '$offset',
-      if (tag != null && tag.isNotEmpty) 'tag': tag,
-      if (author != null && author.isNotEmpty) 'author': author,
-    });
+    return _get(
+      '/api/blog',
+      {
+        'limit': '$limit',
+        if (offset > 0) 'offset': '$offset',
+        if (tag != null && tag.isNotEmpty) 'tag': tag,
+        if (author != null && author.isNotEmpty) 'author': author,
+      },
+      authRequired: false,
+    );
   }
 
   /// A single blog post with full markdown body (counts a view).
   Future<Map<String, dynamic>> getBlogPost(String id) async {
-    return _get('/api/blog/$id', const {});
+    return _get('/api/blog/$id', const {}, authRequired: false);
   }
 
   /// Publish a blog post (verified users). Body is markdown.
@@ -1154,10 +1088,10 @@ class WalletService extends ChangeNotifier {
 
   // ── Puls Streams (pay-per-second USDC streaming on Arc) ─────────────────
   /// Public streaming config (rate/cap model, settle threshold, live flag).
-  Future<Map<String, dynamic>> streamsConfig() => _get('/api/streams/config', {});
+  Future<Map<String, dynamic>> streamsConfig() => _get('/api/streams/config', {}, authRequired: false);
 
   /// Network-wide streaming totals (streamed / settled USDC, active count).
-  Future<Map<String, dynamic>> streamsSummary() => _get('/api/streams/stats/summary', {});
+  Future<Map<String, dynamic>> streamsSummary() => _get('/api/streams/stats/summary', {}, authRequired: false);
 
   /// Your streams (as payer or recipient). Returns { streams }.
   Future<Map<String, dynamic>> listStreams() async {
@@ -1418,13 +1352,10 @@ class WalletService extends ChangeNotifier {
   /// screens that build their own http requests so they self-heal on cold load.
   Future<String?> freshAccessToken() => _freshAccessToken();
 
-  /// Returns a valid access token, refreshing the Supabase session when it's
-  /// missing or about to expire. On a cold web load `currentSession` may not be
-  /// restored yet (or the JWT is stale) — sending that makes the server reject
-  /// with 401 ("token invalid"). Refreshing here means every request self-heals,
-  /// so users never have to hit Retry/Reload.
-  Future<String?> _freshAccessToken() async {
-    String? expiredToken;
+  /// Returns a valid access token without ever blocking anonymous users on
+  /// Supabase `refreshSession()` or failing to decode unpadded base64url JWTs.
+  Future<String?> _freshAccessToken({bool forceRefresh = false}) async {
+    String? expiredOrRefreshableToken;
     try {
       final raw = kvGet('direct_auth');
       if (raw != null && raw.isNotEmpty) {
@@ -1433,102 +1364,193 @@ class WalletService extends ChangeNotifier {
           final token = savedAuth['token'] as String?;
           if (token != null && token.isNotEmpty) {
             bool expired = false;
+            bool nearExpiry = false;
             try {
               final parts = token.split('.');
               if (parts.length >= 2) {
-                final payload = jsonDecode(utf8.decode(base64Url.decode(parts[1]))) as Map<String, dynamic>;
+                final normalized = base64Url.normalize(parts[1]);
+                final payload = jsonDecode(utf8.decode(base64Url.decode(normalized))) as Map<String, dynamic>;
                 final exp = payload['exp'] as num?;
-                if (exp != null && exp <= DateTime.now().millisecondsSinceEpoch / 1000) {
-                  expiredToken = token;
-                  kvRemove('direct_auth');
-                  expired = true;
+                if (exp != null) {
+                  final nowSec = DateTime.now().millisecondsSinceEpoch / 1000.0;
+                  if (exp <= nowSec + 30) {
+                    expired = true;
+                    expiredOrRefreshableToken = token;
+                  } else if (exp <= nowSec + 3 * 24 * 3600) {
+                    nearExpiry = true;
+                  }
                 }
               }
             } catch (_) {}
-            if (!expired) return token;
+
+            if (!expired && !forceRefresh) {
+              // Proactively renew direct_auth tokens with < 3 days remaining in background.
+              if (nearExpiry) {
+                _tryBackendRefresh(token);
+              }
+              return token;
+            }
+            expiredOrRefreshableToken ??= token;
           }
         }
       }
     } catch (_) {}
+
+    // Try backend direct token refresh (supports 14-day grace window for expired tokens).
+    if (expiredOrRefreshableToken != null) {
+      final refreshed = await _tryBackendRefresh(expiredOrRefreshableToken);
+      if (refreshed != null) return refreshed;
+      kvRemove('direct_auth');
+    }
+
+    // Fallback to Supabase session ONLY if a session actually exists (never call
+    // refreshSession() for anonymous users!).
     final auth = _supabase.auth;
     var s = auth.currentSession;
+    if (s == null) return null;
+
     final nowSec = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-    final needsRefresh = s == null || (s.expiresAt != null && s.expiresAt! - nowSec < 60);
+    final needsRefresh =
+        forceRefresh || (s.expiresAt != null && s.expiresAt! - nowSec < 60);
     if (needsRefresh) {
       try {
-        final res = await auth.refreshSession().timeout(const Duration(seconds: 5));
+        final res = await auth.refreshSession().timeout(const Duration(seconds: 4));
         s = res.session ?? auth.currentSession;
       } catch (_) {
         s = auth.currentSession;
       }
     }
-    if (s?.accessToken != null) {
+    if (s?.accessToken != null && s!.accessToken.isNotEmpty) {
       try {
         kvSet('direct_auth', jsonEncode({
-          'userId': s!.user.id,
-          'token': s!.accessToken,
+          'userId': 'supabase_${s.user.id}',
+          'token': s.accessToken,
         }));
       } catch (_) {}
-      return s!.accessToken;
-    }
-    // Last resort: try backend token refresh with the expired token
-    if (expiredToken != null) {
-      try {
-        final refreshRes = await _client.post(
-          Uri.parse('$_backendUrl/api/auth/refresh'),
-          headers: {'Content-Type': 'application/json'},
-          body: jsonEncode({'token': expiredToken}),
-        ).timeout(const Duration(seconds: 10));
-        if (refreshRes.statusCode == 200) {
-          final data = jsonDecode(refreshRes.body) as Map<String, dynamic>;
-          final newToken = data['token'] as String?;
-          final userId = data['userId'] as String?;
-          if (newToken != null && userId != null) {
-            kvSet('direct_auth', jsonEncode({'userId': userId, 'token': newToken}));
-            return newToken;
-          }
-        }
-      } catch (_) {}
+      return s.accessToken;
     }
     return null;
   }
 
+  /// Fast non-blocking token peek for public endpoints where auth is optional.
+  String? _optionalCachedToken() {
+    try {
+      final raw = kvGet('direct_auth');
+      if (raw != null && raw.isNotEmpty) {
+        final saved = jsonDecode(raw) as Map<String, dynamic>?;
+        final token = saved?['token'] as String?;
+        if (token != null && token.isNotEmpty) {
+          final parts = token.split('.');
+          if (parts.length >= 2) {
+            final payload = jsonDecode(
+              utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))),
+            ) as Map<String, dynamic>;
+            final exp = payload['exp'] as num?;
+            if (exp == null || exp > DateTime.now().millisecondsSinceEpoch / 1000.0 + 30) {
+              return token;
+            }
+          }
+        }
+      }
+    } catch (_) {}
+    final s = _supabase.auth.currentSession;
+    if (s != null && s.accessToken.isNotEmpty) {
+      final nowSec = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+      if (s.expiresAt == null || s.expiresAt! > nowSec + 30) {
+        return s.accessToken;
+      }
+    }
+    return null;
+  }
+
+  Future<String?> _tryBackendRefresh(String token) async {
+    try {
+      final refreshRes = await _client.post(
+        Uri.parse('$_backendUrl/api/auth/refresh'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({'token': token}),
+      ).timeout(const Duration(seconds: 8));
+      if (refreshRes.statusCode == 200) {
+        final data = jsonDecode(refreshRes.body) as Map<String, dynamic>;
+        final newToken = data['token'] as String?;
+        final userId = data['userId'] as String?;
+        if (newToken != null && newToken.isNotEmpty && userId != null && userId.isNotEmpty) {
+          kvSet('direct_auth', jsonEncode({'userId': userId, 'token': newToken}));
+          return newToken;
+        }
+      }
+    } catch (_) {}
+    return null;
+  }
+
   Future<Map<String, dynamic>> _post(String path, Map<String, dynamic> body, {Duration? timeout}) async {
-    final headers = <String, String>{
-      'Content-Type': 'application/json',
-    };
+    Future<http.Response> send(String? tok) {
+      final headers = <String, String>{'Content-Type': 'application/json'};
+      if (tok != null) headers['Authorization'] = 'Bearer $tok';
+      return _client.post(
+        Uri.parse('$_backendUrl$path'),
+        headers: headers,
+        body: jsonEncode(body),
+      ).timeout(timeout ?? const Duration(seconds: 15));
+    }
+
     final token = await _freshAccessToken();
-    if (token != null) headers['Authorization'] = 'Bearer $token';
-    final res = await _client.post(
-      Uri.parse('$_backendUrl$path'),
-      headers: headers,
-      body: jsonEncode(body),
-    ).timeout(timeout ?? const Duration(seconds: 15));
+    var res = await send(token);
+    if (res.statusCode == 401) {
+      final refreshed = await _freshAccessToken(forceRefresh: true);
+      if (refreshed != null && refreshed != token) {
+        res = await send(refreshed);
+      }
+    }
     final data = jsonDecode(res.body) as Map<String, dynamic>;
     if (res.statusCode != 200) throw Exception(data['error'] ?? 'Request failed');
     return data;
   }
 
-  Future<Map<String, dynamic>> _get(String path, Map<String, String> params) async {
+  Future<Map<String, dynamic>> _get(
+    String path,
+    Map<String, String> params, {
+    bool authRequired = true,
+  }) async {
     final uri = Uri.parse('$_backendUrl$path').replace(queryParameters: params);
-    final headers = <String, String>{};
-    final token = await _freshAccessToken();
-    if (token != null) headers['Authorization'] = 'Bearer $token';
-    final res = await _client.get(uri, headers: headers).timeout(const Duration(seconds: 10));
+    Future<http.Response> send(String? tok) {
+      final headers = <String, String>{};
+      if (tok != null) headers['Authorization'] = 'Bearer $tok';
+      return _client.get(uri, headers: headers).timeout(const Duration(seconds: 10));
+    }
+
+    final token = authRequired ? await _freshAccessToken() : _optionalCachedToken();
+    var res = await send(token);
+    if (res.statusCode == 401 && authRequired) {
+      final refreshed = await _freshAccessToken(forceRefresh: true);
+      if (refreshed != null && refreshed != token) {
+        res = await send(refreshed);
+      }
+    }
     final data = jsonDecode(res.body) as Map<String, dynamic>;
     if (res.statusCode != 200) throw Exception(data['error'] ?? 'Request failed');
     return data;
   }
 
   Future<Map<String, dynamic>> _patch(String path, Map<String, dynamic> body, {Duration? timeout}) async {
-    final headers = <String, String>{'Content-Type': 'application/json'};
+    Future<http.Response> send(String? tok) {
+      final headers = <String, String>{'Content-Type': 'application/json'};
+      if (tok != null) headers['Authorization'] = 'Bearer $tok';
+      return _client.patch(
+        Uri.parse('$_backendUrl$path'),
+        headers: headers,
+        body: jsonEncode(body),
+      ).timeout(timeout ?? const Duration(seconds: 15));
+    }
+
     final token = await _freshAccessToken();
-    if (token != null) headers['Authorization'] = 'Bearer $token';
-    final res = await _client.patch(
-      Uri.parse('$_backendUrl$path'),
-      headers: headers,
-      body: jsonEncode(body),
-    ).timeout(timeout ?? const Duration(seconds: 15));
+    var res = await send(token);
+    if (res.statusCode == 401) {
+      final refreshed = await _freshAccessToken(forceRefresh: true);
+      if (refreshed != null && refreshed != token) {
+        res = await send(refreshed);
+      }
+    }
     final data = jsonDecode(res.body) as Map<String, dynamic>;
     if (res.statusCode != 200) throw Exception(data['error'] ?? 'Request failed');
     return data;

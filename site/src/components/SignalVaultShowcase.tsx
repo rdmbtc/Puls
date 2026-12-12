@@ -12,8 +12,10 @@ import {
 } from "lucide-react";
 import {
   ARCSCAN_BASE,
-  SUISCAN_TESTNET_BASE,
-  WALRUS_AGGREGATOR_BASE,
+  getProofSuiTxUrl,
+  getProofWalrusUrl,
+  getProofStorageNetwork,
+  getProofNetworkLabel,
   cleanAgentDisplayName,
   getAgentAvatarSrc,
   type LiveSignalItem,
@@ -81,7 +83,7 @@ export function SignalVaultShowcase({ signalsData }: SignalVaultShowcaseProps) {
     });
 
     try {
-      const fetched = await fetchWalrusBlobBytes(blobId);
+      const fetched = await fetchWalrusBlobBytes(blobId, { network: getProofStorageNetwork(signal.walrusSeal) });
       const computedSha256 = await computeSha256Hex(fetched.bytes);
       const expectedSha256 = normalizeHexHash(expectedHash);
       const decoded = decodeBlobPayload(fetched.bytes);
@@ -361,6 +363,9 @@ export function SignalVaultShowcase({ signalsData }: SignalVaultShowcaseProps) {
                       )}
                     </button>
 
+                    <span className="w-full text-[12px] text-[#9AA6C0]">
+                      {getProofNetworkLabel(selectedSignal.walrusSeal)} · Arc Testnet (5042002)
+                    </span>
                     {selectedSignal.walrusSeal.anchorTxHash && (
                       <a
                         href={`${ARCSCAN_BASE}/tx/${selectedSignal.walrusSeal.anchorTxHash}`}
@@ -368,13 +373,13 @@ export function SignalVaultShowcase({ signalsData }: SignalVaultShowcaseProps) {
                         rel="noopener noreferrer"
                         className="surface-transition inline-flex items-center gap-1 text-[13px] text-[#9AA6C0] hover:text-[#34E5C0]"
                       >
-                        <span>Arc Anchor</span>
+                        <span>Arc Testnet Anchor</span>
                         <ExternalLink className="h-3 w-3" aria-hidden="true" />
                       </a>
                     )}
-                    {selectedSignal.walrusSeal.suiTxDigest && (
+                    {getProofSuiTxUrl(selectedSignal.walrusSeal) && (
                       <a
-                        href={`${SUISCAN_TESTNET_BASE}/tx/${selectedSignal.walrusSeal.suiTxDigest}`}
+                        href={getProofSuiTxUrl(selectedSignal.walrusSeal)}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="surface-transition inline-flex items-center gap-1 text-[13px] text-[#9AA6C0] hover:text-[#34E5C0]"
@@ -384,7 +389,7 @@ export function SignalVaultShowcase({ signalsData }: SignalVaultShowcaseProps) {
                       </a>
                     )}
                     <a
-                      href={`${WALRUS_AGGREGATOR_BASE}/${encodeURIComponent(selectedSignal.walrusSeal.walrusBlobId)}`}
+                      href={getProofWalrusUrl(selectedSignal.walrusSeal)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="surface-transition inline-flex items-center gap-1 text-[13px] text-[#9AA6C0] hover:text-[#34E5C0]"

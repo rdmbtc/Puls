@@ -108,11 +108,11 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Arc + Walrus Proof'), findsOneWidget);
-      expect(find.text('VERIFIED'), findsOneWidget);
+      expect(find.text('PROOF RECORD'), findsOneWidget);
       expect(find.text('Walrus Blob ID'), findsOneWidget);
       expect(find.text('Morse Entry'), findsOneWidget);
       expect(find.text('Arcscan Tx'), findsOneWidget);
-      expect(find.text('Verify Proof (Walrus == Arc)'), findsOneWidget);
+      expect(find.text('Verify SHA-256'), findsOneWidget);
     });
 
     testWidgets('ProofView tabNotifier switches directly to Walrus sub-tab',

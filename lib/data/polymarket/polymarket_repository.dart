@@ -3,44 +3,68 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../../core/utils/formatters.dart';
+import '../../core/utils/prefetch_stub.dart'
+    if (dart.library.js_interop) '../../core/utils/prefetch_web.dart';
 import '../models/market.dart';
 
 class PolymarketRepository {
   int _offset = 0;
+  String? lastRawMarketsJson;
 
-  Future<List<Market>> fetchMarkets({int limit = 100}) async {
-    // Fetch two pages of 50 in parallel for 100 total, rotating offset each refresh
-    final off1 = _offset;
-    final off2 = _offset + 50;
-    _offset = (_offset + 100) % 500; // cycle through top 500
-
-    final results = await Future.wait([
-      _fetch(50, off1),
-      _fetch(50, off2),
-      _fetchWorldCup(),
-    ]);
-
-    // Merge, de-duplicating by id/slug (a WC market may also be in the feed page).
-    final seen = <String>{};
-    final markets = <Market>[];
-    for (final m in [...results[0], ...results[1], ...results[2]]) {
-      final key = m.id.isNotEmpty ? m.id : m.slug;
-      if (key.isEmpty || seen.add(key)) markets.add(m);
+  /// Parses a cached raw JSON array from `/api/markets` synchronously for
+  /// instant Frame-1 SWR hydration.
+  List<Market> parseRawMarketsJson(String rawJson) {
+    try {
+      final list = json.decode(rawJson) as List<dynamic>;
+      final parsed = list
+          .whereType<Map<String, dynamic>>()
+          .where(_isTradeable)
+          .map(_parse)
+          .whereType<Market>()
+          .toList();
+      _sortPinnedFirst(parsed);
+      return parsed;
+    } catch (_) {
+      return const [];
     }
-    // Pin deployed (pre-warmed) markets first for instant sub-second trades
+  }
+
+  static void _sortPinnedFirst(List<Market> markets) {
     markets.sort((a, b) {
       final aDep = a.contractAddress != null ? 1 : 0;
       final bDep = b.contractAddress != null ? 1 : 0;
       return bDep - aDep;
     });
+  }
+
+  Future<List<Market>> fetchMarkets({int limit = 100}) async {
+    final off = _offset;
+    _offset = (_offset + limit) % 500; // cycle through top 500 on pull-to-refresh
+
+    // On initial web boot, consume the early /api/markets?limit=100&offset=0 fetch
+    // already launched in web/index.html while Flutter WASM was loading (0ms wait!).
+    if (off == 0 && limit == 100) {
+      final prefetched = await consumePrefetchedMarketsJson();
+      if (prefetched != null && prefetched.isNotEmpty) {
+        final parsed = parseRawMarketsJson(prefetched);
+        if (parsed.isNotEmpty) {
+          lastRawMarketsJson = prefetched;
+          return parsed;
+        }
+      }
+    }
+
+    // Single slim request to the backend's pre-serialized master cache (instead
+    // of 2 parallel 300KB requests + blocking on external gamma-api.polymarket.com).
+    final markets = await _fetch(limit, off);
+    _sortPinnedFirst(markets);
     return markets;
   }
 
-  /// Pulls live World Cup 2026 markets straight from Polymarket (real consensus
-  /// odds), so the dedicated "World Cup" feed category is always populated with
-  /// many YES/NO questions (winner per team, top scorer, etc.) — not just the
-  /// few that happen to land on the top-volume feed page.
-  Future<List<Market>> _fetchWorldCup() async {
+  /// Pulls live World Cup 2026 markets straight from Polymarket asynchronously
+  /// so the dedicated "World Cup" feed category stays populated WITHOUT blocking
+  /// initial feed paint.
+  Future<List<Market>> fetchWorldCupMarkets() async {
     const slugs = ['world-cup-winner'];
     final out = <Market>[];
     for (final slug in slugs) {
@@ -48,7 +72,7 @@ class PolymarketRepository {
         final uri = Uri.parse('https://gamma-api.polymarket.com/events?slug=$slug');
         final res = await http
             .get(uri, headers: {'Accept': 'application/json'})
-            .timeout(const Duration(seconds: 12));
+            .timeout(const Duration(seconds: 10));
         if (res.statusCode != 200) continue;
         final events = json.decode(res.body) as List<dynamic>;
         if (events.isEmpty) continue;
@@ -56,13 +80,9 @@ class PolymarketRepository {
         final mkts = (ev['markets'] as List<dynamic>?) ?? const [];
         for (final raw in mkts) {
           final j = raw as Map<String, dynamic>;
-          // Skip closed/inactive/zero-liquidity placeholder team slots, and any
-          // fixture whose kickoff deadline has already passed.
           if (!_isTradeable(j)) continue;
           final m = _parse(j);
           if (m == null) continue;
-          // _parse already infers the "World Cup" category from the FIFA
-          // question text — just collect the parsed markets.
           out.add(m);
         }
       } catch (_) {
@@ -130,11 +150,14 @@ class PolymarketRepository {
     );
     final res = await http
         .get(uri, headers: {'Accept': 'application/json'})
-        .timeout(const Duration(seconds: 15));
+        .timeout(const Duration(seconds: 12));
     if (res.statusCode != 200) return [];
+    if (offset == 0 && res.body.isNotEmpty) {
+      lastRawMarketsJson = res.body;
+    }
     final list = json.decode(res.body) as List<dynamic>;
     return list
-        .cast<Map<String, dynamic>>()
+        .whereType<Map<String, dynamic>>()
         .where(_isTradeable)
         .map(_parse)
         .whereType<Market>()
@@ -151,6 +174,10 @@ class PolymarketRepository {
   /// second line of defence, because `/api/markets` is served from a 30s cache
   /// (and a last-known-good fallback that can be considerably older).
   static bool _isTradeable(Map<String, dynamic> j) {
+    if ((j['question'] ?? '')
+        .toString()
+        .toUpperCase()
+        .contains('INTERNAL SMOKE TEST ONLY')) return false;
     if (j['closed'] == true) return false;
     if (j['active'] == false) return false;
     if (j['ended'] == true) return false;

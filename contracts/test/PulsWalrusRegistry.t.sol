@@ -12,12 +12,15 @@ contract PulsWalrusRegistryTest is Test {
     address stranger = address(0xBEEF);
 
     uint256 constant MARKET_ID = 42;
-    bytes32 constant HASH_1 = sha256('{"marketId":42,"side":"YES","amountUsdc":"1.000000"}');
-    bytes32 constant HASH_2 = sha256('{"marketId":42,"outcome":"YES","resolved":true}');
+    // Compute before expectRevert/prank: sha256 is an external precompile call.
+    bytes32 HASH_1;
+    bytes32 HASH_2;
     string constant ENTRY_1 = "entry_0xabc123";
     string constant BLOB_1 = "blob_walrus_xyz789";
 
     function setUp() public {
+        HASH_1 = sha256('{"marketId":42,"side":"YES","amountUsdc":"1.000000"}');
+        HASH_2 = sha256('{"marketId":42,"outcome":"YES","resolved":true}');
         registry = new PulsWalrusRegistry();
         registry.setRelayer(relayer, true);
     }

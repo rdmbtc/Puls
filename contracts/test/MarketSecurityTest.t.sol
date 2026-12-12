@@ -4,7 +4,7 @@ pragma solidity ^0.8.24;
 import { Test } from "forge-std/Test.sol";
 import { LMSRMarketFactory } from "../src/LMSRMarketFactory.sol";
 import { LMSRMarket } from "../src/LMSRMarket.sol";
-import { PulsMarket } from "../src/PulsMarket.sol";
+import { LegacyCPMMMarket as PulsMarket } from "../src/LegacyCPMMMarket.sol";
 
 contract MockUSDC {
     string public name = "Mock USDC";
@@ -473,3 +473,4 @@ contract MarketSecurityTest is Test {
         assertEq(factory.pendingOwner(), address(0));
     }
 }
+

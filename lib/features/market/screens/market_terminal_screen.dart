@@ -319,48 +319,73 @@ class _MarketTerminalScreenState extends State<MarketTerminalScreen> {
   void _loadMarketsData() async {
     final state = PulsAppState.instance;
     if (state != null && state.feedMarkets.isNotEmpty) {
-      final realMarkets = state.feedMarkets.take(15).map((m) {
-        final agentPool = ['Vega ⚡', 'Cygnus 🛡️', 'Orion 🔭', 'Atlas 📈', 'Nova 🌐', 'Striker ⚽'];
-        agentPool.shuffle();
-        return _Market(
-          slug: m.slug,
-          question: m.question,
-          yesPrice: m.yesPrice,
-          volume: m.volumeNum,
-          activeAgents: agentPool.take(math.Random().nextInt(3) + 1).toList(),
-        );
-      }).toList();
-      if (mounted) setState(() => _terminalMarkets = realMarkets);
-    } else {
-      // Try loading from API directly instead of using mock fallback
-      try {
-        final res = await http.get(
-          Uri.parse('$backendUrl/api/markets?limit=15'),
-          headers: {'Accept': 'application/json'},
-        ).timeout(const Duration(seconds: 8));
-        if (res.statusCode == 200) {
-          final data = jsonDecode(res.body) as List;
-          final agentPool = ['Vega ⚡', 'Cygnus 🛡️', 'Orion 🔭', 'Atlas 📈', 'Nova 🌐', 'Striker ⚽'];
-          final realMarkets = data.take(15).map((m) {
-            agentPool.shuffle();
-            final prices = m['outcomePrices'] is String ? jsonDecode(m['outcomePrices']) : m['outcomePrices'] ?? [0.5, 0.5];
-            return _Market(
-              slug: m['slug'] ?? '',
-              question: m['question'] ?? m['slug'] ?? '',
-              yesPrice: double.tryParse('${prices is List && prices.isNotEmpty ? prices[0] : 0.5}') ?? 0.5,
-              volume: double.tryParse('${m['liquidity'] ?? m['volume'] ?? 0}') ?? 0.0,
-              activeAgents: agentPool.take(math.Random().nextInt(3) + 1).toList(),
-            );
-          }).toList();
-          if (mounted && realMarkets.isNotEmpty) {
-            setState(() => _terminalMarkets = realMarkets);
-            return;
-          }
-        }
-      } catch (_) {}
-      // Final fallback — only if API also fails
-      if (mounted) setState(() => _terminalMarkets = List.from(_fallbackMarkets));
+      _applyTerminalMarketsFromState(state);
+      return;
     }
+    if (state != null && state.feedStatus == FeedStatus.loading) {
+      // Wait for the already-in-flight /api/markets fetch from PulsAppState
+      // instead of firing a duplicate request at boot.
+      void onStateChange() {
+        if (!mounted) {
+          state.removeListener(onStateChange);
+          return;
+        }
+        if (state.feedMarkets.isNotEmpty) {
+          state.removeListener(onStateChange);
+          _applyTerminalMarketsFromState(state);
+        } else if (state.feedStatus != FeedStatus.loading) {
+          state.removeListener(onStateChange);
+          _fetchTerminalMarketsDirect();
+        }
+      }
+      state.addListener(onStateChange);
+      return;
+    }
+    await _fetchTerminalMarketsDirect();
+  }
+
+  void _applyTerminalMarketsFromState(PulsAppState state) {
+    final realMarkets = state.feedMarkets.take(15).map((m) {
+      final agentPool = ['Vega ⚡', 'Cygnus 🛡️', 'Orion 🔭', 'Atlas 📈', 'Nova 🌐', 'Striker ⚽'];
+      agentPool.shuffle();
+      return _Market(
+        slug: m.slug,
+        question: m.question,
+        yesPrice: m.yesPrice,
+        volume: m.volumeNum,
+        activeAgents: agentPool.take(math.Random().nextInt(3) + 1).toList(),
+      );
+    }).toList();
+    if (mounted) setState(() => _terminalMarkets = realMarkets);
+  }
+
+  Future<void> _fetchTerminalMarketsDirect() async {
+    try {
+      final res = await http.get(
+        Uri.parse('$backendUrl/api/markets?limit=15'),
+        headers: {'Accept': 'application/json'},
+      ).timeout(const Duration(seconds: 8));
+      if (res.statusCode == 200) {
+        final data = jsonDecode(res.body) as List;
+        final agentPool = ['Vega ⚡', 'Cygnus 🛡️', 'Orion 🔭', 'Atlas 📈', 'Nova 🌐', 'Striker ⚽'];
+        final realMarkets = data.take(15).map((m) {
+          agentPool.shuffle();
+          final prices = m['outcomePrices'] is String ? jsonDecode(m['outcomePrices']) : m['outcomePrices'] ?? [0.5, 0.5];
+          return _Market(
+            slug: m['slug'] ?? '',
+            question: m['question'] ?? m['slug'] ?? '',
+            yesPrice: double.tryParse('${prices is List && prices.isNotEmpty ? prices[0] : 0.5}') ?? 0.5,
+            volume: double.tryParse('${m['liquidity'] ?? m['volume'] ?? 0}') ?? 0.0,
+            activeAgents: agentPool.take(math.Random().nextInt(3) + 1).toList(),
+          );
+        }).toList();
+        if (mounted && realMarkets.isNotEmpty) {
+          setState(() => _terminalMarkets = realMarkets);
+          return;
+        }
+      }
+    } catch (_) {}
+    if (mounted) setState(() => _terminalMarkets = List.from(_fallbackMarkets));
   }
 
   Future<void> _loadAgentsData() async {

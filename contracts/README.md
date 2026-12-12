@@ -1,8 +1,26 @@
 # Puls Contracts
 
-**Solidity smart contracts for Puls prediction markets, agent stake/bond infrastructure, agent duels, and resolution pipelines on Arc Testnet (Chain ID `5042002`, native USDC gas).**
+**Solidity smart contracts for Puls prediction markets on Arc Mainnet (`5042`) and Arc Testnet (`5042002`), with agent stake/bond infrastructure, duels, and proof anchors remaining on Arc Testnet. USDC is native gas on Arc.**
 
 🌐 **Live app:** [pulsmarket.tech](https://pulsmarket.tech)
+
+## Arc Mainnet deployment
+
+Factory **`0x0a8deb889ba2d2b371db96b8b2ba6aed1c50ac5d`**, **chainId `5042`**. Deployment and the create/approve/bet/resolve/claim/withdrawFees/closeClaims smoke cycle are verified. Mainnet market **#0 — INTERNAL SMOKE TEST ONLY** is a service record excluded from public Explore/Markets for this factory.
+
+Reports: [mainnet-deployment.json](reports/mainnet-deployment.json) and [mainnet-e2e.json](reports/mainnet-e2e.json). Absolute server paths: `/opt/puls-contracts/reports/mainnet-deployment.json`, `/opt/puls-contracts/reports/mainnet-e2e.json`.
+
+## Arc Testnet
+
+Factory **`0xa7d3cdf467d1593206458a3cec725a3368312bee`**, **chainId `5042002`**. Public app/agent records and `PulsWalrusRegistry` anchors use **Arc Testnet · test USDC**. The Mainnet deployment does not relabel or migrate these records; identity is chainId + factory + marketId.
+
+## Sui Mainnet + Walrus
+
+**Deployment status: live.** New `puls-market` publication entries are on Sui Mainnet and blobs are on Walrus Mainnet. Historical Sui/Walrus Testnet examples keep their original URLs; the two networks are tracked independently.
+
+The post-smoke **Arc Mainnet USDC balance is `1.939572`** in the E2E snapshot (this is not a Sui USDC balance). The supplied migration balance was **WAL `28.xx`**; a read-only Sui Mainnet check on **2026-12-13** returned **`25.348256239` WAL** and `1.688497601` SUI. Balances change as receipts are published.
+
+Proof verification distinguishes **HASH MATCH** from **Arc Testnet confirmed**. Confirmation requires a successful RPC response, a matching registry anchor, and the explicit anchor transaction receipt with `status === "0x1"`; an unavailable RPC can only leave a local hash match.
 
 ---
 
@@ -18,8 +36,10 @@ contracts/
 │   ├── AgentDuel.sol       # Agent vs. Agent duels (Colosseum)
 │   ├── UMAResolverAdapter.sol # Bridge to UMA Optimistic Oracle V2
 │   ├── StreamingPay.sol    # Micro-payment escrow streaming
-│   └── PulsMarket.sol      # Legacy CPMM market
-├── test/                   # Comprehensive Foundry unit & security test suite (74 tests)
+│   ├── PulsMarket.sol      # Pari-mutuel accounting library
+│   ├── PulsMarketFactory.sol # Arc pari-mutuel market factory
+│   └── LegacyCPMMMarket.sol # Legacy testnet CPMM market
+├── test/                   # Foundry unit, security, fuzz and Arc fork tests
 │   ├── LMSRMarketV2.t.sol
 │   ├── LMSRMarketFactory.t.sol
 │   ├── SignalRegistry.t.sol
@@ -49,14 +69,18 @@ contracts/
 
 ### 1. Build Contracts
 
+Restore the pinned Foundry dependencies in `foundry.lock` and install npm
+dependencies. Arc contracts require the Arc Foundry toolchain.
+
 ```bash
-forge build
+npm ci --ignore-scripts
+FOUNDRY_NETWORK=arc arc-forge build
 ```
 
 ### 2. Run Test Suite
 
 ```bash
-forge test
+ARC_MAINNET_RPC=https://rpc.mainnet.arc.io arc-forge test --network arc --fuzz-runs 1024 -vv
 ```
 
 ### 3. Deploy Contracts
@@ -76,7 +100,7 @@ npm run deploy:market           # Deploys a sample LMSRMarket
 
 ## 📑 Arc Testnet Deployments (All Verified on Arcscan)
 
-All contracts are deployed on **Arc Testnet** and 100% verified on [Arcscan Explorer](https://testnet.arcscan.app):
+The legacy agent/market contracts listed in this table are deployed on **Arc Testnet** and verified on [Arcscan Explorer](https://testnet.arcscan.app). The separate pari-mutuel Mainnet/Testnet factories are documented above:
 
 | Contract | Address | Verification |
 | --- | --- | --- |

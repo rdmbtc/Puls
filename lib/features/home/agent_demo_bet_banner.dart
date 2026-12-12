@@ -82,6 +82,10 @@ class _AgentDemoBetBannerState extends State<AgentDemoBetBanner> {
         side: bet['side']?.toString(),
         amountUsdc: bet['amountUsdc']?.toString(),
         walrusViewUrl: proofMap['walrusViewUrl']?.toString(),
+        suiNetwork: proofMap['suiNetwork']?.toString(),
+        suiExplorerUrl:
+            (proofMap['suiscanTxUrl'] ?? proofMap['suiExplorerUrl'])?.toString(),
+        walrusNetwork: proofMap['walrusNetwork']?.toString(),
       );
 
       if (record.walrusBlobId.isNotEmpty) {
@@ -452,7 +456,7 @@ class _AuditTrailSheetState extends State<_AuditTrailSheet> {
             ),
             const SizedBox(height: 6),
             Text(
-              'Every AI forecast JSON is uploaded to Walrus via Morse and its SHA-256 hash is anchored on Arc Testnet (${widget.totalProofs} total proofs).',
+              'New forecast records use Sui Mainnet + Walrus Mainnet. Agent trades and SHA-256 anchors use Arc Testnet (${widget.totalProofs} total proofs); historical records keep their original storage networks.',
               style: TextStyle(color: t.textMuted, fontSize: 12.5, height: 1.4),
             ),
             const SizedBox(height: 14),

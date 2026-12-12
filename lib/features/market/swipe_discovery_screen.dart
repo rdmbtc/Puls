@@ -459,9 +459,9 @@ class _MarketCard extends StatelessWidget {
         fit: StackFit.expand,
         children: [
           // Background image (or branded fallback).
-          if (market.imageUrl.isNotEmpty)
+          if (market.displayImageUrl.isNotEmpty)
             Image.network(
-              proxifyImageUrl(market.imageUrl),
+              proxifyImageUrl(market.displayImageUrl),
               fit: BoxFit.cover,
               // Full-screen card cover: cap the decode at ~2× DPR of a
               // phone-height image instead of the upload's full resolution.

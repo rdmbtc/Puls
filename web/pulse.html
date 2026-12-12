@@ -500,7 +500,7 @@
     }
 
     function load() {
-      fetch(API + '/api/agents/house', { cache: 'no-store' })
+      fetch(API + '/api/agents/house')
         .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
         .then(function (data) {
           renderAgent(data.agent, data.decisions || []);

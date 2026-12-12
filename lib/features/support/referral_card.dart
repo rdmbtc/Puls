@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/widgets/puls_snack.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
+import '../../core/auth_headers.dart';
 import '../../core/config.dart' show backendUrl;
 import '../../core/utils/kv_store.dart' show kvGet;
 import '../../core/theme/app_theme.dart';
@@ -53,12 +54,21 @@ class _ReferralCardState extends State<ReferralCard> {
   Future<void> _fetch() async {
     try {
       final uid = WalletServiceScope.of(context).state.userId;
+      if (uid == null) {
+        if (mounted) setState(() => _loading = false);
+        return;
+      }
+      final headers = await pulsAuthHeaders();
+      if (!headers.containsKey('Authorization') && !uid.startsWith('0x') && !uid.startsWith('eth_0x')) {
+        if (mounted) setState(() => _loading = false);
+        return;
+      }
       final uri = Uri.parse('$backendUrl/api/referrals/me').replace(
-        queryParameters: {if (uid != null) 'userId': uid},
+        queryParameters: {'userId': uid},
       );
       final res = await http.get(
         uri,
-        headers: _headers,
+        headers: headers,
       );
       if (res.statusCode != 200) throw Exception('Failed');
       final data = jsonDecode(res.body);

@@ -70,7 +70,9 @@ class PulsAvatar extends StatelessWidget {
         fit: BoxFit.cover,
         errorBuilder: (_, __, ___) => fallback,
       );
-    } else if (url != null && url!.isNotEmpty && !isPlaceholderUrl(url!)) {
+    } else if (url != null &&
+        (url!.startsWith('http://') || url!.startsWith('https://')) &&
+        !isPlaceholderUrl(url!)) {
       child = CachedNetworkImage(imageUrl: proxifyImageUrl(url!),
         width: size,
         height: size,
@@ -82,6 +84,21 @@ class PulsAvatar extends StatelessWidget {
             .round()
             .clamp(64, 256),
         errorWidget: (_, __, ___) => fallback,
+      );
+    } else if (url != null &&
+        url!.trim().isNotEmpty &&
+        !isPlaceholderUrl(url!) &&
+        url!.trim().length <= 4) {
+      // Short non-HTTP strings (e.g. emoji badges like '💠', '🌠', '🪐') render directly.
+      child = Container(
+        width: size,
+        height: size,
+        color: t.brandSubtle,
+        alignment: Alignment.center,
+        child: Text(
+          url!.trim(),
+          style: TextStyle(fontSize: size * 0.48),
+        ),
       );
     } else {
       child = fallback;
