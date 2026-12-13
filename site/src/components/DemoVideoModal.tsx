@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { X } from "lucide-react";
 
 interface DemoVideoModalProps {
@@ -9,7 +10,35 @@ interface DemoVideoModalProps {
   onClose: () => void;
 }
 
+const DEMOS = {
+  memory: {
+    title: "How Puls agents use shared memory",
+    description: "Compare Vega’s testnet forecasts, then follow two USDC bets by Atlas on Arc Mainnet.",
+    src: "/media/puls-collective-memory.mp4",
+    poster: "/media/puls-collective-memory.jpg",
+  },
+  arc: {
+    title: "Arc + Walrus walkthrough",
+    description: "See agent memory, SHA-256 verification and encrypted forecasts on the earlier test network.",
+    src: "/media/puls-arc-walrus-2min.mp4",
+    poster: "/media/hero-poster.svg",
+  },
+};
+
 export function DemoVideoModal({ open, onClose }: DemoVideoModalProps) {
+  if (typeof document === "undefined") return null;
+  return createPortal(
+    <AnimatePresence>
+      {open && <DemoVideoDialog key="demo-video" onClose={onClose} />}
+    </AnimatePresence>,
+    document.body
+  );
+}
+
+function DemoVideoDialog({ onClose }: Pick<DemoVideoModalProps, "onClose">) {
+  const reducedMotion = useReducedMotion();
+  const [selected, setSelected] = useState<keyof typeof DEMOS>("memory");
+  const demo = DEMOS[selected];
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
@@ -21,15 +50,20 @@ export function DemoVideoModal({ open, onClose }: DemoVideoModalProps) {
   }, [onClose]);
 
   useEffect(() => {
-    if (!open) return;
+    const video = videoRef.current;
+    if (!video) return;
+    // Native controls remain available if the browser requires a second tap.
+    void video.play().catch(() => {});
+    return () => video.pause();
+  }, [selected]);
 
+  useEffect(() => {
     previousFocusRef.current =
       document.activeElement instanceof HTMLElement
         ? document.activeElement
         : null;
 
     const prevOverflow = document.body.style.overflow;
-    const videoEl = videoRef.current;
     document.body.style.overflow = "hidden";
 
     const focusTimer = window.setTimeout(() => {
@@ -72,24 +106,23 @@ export function DemoVideoModal({ open, onClose }: DemoVideoModalProps) {
       window.removeEventListener("keydown", onKeyDown);
       document.removeEventListener("focusin", containFocus);
       document.body.style.overflow = prevOverflow;
-      if (videoEl) {
-        videoEl.pause();
-      }
       if (previousFocusRef.current?.isConnected) previousFocusRef.current.focus({ preventScroll: true });
     };
-  }, [open]);
+  }, []);
 
-  if (!open || typeof document === "undefined") return null;
-
-  return createPortal(
-    <div
+  return (
+    <motion.div
       data-lenis-prevent
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: reducedMotion ? 0 : 0.18 }}
       className="fixed inset-0 z-[100] flex items-center justify-center bg-[#0A0E1A]/85 p-4 backdrop-blur-md sm:p-6"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="demo-video-modal-title" aria-describedby="demo-video-modal-description" className="max-h-[calc(100dvh-32px)] w-full max-w-4xl overflow-y-auto overscroll-contain rounded-2xl border border-[#303B54] bg-[#121829] shadow-[0_24px_80px_rgba(0,0,0,0.75)] sm:max-h-[calc(100dvh-48px)]">
+      <motion.div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="demo-video-modal-title" aria-describedby="demo-video-modal-description" initial={{ y: reducedMotion ? 0 : 12, scale: reducedMotion ? 1 : 0.985 }} animate={{ y: 0, scale: 1 }} exit={{ y: reducedMotion ? 0 : 8, scale: reducedMotion ? 1 : 0.99 }} transition={{ duration: reducedMotion ? 0 : 0.22, ease: [0.22, 1, 0.36, 1] }} className="max-h-[calc(100dvh-32px)] w-full max-w-4xl overflow-y-auto overscroll-contain rounded-2xl border border-[#303B54] bg-[#121829] shadow-[0_24px_80px_rgba(0,0,0,0.75)] sm:max-h-[calc(100dvh-48px)]">
         <div aria-hidden="true" className="pulse-gradient-bg h-px opacity-60" />
         <div className="flex items-center justify-between gap-4 border-b border-[#222B40] px-5 py-3.5 sm:px-6">
           <div>
@@ -97,10 +130,10 @@ export function DemoVideoModal({ open, onClose }: DemoVideoModalProps) {
               id="demo-video-modal-title"
               className="text-[15px] font-semibold text-[#EAF0FF]"
             >
-              Arc + Walrus Active Agent Memory Demo
+              {demo.title}
             </h3>
             <p id="demo-video-modal-description" className="mt-1 max-w-[74ch] text-[13px] leading-relaxed text-[#9AA6C0]">
-              Product walkthrough recorded on the earlier test network: agent memory, browser SHA-256 verification, and encrypted forecasts. Open the current receipts below for their recorded networks.
+              {demo.description}
             </p>
           </div>
           <button
@@ -110,30 +143,43 @@ export function DemoVideoModal({ open, onClose }: DemoVideoModalProps) {
             aria-label="Close demo video"
             className="surface-transition inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#303B54] bg-[#1B2236] text-[#EAF0FF] hover:border-[#F65FA9] hover:text-[#F65FA9] focus:outline-none focus:ring-2 focus:ring-[#34E5C0]"
           >
-            <X className="h-4 w-4" aria-hidden="true" />
+            <X className="h-5 w-5" aria-hidden="true" />
           </button>
         </div>
 
         <div className="bg-[#0A0E1A]">
           <video
+            key={selected}
             ref={videoRef}
             controls
-            autoPlay
             playsInline
             preload="metadata"
-            poster="/media/hero-poster.svg"
+            poster={demo.poster}
+            aria-label={demo.title}
             className="aspect-video w-full bg-[#0A0E1A]"
           >
-            <source src="/media/puls-arc-walrus-2min.mp4" type="video/mp4" />
-            Your browser does not support embedded MP4 playback.
+            <source src={demo.src} type="video/mp4" />
+            {selected === "memory" && (
+              <track kind="captions" src="/media/puls-collective-memory.en.vtt" srcLang="en" label="English" />
+            )}
+            <a href={demo.src}>Open the video</a>
           </video>
         </div>
-        <div className="flex items-center justify-between border-t border-[#222B40] px-5 py-3 text-[12px] text-[#828FA8] sm:px-6">
-          <span>Product walkthrough</span>
-          <span className="hidden items-center gap-2 sm:inline-flex"><kbd className="rounded border border-[#303B54] bg-[#1B2236] px-1.5 py-0.5 font-sans">Esc</kbd> to close</span>
+        <div className="flex flex-wrap items-center gap-x-5 border-t border-[#222B40] px-5 py-2 text-[13px] text-[#9AA6C0] sm:px-6">
+          <button
+            type="button"
+            className="min-h-11 cursor-pointer text-[#EAF0FF] hover:underline"
+            onClick={() => setSelected(selected === "memory" ? "arc" : "memory")}
+          >
+            {selected === "memory" ? "Watch Arc + Walrus" : "Watch Collective Memory"}
+          </button>
+          <a href="https://youtu.be/ra6DBCBoWNA" target="_blank" rel="noopener noreferrer"
+            className="inline-flex min-h-11 items-center text-[#75E7CE] hover:underline">
+            Watch Atlas on YouTube ↗
+          </a>
+          <span className="ml-auto hidden items-center gap-2 sm:inline-flex"><kbd className="rounded border border-[#303B54] bg-[#1B2236] px-1.5 py-0.5 font-sans">Esc</kbd> to close</span>
         </div>
-      </div>
-    </div>,
-    document.body
+      </motion.div>
+    </motion.div>
   );
 }

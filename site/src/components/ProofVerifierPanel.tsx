@@ -321,8 +321,17 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
   const isAnchorChecking = isVerifying && currentVerification?.phase === "anchoring";
   const hashReady = currentVerification?.matched !== undefined;
   const bytesReady = currentVerification?.byteLength !== undefined;
-  const anchorUnavailable = currentVerification?.status === "verified" &&
+  const anchorMetadataMissing = currentVerification?.status === "verified" && !currentVerification.arcContext;
+  const anchorTransactionMissing = currentVerification?.transactionCheck?.status === "not_recorded";
+  const anchorUnavailable = currentVerification?.status === "verified" && !anchorMetadataMissing &&
     (currentVerification.onChainCheck?.status === "unavailable" || currentVerification.transactionCheck?.status === "unavailable");
+  const anchorValue = arcConfirmed ? "Confirmed on chain"
+    : anchorMetadataMissing ? "Network or registry missing"
+    : anchorUnavailable ? "RPC unavailable"
+    : currentVerification?.onChainCheck?.status === "not_anchored" ? "Not confirmed"
+    : anchorTransactionMissing ? currentVerification?.onChainCheck?.anchored === true
+      ? "Anchor found · tx not recorded" : "Transaction not recorded"
+    : currentVerification?.status === "verified" ? "Not confirmed" : "Not checked";
   const stages = [
     {
       label: "Stored bytes", icon: Database,
@@ -338,8 +347,8 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
     },
     {
       label: "Arc anchor", icon: ShieldCheck,
-      value: currentVerification?.tamperBusy ? "Rechecking bytes…" : isAnchorChecking ? "Checking chain…" : arcConfirmed ? "Confirmed on chain" : anchorUnavailable ? "RPC unavailable" : currentVerification?.status === "verified" ? "Not confirmed" : "Not checked",
-      state: currentVerification?.tamperBusy ? "idle" : arcConfirmed ? "success" : anchorUnavailable ? "unavailable" : currentVerification?.status === "verified" ? "mismatch" : "idle",
+      value: currentVerification?.tamperBusy ? "Rechecking bytes…" : isAnchorChecking ? "Checking chain…" : anchorValue,
+      state: currentVerification?.tamperBusy ? "idle" : arcConfirmed ? "success" : anchorUnavailable || anchorMetadataMissing || anchorTransactionMissing ? "unavailable" : currentVerification?.status === "verified" ? "mismatch" : "idle",
       busy: isAnchorChecking || Boolean(currentVerification?.tamperBusy),
     },
   ];
@@ -385,7 +394,7 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
         </p>
       )}
       {/* Mainnet Evidence Metadata + Browser Verification */}
-      <div className="mt-8 overflow-hidden rounded-2xl border border-[#222B40] bg-[#121829]">
+      <div className="puls-panel mt-8 overflow-hidden rounded-2xl border border-[#222B40] bg-[#121829]">
         <div className="flex flex-col justify-between gap-5 border-b border-[#222B40] p-6 lg:flex-row lg:items-center">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 sm:gap-8">
             <div>
@@ -470,6 +479,7 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
                       aria-selected={isSelected}
                       onClick={() => setSelectedId(proof.id)}
                       onKeyDown={(e) => {
+                        if (e.target !== e.currentTarget) return;
                         if (e.key === "Enter" || e.key === " ") {
                           e.preventDefault();
                           setSelectedId(proof.id);
@@ -552,7 +562,7 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
           </div>
 
           {/* Browser-Side WebCrypto SHA-256 Inspector */}
-          <div className="flex min-w-0 flex-col justify-between p-4 sm:p-6 lg:col-span-5">
+          <div data-state={currentVerification?.status === "verified" ? currentVerification.matched ? "verified" : "mismatch" : currentVerification?.status} aria-busy={isVerifying} className="puls-inspector flex min-w-0 flex-col justify-between p-4 sm:p-6 lg:col-span-5">
             {selectedProof ? (
               <div>
                 <div className="flex flex-wrap items-start justify-between gap-3">
@@ -600,13 +610,13 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
                     const Icon = stage.icon;
                     const ink = stage.state === "success" ? "text-[#34E5C0]" : stage.state === "mismatch" ? "text-[#F65FA9]" : stage.state === "unavailable" ? "text-[#FBBF24]" : "text-[#9AA6C0]";
                     return (
-                      <li key={stage.label} className="min-w-0">
+                      <li key={stage.label} data-state={stage.state} className="min-w-0">
                         <div className={`flex items-center gap-1.5 ${ink}`}>
                           {stage.busy ? <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" /> : <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
                           <span className="font-mono-code text-[10px]">0{index + 1}</span>
                         </div>
                         <p className="mt-2 text-[12px] font-medium text-[#EAF0FF]">{stage.label}</p>
-                        <p className={`mt-1 text-[11px] leading-[1.45] ${ink}`}>{stage.value}</p>
+                        <p key={stage.value} className={`puls-state-enter mt-1 text-[11px] leading-[1.45] ${ink}`}>{stage.value}</p>
                       </li>
                     );
                   })}
@@ -691,7 +701,9 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
                                   : verification.onChainCheck.status ===
                                       "not_anchored"
                                     ? "false"
-                                    : "RPC unavailable"}
+                                    : anchorMetadataMissing
+                                      ? "Network or registry missing"
+                                      : "RPC unavailable"}
                               </span>
                             </p>
                           </div>
@@ -705,7 +717,9 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
                             </p>
                           ) : (
                             <p className="mt-1 text-[#9AA6C0]">
-                              {verification.transactionCheck?.status === "failed"
+                              {anchorMetadataMissing
+                                ? "Not confirmed · Arc network or registry not recorded"
+                                : verification.transactionCheck?.status === "failed"
                                 ? "Not confirmed · anchor transaction failed (0x0)"
                                 : verification.transactionCheck?.status === "pending"
                                   ? "Not confirmed · anchor transaction is pending"
@@ -713,6 +727,8 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
                                     ? "Not confirmed · Arc RPC unavailable"
                                     : verification.transactionCheck?.status === "unavailable"
                                       ? `Not confirmed · ${verification.transactionCheck.error ?? "Arc receipt unavailable"}`
+                                      : verification.transactionCheck?.status === "not_recorded"
+                                        ? "Not confirmed · anchor transaction not recorded in the feed"
                                       : verification.matched === false
                                         ? "Not confirmed · receipt hash mismatch"
                                         : "Not confirmed · hash is not anchored in the registry"}

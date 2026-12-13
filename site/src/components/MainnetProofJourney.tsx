@@ -12,6 +12,7 @@ import {
   getProofArcTxUrl, getProofStorageNetwork, getProofSuiTxUrl, getProofWalrusUrl,
   type ProofFeedResult,
 } from "@/lib/puls-data";
+import { describeReceiptQuestion } from "@/lib/receipt-question";
 import { computeSha256Hex, fetchWalrusBlobBytes, normalizeHexHash, tamperSingleByte } from "@/components/walrus-crypto";
 import { useLenisRef } from "@/components/SmoothScrollProvider";
 import styles from "./MainnetProofJourney.module.css";
@@ -70,6 +71,9 @@ export function MainnetProofJourney({ feed }: { feed: ProofFeedResult }) {
   const arcUrl = proof?.anchorTxHash ? getProofArcTxUrl(proof, proof.anchorTxHash) : undefined;
   const actor = proof ? cleanAgentDisplayName(proof.actor) || proof.actor : "Awaiting a receipt";
   const avatar = proof ? getAgentAvatarSrc(actor) : null;
+  const question = describeReceiptQuestion(
+    proof?.question || proof?.marketSlug.replaceAll("-", " ") || "The next receipt appears here when the mainnet feed is available.",
+  );
   const current = integrity?.blobId === proof?.blobId ? integrity : null;
   const checking = current?.status === "checking";
   const busy = checking || current?.status === "mutating";
@@ -172,7 +176,9 @@ export function MainnetProofJourney({ feed }: { feed: ProofFeedResult }) {
               <div><p>{actor}</p><span>{proof?.collection?.replaceAll("-", " ") || "Verifiable agent receipt"}</span></div>
               <span className={styles.side}>{proof?.side || "RECEIPT"}</span>
             </div>
-            <h3 className={styles.question}>{proof?.question || proof?.marketSlug.replaceAll("-", " ") || "The next receipt appears here when the mainnet feed is available."}</h3>
+            <h3 className={styles.question}>{question.title}</h3>
+            {question.snapshot && <p className={styles.questionDetail}><time dateTime={question.snapshot.dateTime}>{question.snapshot.label}</time></p>}
+            {question.rule && <p className={styles.questionDetail}>{question.rule}</p>}
             <div className={styles.blobLabel}><span>Walrus Blob ID</span>{proof && <CopyValue key={proof.blobId} value={proof.blobId} label="Blob ID" />}</div>
             <p className={styles.blobValue}>{proof?.blobId || "Awaiting mainnet feed"}</p>
             <div className={styles.receiptNav}><span>{feed.source === "live" && proofs.length ? <><span className={styles.liveDot} />Live receipt feed</> : "Mainnet receipt feed"}</span><div><button type="button" aria-label="Previous receipt" disabled={proofIndex === 0} onClick={() => selectReceipt(proofs[proofIndex - 1].blobId)}><ChevronLeft size={16} aria-hidden="true" /></button><button type="button" aria-label="Next receipt" disabled={proofIndex >= proofs.length - 1} onClick={() => selectReceipt(proofs[proofIndex + 1].blobId)}><ChevronRight size={16} aria-hidden="true" /></button></div></div>

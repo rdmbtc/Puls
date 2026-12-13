@@ -21,6 +21,24 @@ class PriceHistoryService {
   // In-flight requests, keyed like the caches.
   static final _inFlight = <String, Future<List<double>>>{};
 
+  static List<double> _prices(Object? points, String field) {
+    if (points is! List) return const [];
+    final prices = <double>[];
+    for (final point in points) {
+      if (point is! Map) continue;
+      final raw = point[field];
+      final price = raw is num
+          ? raw.toDouble()
+          : raw is String
+              ? double.tryParse(raw)
+              : null;
+      if (price != null && price.isFinite && price >= 0 && price <= 1) {
+        prices.add(price);
+      }
+    }
+    return prices;
+  }
+
   /// Synchronous cache peek, so a card can paint a known series on its first
   /// frame instead of fetching and animating in a second time.
   static List<double>? cachedFor(Market market) {
@@ -45,10 +63,13 @@ class PriceHistoryService {
 
     final key = 'clob:$clobTokenId';
     return _inFlight[key] ??=
-        _fetchClob(clobTokenId, slug: slug).whenComplete(() => _inFlight.remove(key));
+        _fetchClob(clobTokenId, slug: slug).whenComplete(() {
+      _inFlight.remove(key);
+    });
   }
 
-  static Future<List<double>> _fetchClob(String clobTokenId, {String slug = ''}) async {
+  static Future<List<double>> _fetchClob(String clobTokenId,
+      {String slug = ''}) async {
     // On Web, always use our cached backend proxy to eliminate browser CORS errors.
     if (kIsWeb) {
       try {
@@ -58,9 +79,7 @@ class PriceHistoryService {
         final res = await http.get(uri).timeout(const Duration(seconds: 6));
         if (res.statusCode != 200) return [];
         final data = jsonDecode(res.body) as Map<String, dynamic>;
-        final history = (data['points'] as List? ?? [])
-            .map((e) => ((e as Map<String, dynamic>)['yesPrice'] as num).toDouble())
-            .toList();
+        final history = _prices(data['points'], 'yesPrice');
         if (history.isNotEmpty) _cache[clobTokenId] = history;
         return history;
       } catch (_) {
@@ -75,10 +94,8 @@ class PriceHistoryService {
       final res = await http.get(uri).timeout(const Duration(seconds: 8));
       if (res.statusCode != 200) return [];
       final data = jsonDecode(res.body) as Map<String, dynamic>;
-      final history = (data['history'] as List? ?? [])
-          .map((e) => (e['p'] as num).toDouble())
-          .toList();
-      _cache[clobTokenId] = history;
+      final history = _prices(data['history'], 'p');
+      if (history.isNotEmpty) _cache[clobTokenId] = history;
       return history;
     } catch (_) {
       return [];
@@ -92,8 +109,9 @@ class PriceHistoryService {
     if (hit != null) return Future.value(hit);
 
     final key = 'backend:$slug';
-    return _inFlight[key] ??=
-        _fetchBackend(slug).whenComplete(() => _inFlight.remove(key));
+    return _inFlight[key] ??= _fetchBackend(slug).whenComplete(() {
+      _inFlight.remove(key);
+    });
   }
 
   static Future<List<double>> _fetchBackend(String slug) async {
@@ -104,9 +122,7 @@ class PriceHistoryService {
       final res = await http.get(uri).timeout(const Duration(seconds: 8));
       if (res.statusCode != 200) return [];
       final data = jsonDecode(res.body) as Map<String, dynamic>;
-      final history = (data['points'] as List? ?? [])
-          .map((e) => ((e as Map<String, dynamic>)['yesPrice'] as num).toDouble())
-          .toList();
+      final history = _prices(data['points'], 'yesPrice');
       if (history.isNotEmpty) _backendCache[slug] = history;
       return history;
     } catch (_) {

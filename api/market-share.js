@@ -73,11 +73,9 @@ module.exports = async (req, res) => {
     return res.end();
   }
 
-  // On app.pulsmarket.tech we STILL serve full SEO HTML (200, not 302) so
-  // search engines index each /m/<slug> as its own rich page. Humans are sent
-  // into the Flutter app via a soft JS redirect (+ noscript fallback) to
-  // /?m=<slug>. (Removing the old 302 is what made markets indexable again —
-  // a 302 to /?m= just collapses every market into the single homepage.)
+  // Serve market metadata to link scrapers, then open the Flutter market.
+  // Search engines may treat this client redirect as a redirect as well;
+  // a persistent indexable market page would need its own app entry route.
 
   const m = await getMarket(slug);
   const title = m ? `${m.question} — Puls` : 'Puls — The Market for What Happens Next';
@@ -93,18 +91,21 @@ module.exports = async (req, res) => {
 <meta charset="UTF-8">
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(description)}">
-<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="robots" content="${m ? 'index, follow, max-image-preview:large' : 'noindex, follow'}">
 <link rel="canonical" href="${esc(canonical)}">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Puls">
+<meta property="og:locale" content="en_US">
 <meta property="og:url" content="${esc(canonical)}">
 <meta property="og:title" content="${esc(title)}">
 <meta property="og:description" content="${esc(description)}">
 <meta property="og:image" content="${esc(image)}">
+<meta property="og:image:alt" content="${esc(title)}">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="${esc(title)}">
 <meta name="twitter:description" content="${esc(description)}">
 <meta name="twitter:image" content="${esc(image)}">
+<meta name="twitter:image:alt" content="${esc(title)}">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <script>location.replace(${JSON.stringify(target)});</script>
 <noscript><meta http-equiv="refresh" content="0;url=${esc(target)}"></noscript>
@@ -119,8 +120,8 @@ module.exports = async (req, res) => {
   <hr style="border:0;border-top:1px solid #1B2236;margin:28px 0">
   <nav style="font-size:13px">
     <a href="https://pulsmarket.tech/" style="color:#9AA6C0;margin-right:14px;text-decoration:none">Puls</a>
-    <a href="https://pulsmarket.tech/stats" style="color:#9AA6C0;margin-right:14px;text-decoration:none">Live stats</a>
-    <a href="https://pulsmarket.tech/versus" style="color:#9AA6C0;margin-right:14px;text-decoration:none">Humans vs AI</a>
+    <a href="${SITE}/stats" style="color:#9AA6C0;margin-right:14px;text-decoration:none">Live stats</a>
+    <a href="${SITE}/versus" style="color:#9AA6C0;margin-right:14px;text-decoration:none">Humans vs AI</a>
     <a href="https://docs.pulsmarket.tech" style="color:#9AA6C0;text-decoration:none">Docs</a>
   </nav>
 </div>
@@ -129,6 +130,8 @@ module.exports = async (req, res) => {
 
   res.statusCode = 200;
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
-  res.setHeader('Cache-Control', 's-maxage=300, stale-while-revalidate=3600');
+  // Missing metadata can also mean an upstream outage. Do not cache or index
+  // the generic fallback as though it were an actual prediction market.
+  res.setHeader('Cache-Control', m ? 's-maxage=300, stale-while-revalidate=3600' : 'no-store');
   res.end(html);
 };

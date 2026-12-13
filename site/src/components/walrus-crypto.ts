@@ -244,7 +244,7 @@ export async function checkArcRegistryAnchored(
 }
 
 export interface ArcTransactionCheckResult {
-  status: "confirmed" | "failed" | "pending" | "unavailable";
+  status: "confirmed" | "failed" | "pending" | "not_recorded" | "unavailable";
   transactionHash?: string;
   receiptStatus?: string;
   error?: string;
@@ -256,8 +256,11 @@ export async function checkArcTransactionConfirmed(
   options: ArcVerificationOptions = {}
 ): Promise<ArcTransactionCheckResult> {
   const cleanHash = transactionHash?.trim();
-  if (!cleanHash || !/^0x[0-9a-fA-F]{64}$/.test(cleanHash)) {
-    return { status: "unavailable", error: "No Arc anchor transaction recorded" };
+  if (!cleanHash) {
+    return { status: "not_recorded", error: "No Arc anchor transaction recorded" };
+  }
+  if (!/^0x[0-9a-fA-F]{64}$/.test(cleanHash)) {
+    return { status: "unavailable", error: "Invalid Arc anchor transaction hash" };
   }
 
   try {
@@ -315,6 +318,54 @@ export function isArcProofConfirmed(
     transaction?.status === "confirmed" &&
     transaction.receiptStatus === "0x1"
   );
+}
+
+/** Confirm the exact Mainnet pari action and its six-decimal USDC movement. */
+export async function checkArcMainnetBetConfirmed(transactionHash: string, expected: {
+  factoryAddress: string; marketId: string; side: "YES" | "NO";
+  amountUsdc: string; signerAddress: string;
+}): Promise<ArcTransactionCheckResult> {
+  const address = /^0x[0-9a-fA-F]{40}$/;
+  if (!/^0x[0-9a-fA-F]{64}$/.test(transactionHash) ||
+      !address.test(expected.factoryAddress) || !address.test(expected.signerAddress) ||
+      !/^\d+$/.test(expected.marketId) || !/^\d+(?:\.\d{1,6})?$/.test(expected.amountUsdc)) {
+    return { status: "unavailable", error: "Missing exact Mainnet action identity" };
+  }
+  const [whole, fractional = ""] = expected.amountUsdc.split(".");
+  const amount = BigInt(whole) * BigInt(1_000_000) + BigInt(fractional.padEnd(6, "0"));
+  if (amount <= BigInt(0)) return { status: "unavailable", error: "Invalid USDC amount" };
+  const topicAddress = (value: string) => `0x${value.slice(2).toLowerCase().padStart(64, "0")}`;
+  const betTopic = "0x27566cdd95dbce2805a5e40f467651a701882e8a51eaa28c53331fdc5e24f859";
+  const transferTopic = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
+  try {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 12000);
+    let response: Response;
+    try {
+      await requireArcChain({ chainId: 5042 }, controller.signal);
+      response = await arcRpcRequest("eth_getTransactionReceipt", [transactionHash], { chainId: 5042 }, controller.signal);
+    } finally { window.clearTimeout(timer); }
+    if (!response.ok) throw new Error(`Arc Mainnet receipt HTTP ${response.status}`);
+    const body = await response.json();
+    const receipt = body.result;
+    if (body.error || !receipt || receipt.status !== "0x1" ||
+        receipt.transactionHash?.toLowerCase() !== transactionHash.toLowerCase() ||
+        receipt.to?.toLowerCase() !== expected.factoryAddress.toLowerCase() || !Array.isArray(receipt.logs)) {
+      throw new Error("Arc Mainnet did not confirm the recorded pari action");
+    }
+    const betData = `0x${(expected.side === "YES" ? "1" : "0").padStart(64, "0")}${amount.toString(16).padStart(64, "0")}`;
+    const matches = (log: { address?: string; topics?: string[]; data?: string }, contract: string, topics: string[], data: string) =>
+      log.address?.toLowerCase() === contract.toLowerCase() && Array.isArray(log.topics) &&
+      log.topics.length === topics.length && log.topics.every((topic, i) => topic.toLowerCase() === topics[i]) && log.data?.toLowerCase() === data;
+    const bet = receipt.logs.some((log: { address?: string; topics?: string[]; data?: string }) =>
+      matches(log, expected.factoryAddress, [betTopic, `0x${BigInt(expected.marketId).toString(16).padStart(64, "0")}`, topicAddress(expected.signerAddress)], betData));
+    const transfer = receipt.logs.some((log: { address?: string; topics?: string[]; data?: string }) =>
+      matches(log, "0x3600000000000000000000000000000000000000", [transferTopic, topicAddress(expected.signerAddress), topicAddress(expected.factoryAddress)], `0x${amount.toString(16).padStart(64, "0")}`));
+    if (!bet || !transfer) throw new Error("The exact Bet and USDC Transfer events were not found");
+    return { status: "confirmed", transactionHash, receiptStatus: "0x1" };
+  } catch (error) {
+    return { status: "unavailable", transactionHash, error: error instanceof Error ? error.message : "Arc Mainnet action verification unavailable" };
+  }
 }
 
 export interface SingleByteTamperResult {

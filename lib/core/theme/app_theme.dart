@@ -6,7 +6,8 @@ class PulsColors {
   static const brandPink = Color(0xFFEC4899); // primary brand (light)
   static const brandPinkDark = Color(0xFFF472B6); // primary brand (dark)
   static const pulsePink = Color(0xFFF65FA9); // pulse gradient end (DESIGN.md)
-  static const brandMint = Color(0xFF34E5C0); // pulse gradient start / Arc mint (DESIGN.md)
+  static const brandMint =
+      Color(0xFF34E5C0); // pulse gradient start / Arc mint (DESIGN.md)
   static const brandWashLight = Color(0xFFFCE7F3); // pink wash (light surfaces)
   static const brandWashDark = Color(0xFF3B0A2A); // deep plum (dark surfaces)
 
@@ -256,6 +257,53 @@ class PulsTheme {
     final isLight = brightness == Brightness.light;
     const displayFont = PulsColors.fontDisplay;
     const bodyFont = PulsColors.fontSans;
+    final controlShape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(12),
+    );
+    final controlOverlay = WidgetStateProperty.resolveWith<Color?>((states) {
+      if (states.contains(WidgetState.focused)) {
+        return t.brand.withValues(alpha: 0.14);
+      }
+      if (states.contains(WidgetState.pressed)) {
+        return t.brand.withValues(alpha: 0.12);
+      }
+      if (states.contains(WidgetState.hovered)) {
+        return t.brand.withValues(alpha: 0.07);
+      }
+      return Colors.transparent;
+    });
+    final controlForeground = WidgetStateProperty.resolveWith<Color?>((states) {
+      return states.contains(WidgetState.disabled)
+          ? t.textMuted.withValues(alpha: 0.5)
+          : t.text;
+    });
+    final controlBorder =
+        WidgetStateProperty.resolveWith<BorderSide?>((states) {
+      return BorderSide(
+        color: states.contains(WidgetState.focused)
+            ? t.brand
+            : (states.contains(WidgetState.hovered)
+                ? t.borderStrong
+                : t.border),
+        width: states.contains(WidgetState.focused) ? 2 : 1,
+      );
+    });
+    final controlStyle = ButtonStyle(
+      minimumSize: const WidgetStatePropertyAll(Size(44, 44)),
+      padding: const WidgetStatePropertyAll(
+        EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      ),
+      shape: WidgetStatePropertyAll(controlShape),
+      foregroundColor: controlForeground,
+      overlayColor: controlOverlay,
+      iconSize: const WidgetStatePropertyAll(20),
+      textStyle: const WidgetStatePropertyAll(TextStyle(
+        fontFamily: bodyFont,
+        fontSize: 14,
+        fontWeight: FontWeight.w600,
+      )),
+      animationDuration: const Duration(milliseconds: 180),
+    );
 
     return ThemeData(
       useMaterial3: true,
@@ -263,6 +311,125 @@ class PulsTheme {
       scaffoldBackgroundColor: t.bg,
       extensions: [t],
       fontFamily: bodyFont,
+      iconTheme: IconThemeData(color: t.textMuted, size: 20),
+      iconButtonTheme: IconButtonThemeData(
+        style: controlStyle.copyWith(
+          padding: const WidgetStatePropertyAll(EdgeInsets.all(10)),
+          side: WidgetStateProperty.resolveWith((states) => BorderSide(
+                color: states.contains(WidgetState.focused)
+                    ? t.brand
+                    : Colors.transparent,
+                width: 2,
+              )),
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: controlStyle.copyWith(
+          backgroundColor: WidgetStateProperty.resolveWith((states) =>
+              states.contains(WidgetState.disabled)
+                  ? t.surfaceRaised
+                  : t.brand),
+          foregroundColor: WidgetStateProperty.resolveWith((states) =>
+              states.contains(WidgetState.disabled)
+                  ? t.textMuted.withValues(alpha: 0.5)
+                  : PulsColors.dark50),
+          overlayColor: WidgetStateProperty.resolveWith((states) =>
+              states.contains(WidgetState.hovered) ||
+                      states.contains(WidgetState.focused)
+                  ? Colors.white.withValues(alpha: 0.14)
+                  : Colors.transparent),
+          side: WidgetStateProperty.resolveWith((states) => BorderSide(
+                color: states.contains(WidgetState.focused)
+                    ? t.text
+                    : Colors.transparent,
+                width: 2,
+              )),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: controlStyle.copyWith(side: controlBorder),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: controlStyle.copyWith(
+          side: WidgetStateProperty.resolveWith((states) => BorderSide(
+                color: states.contains(WidgetState.focused)
+                    ? t.brand
+                    : Colors.transparent,
+                width: 2,
+              )),
+        ),
+      ),
+      chipTheme: ChipThemeData(
+        backgroundColor: t.surface,
+        selectedColor: t.brandSubtle,
+        disabledColor: t.surfaceRaised,
+        checkmarkColor: t.brand,
+        iconTheme: IconThemeData(color: t.textMuted, size: 16),
+        labelStyle: TextStyle(
+          fontFamily: bodyFont,
+          fontSize: 13,
+          fontWeight: FontWeight.w500,
+          color: t.text,
+        ),
+        side: BorderSide(color: t.border),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: t.surface,
+        surfaceTintColor: Colors.transparent,
+        elevation: 8,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: BorderSide(color: t.borderStrong),
+        ),
+        titleTextStyle: TextStyle(
+          fontFamily: displayFont,
+          fontSize: 22,
+          fontWeight: FontWeight.w600,
+          color: t.text,
+        ),
+        contentTextStyle: TextStyle(
+          fontFamily: bodyFont,
+          fontSize: 14,
+          height: 1.5,
+          color: t.textMuted,
+        ),
+      ),
+      menuTheme: MenuThemeData(
+        style: MenuStyle(
+          backgroundColor: WidgetStatePropertyAll(t.surfaceRaised),
+          surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
+          elevation: const WidgetStatePropertyAll(6),
+          side: WidgetStatePropertyAll(BorderSide(color: t.borderStrong)),
+          shape: WidgetStatePropertyAll(controlShape),
+          padding: const WidgetStatePropertyAll(EdgeInsets.all(6)),
+        ),
+      ),
+      menuButtonTheme: MenuButtonThemeData(
+        style: controlStyle.copyWith(
+          alignment: Alignment.centerLeft,
+          padding: const WidgetStatePropertyAll(
+            EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          ),
+        ),
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: t.surfaceRaised,
+        surfaceTintColor: Colors.transparent,
+        elevation: 6,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: t.borderStrong),
+        ),
+        labelTextStyle: WidgetStatePropertyAll(TextStyle(
+          fontFamily: bodyFont,
+          fontSize: 14,
+          color: t.text,
+        )),
+        iconColor: t.textMuted,
+        iconSize: 20,
+      ),
       appBarTheme: AppBarTheme(
         backgroundColor: t.bg,
         foregroundColor: t.text,
@@ -276,13 +443,13 @@ class PulsTheme {
           fontWeight: FontWeight.w600,
           letterSpacing: -0.3,
         ),
-        iconTheme: IconThemeData(color: t.text, size: 22),
+        iconTheme: IconThemeData(color: t.text, size: 20),
       ),
       cardTheme: CardThemeData(
         color: t.surface,
         elevation: 0,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(16),
           side: BorderSide(color: t.border),
         ),
         margin: EdgeInsets.zero,
@@ -309,6 +476,8 @@ class PulsTheme {
             TextStyle(fontFamily: bodyFont, color: t.textSubtle, fontSize: 14),
         labelStyle: TextStyle(fontFamily: bodyFont, color: t.textMuted),
         prefixStyle: TextStyle(fontFamily: bodyFont, color: t.text),
+        prefixIconColor: t.textMuted,
+        suffixIconColor: t.textMuted,
       ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: t.bg,

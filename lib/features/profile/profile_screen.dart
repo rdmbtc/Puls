@@ -488,7 +488,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           title: 'Reduce motion',
                           subtitle: (appState.reduceMotionOverride ?? false)
                               ? 'Animations minimized'
-                              : 'Full animations',
+                              : MediaQuery.disableAnimationsOf(context)
+                                  ? 'Reduced by your system settings'
+                                  : 'Standard animations',
                           t: t,
                           trailing: Switch(
                             value: appState.reduceMotionOverride ?? false,
@@ -780,7 +782,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   title: 'Reduce motion',
                   subtitle: (appState.reduceMotionOverride ?? false)
                       ? 'Animations minimized'
-                      : 'Full animations',
+                      : MediaQuery.disableAnimationsOf(context)
+                          ? 'Reduced by your system settings'
+                          : 'Standard animations',
                   t: t,
                   trailing: Switch(
                     value: appState.reduceMotionOverride ?? false,

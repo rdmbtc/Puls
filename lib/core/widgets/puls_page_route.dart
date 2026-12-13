@@ -27,8 +27,8 @@ Route<T> pulsRoute<T>(
   RouteSettings? settings,
 }) {
   final reduceAtPush = context?.reduceMotion ?? false;
-  const enter = Duration(milliseconds: 320);
-  const exit = Duration(milliseconds: 240);
+  const enter = PulsDurations.transition;
+  const exit = Duration(milliseconds: 220);
   return PageRouteBuilder<T>(
     settings: settings,
     fullscreenDialog: fullscreenDialog,
@@ -42,14 +42,14 @@ Route<T> pulsRoute<T>(
       if (reduce) return child;
       final curved = CurvedAnimation(
         parent: animation,
-        curve: Curves.easeOutCubic,
+        curve: PulsCurves.easeOutMagical,
         reverseCurve: Curves.easeInCubic,
       );
       return FadeTransition(
         opacity: curved,
         child: SlideTransition(
           position: Tween<Offset>(
-            begin: const Offset(0, 0.035),
+            begin: const Offset(0, 0.02),
             end: Offset.zero,
           ).animate(curved),
           child: child,

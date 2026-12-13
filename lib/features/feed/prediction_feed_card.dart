@@ -2,10 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:picons/picons.dart';
 
 import '../../core/theme/app_theme.dart';
-import '../../core/widgets/puls_emoji_text.dart';
 import '../../core/motion.dart';
-import '../../core/widgets/tactile.dart';
-import '../../core/widgets/side_button.dart';
 import '../../core/widgets/market_cover_image.dart';
 import '../../core/widgets/puls_sparkline.dart';
 import '../../core/widgets/walrus_proof_badge.dart';
@@ -353,40 +350,35 @@ class _PredictionFeedCardState extends State<PredictionFeedCard>
                 );
               },
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(18, 14, 18, 16),
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    // Top row: tags + swipe badge + bookmark
+                    // Quiet metadata leaves the question and outcomes in focus.
                     Row(
                       children: [
-                        _Tag(label: market.category, t: t),
-                        const SizedBox(width: 8),
-                        _Tag(label: market.volume, t: t),
-                        if (market.createdByAgent) ...[
-                          const SizedBox(width: 8),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 8, vertical: 4),
-                            decoration: BoxDecoration(
-                              color: t.brandSubtle,
-                              borderRadius: BorderRadius.circular(6),
-                              border: Border.all(
-                                  color: t.brand.withValues(alpha: 0.3)),
-                            ),
-                            child: PulsEmojiText('🤖 Agent',
-                                style: TextStyle(
-                                    color: t.brand,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w700)),
+                        Expanded(
+                          child: Wrap(
+                            spacing: 12,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(market.category,
+                                  style: TextStyle(
+                                    color: t.textMuted,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                  )),
+                              if (market.createdByAgent)
+                                Text('AI agent',
+                                    style: TextStyle(
+                                        color: t.brand,
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600)),
+                            ],
                           ),
-                        ],
-                        const Spacer(),
-                        // A tiny live stamp during drag supplements
-                        // the big Tinder stamp (kept) — removed the
-                        // redundant mid-sized YES/NO pill to declutter
-                        // the tag row.
+                        ),
                         Semantics(
                           button: true,
                           toggled: widget.isWatchlisted,
@@ -395,36 +387,38 @@ class _PredictionFeedCardState extends State<PredictionFeedCard>
                               : 'Add to watchlist',
                           hint: 'Saves this market to your watchlist '
                               'so you can find it later.',
+                          onTap: widget.onWatchlist,
                           excludeSemantics: true,
-                          child: Tactile(
-                            onTap: widget.onWatchlist,
-                            child: Container(
-                              width: 48,
-                              height: 48,
-                              alignment: Alignment.centerRight,
-                              child: Icon(
-                                widget.isWatchlisted
-                                    ? Icons.bookmark_rounded
-                                    : Icons.bookmark_border_rounded,
-                                size: 20,
-                                color: widget.isWatchlisted
-                                    ? t.brand
-                                    : t.textSubtle,
-                              ),
+                          child: IconButton(
+                            onPressed: widget.onWatchlist,
+                            tooltip: widget.isWatchlisted
+                                ? 'Remove from watchlist'
+                                : 'Add to watchlist',
+                            style: IconButton.styleFrom(
+                              minimumSize: const Size(44, 44),
+                              foregroundColor:
+                                  widget.isWatchlisted ? t.brand : t.textMuted,
+                            ),
+                            icon: Icon(
+                              widget.isWatchlisted
+                                  ? Icons.bookmark_rounded
+                                  : Icons.bookmark_border_rounded,
+                              size: 21,
                             ),
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 4),
                     // Question
                     Text(
                       market.question,
                       style:
                           Theme.of(context).textTheme.headlineMedium?.copyWith(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: -0.3,
+                                fontSize: 22,
+                                fontWeight: FontWeight.w600,
+                                height: 1.25,
+                                letterSpacing: -0.4,
                               ),
                       maxLines:
                           MediaQuery.sizeOf(context).width < 600 ? null : 2,
@@ -432,19 +426,21 @@ class _PredictionFeedCardState extends State<PredictionFeedCard>
                           ? TextOverflow.visible
                           : TextOverflow.ellipsis,
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 10),
                     Row(
                       children: [
                         Icon(Icons.schedule_rounded,
-                            size: 13, color: t.textSubtle),
-                        const SizedBox(width: 5),
-                        Text(
-                          'Resolves ${_resolutionDate(context, market.deadline)}',
-                          style: TextStyle(color: t.textMuted, fontSize: 11),
+                            size: 14, color: t.textMuted),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            'Resolves ${_resolutionDate(context, market.deadline)}',
+                            style: TextStyle(color: t.textMuted, fontSize: 12),
+                          ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 16),
                     // Topic image — a clean plate inside the card. No scrim
                     // wash over it: the hairline border already seats it.
                     // NOTE: intentionally NOT a Hero. A Hero whose tag repeats
@@ -453,7 +449,8 @@ class _PredictionFeedCardState extends State<PredictionFeedCard>
                     // screen keeps its own hero image; the cross-fade flight
                     // is simply skipped from the feed side.
                     Container(
-                      height: MediaQuery.sizeOf(context).width < 600 ? 92 : 132,
+                      height:
+                          MediaQuery.sizeOf(context).width < 600 ? 108 : 132,
                       width: double.infinity,
                       clipBehavior: Clip.antiAlias,
                       decoration: BoxDecoration(
@@ -467,43 +464,41 @@ class _PredictionFeedCardState extends State<PredictionFeedCard>
                         question: market.question,
                         width: double.infinity,
                         height:
-                            MediaQuery.sizeOf(context).width < 600 ? 92 : 132,
+                            MediaQuery.sizeOf(context).width < 600 ? 108 : 132,
                       ),
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 16),
                     if (market.context.isNotEmpty) ...[
                       Text(
                         market.context,
                         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                              fontSize: 12,
+                              fontSize: 13,
                               color: t.textMuted,
                               height: 1.4,
                             ),
-                        maxLines:
-                            MediaQuery.sizeOf(context).width < 600 ? 1 : 2,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                       ),
+                      const SizedBox(height: 16),
                     ],
                     // Odds bar
                     _OddsBar(market: market),
-                    const SizedBox(height: 12),
-                    // Sparkline — always 48px, shows a quiet surface
-                    // while loading. CustomPainter renders a smooth line,
-                    // no per-rebuild animation cost in the scroll list.
-                    PulsSparkline(
-                      prices: _sparkline,
-                      color: (_sparkline.length >= 2
-                              ? _sparkline.last >= _sparkline.first
-                              : market.trendIsPositive)
-                          ? context.puls.yes
-                          : context.puls.no,
-                      height: 48,
-                    ),
-                    const SizedBox(height: 8),
+                    if (_sparkline.length >= 2) ...[
+                      const SizedBox(height: 16),
+                      PulsSparkline(
+                        prices: _sparkline,
+                        color:
+                            _sparkline.last >= _sparkline.first ? t.yes : t.no,
+                        height: 40,
+                        fillAlpha: 0.1,
+                      ),
+                    ],
+                    const SizedBox(height: 10),
                     // Values wrap before they collide with the details action.
                     Wrap(
-                      spacing: 8,
+                      spacing: 14,
                       runSpacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         _Stat(
                           icon: Picons.trendUp,
@@ -514,13 +509,13 @@ class _PredictionFeedCardState extends State<PredictionFeedCard>
                         if (market.volume24hr > 0)
                           _Stat(
                             icon: Picons.chartBar,
-                            label: compactUsd(market.volume24hr),
+                            label: '${compactUsd(market.volume24hr)} 24h vol.',
                             color: t.textMuted,
                           )
                         else
                           _Stat(
                             icon: Picons.drop,
-                            label: market.liquidity,
+                            label: '${market.liquidity} liquidity',
                             color: t.textMuted,
                           ),
                         if (market.spread > 0) ...[
@@ -535,43 +530,34 @@ class _PredictionFeedCardState extends State<PredictionFeedCard>
                           label: 'View details for ${market.question}',
                           hint: 'Opens the full market page with '
                               'charts, analysis and trade options.',
+                          onTap: widget.onDetails,
                           excludeSemantics: true,
-                          child: Tactile(
-                            onTap: widget.onDetails,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 10, vertical: 5),
-                              decoration: BoxDecoration(
-                                color: t.brandSubtle,
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(
-                                    color: t.brand.withValues(alpha: 0.28)),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text('Details',
-                                      style: TextStyle(
-                                          color: t.brand,
-                                          fontSize: 11.5,
-                                          fontWeight: FontWeight.w700,
-                                          letterSpacing: 0.2)),
-                                  const SizedBox(width: 3),
-                                  Icon(Icons.arrow_forward_rounded,
-                                      size: 13, color: t.brand),
-                                ],
-                              ),
+                          child: TextButton.icon(
+                            onPressed: widget.onDetails,
+                            style: TextButton.styleFrom(
+                              foregroundColor: t.brand,
+                              minimumSize: const Size(0, 44),
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 4),
+                              textStyle: const TextStyle(
+                                  fontFamily: PulsColors.fontSans,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600),
                             ),
+                            iconAlignment: IconAlignment.end,
+                            icon: const Icon(Icons.arrow_forward_rounded,
+                                size: 16),
+                            label: const Text('Details'),
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 8),
                     MarketWalrusProofLoader(
                       marketId: market.id,
                       compact: true,
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 12),
                     // YES / NO buttons
                     Row(
                       children: [
@@ -596,28 +582,31 @@ class _PredictionFeedCardState extends State<PredictionFeedCard>
                         ),
                       ],
                     ),
-                    const SizedBox(height: 10),
-                    // Single quiet micro-hint — the old duplicate arrow
-                    // row fought the buttons above for attention.
-                    Center(
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.arrow_back_rounded,
-                              size: 11, color: t.no.withValues(alpha: 0.5)),
-                          const SizedBox(width: 4),
-                          Text('swipe to pick a side',
-                              style: TextStyle(
-                                  color: t.textMuted,
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w500,
-                                  letterSpacing: 0.2)),
-                          const SizedBox(width: 4),
-                          Icon(Icons.arrow_forward_rounded,
-                              size: 11, color: t.yes.withValues(alpha: 0.5)),
-                        ],
+                    if (widget.showSwipeHint) ...[
+                      const SizedBox(height: 12),
+                      // Single quiet micro-hint — the old duplicate arrow
+                      // row fought the buttons above for attention.
+                      Center(
+                        child: Wrap(
+                          alignment: WrapAlignment.center,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Icon(Icons.arrow_back_rounded,
+                                size: 11, color: t.no.withValues(alpha: 0.5)),
+                            const SizedBox(width: 4),
+                            Text('swipe to pick a side',
+                                style: TextStyle(
+                                    color: t.textMuted,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w500,
+                                    letterSpacing: 0.2)),
+                            const SizedBox(width: 4),
+                            Icon(Icons.arrow_forward_rounded,
+                                size: 11, color: t.yes.withValues(alpha: 0.5)),
+                          ],
+                        ),
                       ),
-                    ),
+                    ],
                   ],
                 ),
               ),
@@ -653,9 +642,10 @@ class _OddsBar extends StatelessWidget {
                       '${yes ? yesPct : noPct}%',
                       style: TextStyle(
                         color: yes ? t.yes : t.no,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 22,
-                        letterSpacing: -0.6,
+                        fontFamily: PulsColors.fontSans,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 28,
+                        letterSpacing: -0.8,
                         fontFeatures: PulsColors.tabularFigures,
                       ),
                     ),
@@ -677,7 +667,7 @@ class _OddsBar extends StatelessWidget {
         ClipRRect(
           borderRadius: BorderRadius.circular(99),
           child: SizedBox(
-            height: 7,
+            height: 5,
             child: Row(
               children: [
                 // Animate the split so price updates glide rather than snap.
@@ -685,6 +675,7 @@ class _OddsBar extends StatelessWidget {
                   flex: (market.yesPrice * 1000).round().clamp(1, 1000),
                   color: t.yes,
                 ),
+                const SizedBox(width: 3),
                 _OddsFlexSegment(
                   flex: (market.noPrice * 1000).round().clamp(1, 1000),
                   color: t.no,
@@ -733,38 +724,36 @@ class _SideBtn extends StatelessWidget {
     return Semantics(
       button: true,
       label: 'Bet $label at $price',
+      onTap: onPressed,
       excludeSemantics: true,
-      child: SizedBox(
-        height: 56,
-        child: Tactile(
-          onTap: onPressed,
-          pressedScale: 0.97,
-          child: Container(
-            decoration: sideButtonDecoration(
-              bg: bg,
-              fg: fg,
-              isDark: Theme.of(context).brightness == Brightness.dark,
-            ),
-            alignment: Alignment.center,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(label,
-                    style: TextStyle(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 14,
-                        letterSpacing: 0.4,
-                        color: fg)),
-                const SizedBox(height: 1),
-                Text(price,
-                    style: TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 12,
-                        color: fg.withValues(alpha: 0.75),
-                        fontFeatures: PulsColors.tabularFigures)),
-              ],
-            ),
+      child: TextButton(
+        onPressed: onPressed,
+        style: TextButton.styleFrom(
+          backgroundColor: bg,
+          foregroundColor: fg,
+          minimumSize: const Size(double.infinity, 60),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+            side: BorderSide(color: fg.withValues(alpha: 0.3)),
           ),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(label,
+                style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 14,
+                    letterSpacing: 0.4)),
+            const SizedBox(height: 2),
+            Text(price,
+                style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                    color: fg,
+                    fontFeatures: PulsColors.tabularFigures)),
+          ],
         ),
       ),
     );
@@ -783,36 +772,24 @@ class _Stat extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Picon(icon, size: 14, color: color),
-        const SizedBox(width: 4),
-        Text(label,
-            style: TextStyle(
-                color: color, fontSize: 12, fontWeight: FontWeight.w600)),
-      ],
-    );
-  }
-}
-
-class _Tag extends StatelessWidget {
-  const _Tag({required this.label, required this.t});
-  final String label;
-  final PulsThemeColors t;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: t.surfaceRaised,
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: t.border),
+    return Text.rich(
+      TextSpan(
+        children: [
+          WidgetSpan(
+            alignment: PlaceholderAlignment.middle,
+            child: Padding(
+              padding: const EdgeInsets.only(right: 5),
+              child: Picon(icon, size: 14, color: color),
+            ),
+          ),
+          TextSpan(text: label),
+        ],
       ),
-      child: Text(label,
-          style: TextStyle(
-              color: t.textMuted, fontSize: 11, fontWeight: FontWeight.w600)),
+      style: TextStyle(
+          color: color,
+          fontSize: 12,
+          fontWeight: FontWeight.w500,
+          fontFeatures: PulsColors.tabularFigures),
     );
   }
 }

@@ -22,36 +22,48 @@ function iso(s) {
 }
 
 async function fetchMarkets(offset) {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), 6000);
   try {
-    const ctrl = new AbortController();
-    const t = setTimeout(() => ctrl.abort(), 6000);
     const r = await fetch(
       `${BACKEND}/api/markets?limit=${PAGE}&offset=${offset}`,
       { signal: ctrl.signal, headers: { Accept: 'application/json' } },
     );
-    clearTimeout(t);
-    if (!r.ok) return [];
+    if (!r.ok) throw new Error('Market list unavailable');
     const list = await r.json();
-    return Array.isArray(list) ? list : [];
-  } catch {
-    return [];
+    if (!Array.isArray(list)) throw new Error('Invalid market list');
+    return list;
+  } finally {
+    clearTimeout(t);
   }
 }
 
 module.exports = async (req, res) => {
   const urls = [];
+  const seen = new Set();
   let offset = 0;
   let more = true;
 
-  while (more && urls.length < MAX_URLS) {
-    const batch = await fetchMarkets(offset);
+  while (more && offset < MAX_URLS) {
+    let batch;
+    try {
+      batch = await fetchMarkets(offset);
+    } catch {
+      // A temporary outage must not replace a working sitemap with a cached
+      // empty or incomplete document, which can remove URLs from discovery.
+      res.statusCode = 503;
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('Retry-After', '60');
+      return res.end('Market sitemap temporarily unavailable');
+    }
     if (batch.length === 0) { more = false; break; }
     for (const m of batch) {
       const slug = String(m.slug || '').trim();
-      if (!slug || !/^[a-z0-9_%.-]{1,500}$/.test(slug)) continue;
+      if (!slug || !/^[a-z0-9_%.-]{1,500}$/.test(slug) || seen.has(slug)) continue;
+      seen.add(slug);
       urls.push({
         slug,
-        lastmod: iso(m.updatedAt || m.createdAt || ''),
+        lastmod: iso(m.updatedAt || m.updated_at || m.createdAt || m.created_at || ''),
       });
     }
     offset += batch.length;

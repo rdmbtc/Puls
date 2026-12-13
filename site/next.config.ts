@@ -19,8 +19,18 @@ const APP_REDIRECT_PATHS = [
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
+  outputFileTracingIncludes: {
+    "/*": ["./public/data/mainnet-memory-run.json"],
+  },
   async headers() {
     return [
+      {
+        source: "/data/mainnet-memory-run.json",
+        headers: [
+          { key: "Access-Control-Allow-Origin", value: "https://app.pulsmarket.tech" },
+          { key: "Cache-Control", value: "public, max-age=60, must-revalidate" },
+        ],
+      },
       {
         source: "/layers/:path*",
         headers: [
@@ -54,7 +64,7 @@ const nextConfig: NextConfig = {
     return APP_REDIRECT_PATHS.map((source) => ({
       source,
       destination: `https://app.pulsmarket.tech${source}`,
-      permanent: false,
+      permanent: true,
     }));
   },
   turbopack: {

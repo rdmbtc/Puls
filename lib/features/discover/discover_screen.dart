@@ -1,5 +1,4 @@
 import 'package:animate_do/animate_do.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../core/widgets/puls_snack.dart';
 import '../../core/widgets/tactile.dart';
@@ -26,6 +25,15 @@ import '../onboarding/help_button.dart';
 import '../../app/puls_app.dart';
 import 'create_market_dialog.dart';
 
+enum _DiscoverSort {
+  recommended('Recommended'),
+  volume('24h volume'),
+  endingSoon('Ending soon');
+
+  const _DiscoverSort(this.label);
+  final String label;
+}
+
 class DiscoverScreen extends StatelessWidget {
   const DiscoverScreen({super.key});
   @override
@@ -42,6 +50,7 @@ class LegacyDiscoverScreen extends StatefulWidget {
 class _LegacyDiscoverScreenState extends State<LegacyDiscoverScreen> {
   String _query = '';
   String _category = 'All';
+  _DiscoverSort _sort = _DiscoverSort.recommended;
   bool _searchFocused = false;
   final _focusNode = FocusNode();
   final _searchCtrl = TextEditingController();
@@ -95,9 +104,16 @@ class _LegacyDiscoverScreenState extends State<LegacyDiscoverScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(
+        builder: (context, constraints) =>
+            _buildContent(context, constraints.maxWidth),
+      );
+
+  Widget _buildContent(BuildContext context, double width) {
     final appState = PulsStateScope.of(context);
     final t = context.puls;
+    final wideLayout =
+        width >= 760 && MediaQuery.textScalerOf(context).scale(14) < 19;
     final categories = ['All', ...appState.categories];
     final markets = appState.markets.where((m) {
       final matchCat = _category == 'All'
@@ -107,18 +123,31 @@ class _LegacyDiscoverScreenState extends State<LegacyDiscoverScreen> {
           m.context.toLowerCase().contains(_query.toLowerCase());
       return matchCat && matchQ;
     }).toList();
+    switch (_sort) {
+      case _DiscoverSort.recommended:
+        break;
+      case _DiscoverSort.volume:
+        markets.sort((a, b) {
+          final byDay = b.volume24hr.compareTo(a.volume24hr);
+          return byDay != 0 ? byDay : b.volumeNum.compareTo(a.volumeNum);
+        });
+      case _DiscoverSort.endingSoon:
+        markets.sort((a, b) => a.deadline.compareTo(b.deadline));
+    }
     final isInitialLoading =
         appState.feedStatus == FeedStatus.loading && appState.markets.isEmpty;
     final hasFilters = _query.isNotEmpty || _category != 'All';
 
     // Spotlight the single highest-volume market as a featured hero вЂ” only when
     // the user hasn't narrowed things down with a search or category.
-    final Market? featured =
-        (!hasFilters && !isInitialLoading && markets.isNotEmpty)
-            ? (markets.toList()
-                  ..sort((a, b) => b.volume24hr.compareTo(a.volume24hr)))
-                .first
-            : null;
+    final Market? featured = (!hasFilters &&
+            _sort == _DiscoverSort.recommended &&
+            !isInitialLoading &&
+            markets.isNotEmpty)
+        ? (markets.toList()
+              ..sort((a, b) => b.volume24hr.compareTo(a.volume24hr)))
+            .first
+        : null;
     final gridMarkets = featured == null
         ? markets
         : markets.where((m) => m.id != featured.id).toList();
@@ -133,7 +162,7 @@ class _LegacyDiscoverScreenState extends State<LegacyDiscoverScreen> {
               duration: const Duration(milliseconds: 400),
               child: Row(
                 children: [
-                  if (!kIsWeb) ...[
+                  if (width >= 600) ...[
                     Container(
                       width: 32,
                       height: 32,
@@ -146,17 +175,20 @@ class _LegacyDiscoverScreenState extends State<LegacyDiscoverScreen> {
                       child: Image.asset('assets/logo.png', fit: BoxFit.cover),
                     ),
                   ],
-                  AnimatedGradientText('Discover',
-                      textAlign: TextAlign.left,
-                      style: Theme.of(context).textTheme.displaySmall?.copyWith(
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: -1.0,
-                          )),
-                  const Spacer(),
-                  const HelpButton(tab: PulsTab.discover),
+                  Expanded(
+                    child: Text('Discover',
+                        style:
+                            Theme.of(context).textTheme.displaySmall?.copyWith(
+                                  fontSize: width < 360 ? 28 : 34,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: -0.8,
+                                )),
+                  ),
+                  const HelpButton(tab: PulsTab.discover, size: 38),
                   const SizedBox(width: 8),
-                  GestureDetector(
-                    onTap: () {
+                  IconButton.filledTonal(
+                    tooltip: 'Create market',
+                    onPressed: () {
                       final ws = WalletServiceScope.of(context).state;
                       if (ws.userId == null || !ws.hasWallet) {
                         PulsSnack.error(context,
@@ -165,44 +197,14 @@ class _LegacyDiscoverScreenState extends State<LegacyDiscoverScreen> {
                         CreateMarketDialog.show(context);
                       }
                     },
-                    child: Container(
-                      height: 38,
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: kIsWeb ? 12 : 9),
-                      margin: const EdgeInsets.only(right: 8),
-                      decoration: BoxDecoration(
-                        color: t.brandSubtle,
-                        borderRadius: BorderRadius.circular(14),
-                        border:
-                            Border.all(color: t.brand.withValues(alpha: 0.3)),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.add_rounded, color: t.brand, size: 20),
-                          if (kIsWeb) ...[
-                            const SizedBox(width: 4),
-                            Text('Create market',
-                                style: TextStyle(
-                                  color: t.brand,
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w700,
-                                )),
-                          ],
-                        ],
-                      ),
+                    style: IconButton.styleFrom(
+                      minimumSize: const Size(44, 44),
+                      backgroundColor: t.brandSubtle,
+                      foregroundColor: t.brand,
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12)),
                     ),
-                  ),
-                  Container(
-                    width: 38,
-                    height: 38,
-                    decoration: BoxDecoration(
-                      color: t.surface,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: t.border),
-                    ),
-                    child:
-                        Icon(Icons.tune_rounded, color: t.textMuted, size: 17),
+                    icon: const Icon(Icons.add_rounded, size: 22),
                   ),
                 ],
               ),
@@ -214,26 +216,28 @@ class _LegacyDiscoverScreenState extends State<LegacyDiscoverScreen> {
                 duration: const Duration(milliseconds: 200),
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(14),
-                  boxShadow: [
-                    if (_searchFocused)
-                      BoxShadow(
-                        color: t.brand.withValues(alpha: 0.12),
-                        blurRadius: 20,
-                        spreadRadius: 0,
-                        offset: const Offset(0, 3),
-                      ),
-                  ],
                 ),
                 child: TextField(
                   controller: _searchCtrl,
                   focusNode: _focusNode,
+                  textInputAction: TextInputAction.search,
                   style: TextStyle(color: t.text, fontSize: 14),
                   decoration: InputDecoration(
-                    hintText: 'Search markets (Bitcoin, Election, AI…)',
-                    hintStyle: TextStyle(color: t.textSubtle, fontSize: 14),
+                    hintText: 'Search markets',
+                    hintStyle: TextStyle(color: t.textMuted, fontSize: 14),
                     prefixIcon: Icon(Icons.search_rounded,
                         color: _searchFocused ? t.brand : t.textSubtle,
                         size: 20),
+                    suffixIcon: _query.isEmpty
+                        ? null
+                        : IconButton(
+                            tooltip: 'Clear search',
+                            onPressed: () {
+                              _searchCtrl.clear();
+                              setState(() => _query = '');
+                            },
+                            icon: const Icon(Icons.close_rounded, size: 20),
+                          ),
                     filled: true,
                     fillColor: _searchFocused ? t.surfaceRaised : t.surface,
                     contentPadding: const EdgeInsets.symmetric(
@@ -255,7 +259,7 @@ class _LegacyDiscoverScreenState extends State<LegacyDiscoverScreen> {
             FadeIn(
               delay: const Duration(milliseconds: 120),
               child: SizedBox(
-                height: 38,
+                height: 48,
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
                   itemCount: categories.length,
@@ -264,41 +268,40 @@ class _LegacyDiscoverScreenState extends State<LegacyDiscoverScreen> {
                     final cat = categories[i];
                     final sel = _category == cat;
                     final emoji = _getCategoryEmoji(cat);
-                    return Tactile(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () => setState(() => _category = cat),
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 180),
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 8),
-                        decoration: BoxDecoration(
-                          gradient: sel ? PulsColors.pulseGradient : null,
-                          color: sel ? null : t.surface,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                              color: sel ? Colors.transparent : t.border),
-                          boxShadow: [
-                            if (sel)
-                              BoxShadow(
-                                color: t.brand.withValues(alpha: 0.18),
-                                blurRadius: 14,
-                                offset: const Offset(0, 3),
-                              ),
-                          ],
-                        ),
-                        child: Row(
-                          children: [
-                            PulsEmoji.icon(emoji, size: 14),
-                            const SizedBox(width: 6),
-                            Text(
-                              cat,
-                              style: TextStyle(
-                                color: sel ? Colors.white : t.textMuted,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
-                              ),
+                    return Semantics(
+                      selected: sel,
+                      child: Material(
+                        color: Colors.transparent,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(12),
+                          onTap: () => setState(() => _category = cat),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 180),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 16, vertical: 8),
+                            decoration: BoxDecoration(
+                              color: sel ? t.brandSubtle : t.surface,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                  color: sel
+                                      ? t.brand.withValues(alpha: .45)
+                                      : t.border),
                             ),
-                          ],
+                            child: Row(
+                              children: [
+                                PulsEmoji.icon(emoji, size: 14),
+                                const SizedBox(width: 6),
+                                Text(
+                                  cat,
+                                  style: TextStyle(
+                                    color: sel ? t.brand : t.textMuted,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
                       ),
                     );
@@ -328,27 +331,61 @@ class _LegacyDiscoverScreenState extends State<LegacyDiscoverScreen> {
               delay: const Duration(milliseconds: 160),
               child: Row(
                 children: [
-                  Text(featured != null ? 'More markets' : 'Trending Markets',
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                            fontWeight: FontWeight.w800,
-                          )),
-                  const Spacer(),
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: t.surfaceRaised,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: t.border),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(featured != null ? 'More markets' : 'Markets',
+                            style: Theme.of(context)
+                                .textTheme
+                                .titleLarge
+                                ?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                )),
+                        const SizedBox(height: 4),
+                        Text(
+                            isInitialLoading
+                                ? 'Loading markets…'
+                                : '${markets.length} ${markets.length == 1 ? 'market' : 'markets'}',
+                            style: TextStyle(color: t.textMuted, fontSize: 12)),
+                      ],
                     ),
-                    child: Text(
-                        isInitialLoading
-                            ? 'Searching…'
-                            : '${markets.length} found',
-                        style: TextStyle(
-                            color: t.textMuted,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600)),
+                  ),
+                  const SizedBox(width: 12),
+                  PopupMenuButton<_DiscoverSort>(
+                    tooltip: 'Sort markets',
+                    initialValue: _sort,
+                    onSelected: (sort) => setState(() => _sort = sort),
+                    itemBuilder: (_) => _DiscoverSort.values
+                        .map((sort) => CheckedPopupMenuItem<_DiscoverSort>(
+                              value: sort,
+                              checked: sort == _sort,
+                              child: Text(sort.label),
+                            ))
+                        .toList(),
+                    child: Container(
+                      constraints: const BoxConstraints(minHeight: 48),
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      decoration: BoxDecoration(
+                        color: t.surface,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: t.border),
+                      ),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        Icon(Icons.sort_rounded, color: t.textMuted, size: 18),
+                        if (width >= 380) ...[
+                          const SizedBox(width: 8),
+                          Text(_sort.label,
+                              style: TextStyle(
+                                  color: t.text,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600)),
+                        ],
+                        const SizedBox(width: 4),
+                        Icon(Icons.keyboard_arrow_down_rounded,
+                            color: t.textMuted, size: 18),
+                      ]),
+                    ),
                   ),
                 ],
               ),
@@ -412,17 +449,21 @@ class _LegacyDiscoverScreenState extends State<LegacyDiscoverScreen> {
           key: ValueKey(gridMarkets[i].id),
           child: Padding(
             padding: const EdgeInsets.only(bottom: 12),
-            child: _MarketCard(
-              market: gridMarkets[i],
-              t: t,
-              isWatchlisted: appState.isWatchlisted(gridMarkets[i].id),
-              onWatchlist: () => appState.toggleWatchlist(gridMarkets[i].id),
-              onTap: () => Navigator.of(context).push(
-                pulsRoute(
-                  context,
-                  settings: RouteSettings(name: '/m/${gridMarkets[i].slug}'),
-                  builder: (_) =>
-                      MarketDetailScreen(marketId: gridMarkets[i].id),
+            child: SizedBox(
+              height:
+                  284 + (MediaQuery.textScalerOf(context).scale(14) - 14) * 5,
+              child: _MarketCard(
+                market: gridMarkets[i],
+                t: t,
+                isWatchlisted: appState.isWatchlisted(gridMarkets[i].id),
+                onWatchlist: () => appState.toggleWatchlist(gridMarkets[i].id),
+                onTap: () => Navigator.of(context).push(
+                  pulsRoute(
+                    context,
+                    settings: RouteSettings(name: '/m/${gridMarkets[i].slug}'),
+                    builder: (_) =>
+                        MarketDetailScreen(marketId: gridMarkets[i].id),
+                  ),
                 ),
               ),
             ),
@@ -433,7 +474,7 @@ class _LegacyDiscoverScreenState extends State<LegacyDiscoverScreen> {
 
     final gridSliver = SliverPadding(
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 40),
-      sliver: _MarketBentoSliver(
+      sliver: _MarketGridSliver(
         markets: gridMarkets,
         t: t,
         isWatchlisted: appState.isWatchlisted,
@@ -445,11 +486,11 @@ class _LegacyDiscoverScreenState extends State<LegacyDiscoverScreen> {
       slivers: [
         header,
         if (isInitialLoading)
-          kIsWeb ? skeletonGridSliver : skeletonListSliver
+          wideLayout ? skeletonGridSliver : skeletonListSliver
         else if (markets.isEmpty)
           emptySliver
         else
-          kIsWeb ? gridSliver : listSliver,
+          wideLayout ? gridSliver : listSliver,
       ],
     );
 
@@ -457,14 +498,14 @@ class _LegacyDiscoverScreenState extends State<LegacyDiscoverScreen> {
       backgroundColor: t.bg,
       body: SafeArea(
         bottom: false,
-        child: kIsWeb ? WebLayout(child: scrollView) : scrollView,
+        child: WebLayout(child: scrollView),
       ),
     );
   }
 }
 
-class _MarketBentoSliver extends StatelessWidget {
-  const _MarketBentoSliver({
+class _MarketGridSliver extends StatelessWidget {
+  const _MarketGridSliver({
     required this.markets,
     required this.t,
     required this.isWatchlisted,
@@ -501,60 +542,15 @@ class _MarketBentoSliver extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const gap = 16.0;
-    const groupHeight = 456.0;
-    final groupCount = (markets.length / 3).ceil();
-
-    return SliverList.builder(
-      itemCount: groupCount,
-      itemBuilder: (context, groupIndex) {
-        final start = groupIndex * 3;
-        final count = (markets.length - start).clamp(0, 3);
-        final reversed = groupIndex.isOdd;
-        Widget group;
-        if (count == 1) {
-          group = SizedBox(height: 286, child: _card(context, start));
-        } else if (count == 2) {
-          group = SizedBox(
-            height: 286,
-            child: Row(
-              children: [
-                Expanded(child: _card(context, start)),
-                const SizedBox(width: gap),
-                Expanded(child: _card(context, start + 1)),
-              ],
-            ),
-          );
-        } else {
-          final large = Expanded(
-            flex: 2,
-            child: SizedBox(height: groupHeight, child: _card(context, start)),
-          );
-          final stack = Expanded(
-            child: Column(
-              children: [
-                Expanded(child: _card(context, start + 1)),
-                const SizedBox(height: gap),
-                Expanded(child: _card(context, start + 2)),
-              ],
-            ),
-          );
-          group = SizedBox(
-            height: groupHeight,
-            child: Row(
-              children: reversed
-                  ? [stack, const SizedBox(width: gap), large]
-                  : [large, const SizedBox(width: gap), stack],
-            ),
-          );
-        }
-        return Padding(
-          padding: EdgeInsets.only(
-            bottom: groupIndex < groupCount - 1 ? gap : 0,
-          ),
-          child: group,
-        );
-      },
+    return SliverGrid.builder(
+      itemCount: markets.length,
+      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+        maxCrossAxisExtent: 460,
+        mainAxisExtent: 300,
+        mainAxisSpacing: 16,
+        crossAxisSpacing: 16,
+      ),
+      itemBuilder: _card,
     );
   }
 }
@@ -670,16 +666,22 @@ class _MarketCardState extends State<_MarketCard> {
                                   letterSpacing: 0.4)),
                         ),
                       ],
-                      const Spacer(),
                       if (market.volume.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: Text('Vol ${market.volume}',
-                              style: TextStyle(
-                                  color: t.textSubtle,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600)),
-                        ),
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: Text('Vol ${market.volume}',
+                                textAlign: TextAlign.end,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                    color: t.textSubtle,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600)),
+                          ),
+                        )
+                      else
+                        const Spacer(),
                       Semantics(
                         button: true,
                         label: widget.isWatchlisted
@@ -689,8 +691,8 @@ class _MarketCardState extends State<_MarketCard> {
                         child: Tactile(
                           onTap: widget.onWatchlist,
                           child: Container(
-                            width: 32,
-                            height: 32,
+                            width: 44,
+                            height: 44,
                             alignment: Alignment.center,
                             decoration: BoxDecoration(
                               color: widget.isWatchlisted
@@ -767,7 +769,10 @@ class _MarketCardState extends State<_MarketCard> {
                   ),
                   const SizedBox(height: 10),
 
-                  Row(
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       _BuyBtn(
                         label: 'YES',
@@ -780,7 +785,6 @@ class _MarketCardState extends State<_MarketCard> {
                           side: MarketSide.yes,
                         ),
                       ),
-                      const SizedBox(width: 8),
                       _BuyBtn(
                         label: 'NO',
                         price: TradeMath.formatPrice(market.noPrice),
@@ -792,7 +796,6 @@ class _MarketCardState extends State<_MarketCard> {
                           side: MarketSide.no,
                         ),
                       ),
-                      const Spacer(),
                       Container(
                         padding: const EdgeInsets.symmetric(
                             horizontal: 8, vertical: 4),
@@ -989,9 +992,14 @@ class _FeaturedMarketCardState extends State<_FeaturedMarketCard> {
                               fontSize: 11)),
                     ),
                     const SizedBox(width: 8),
-                    GestureDetector(
-                      onTap: widget.onWatchlist,
-                      child: Icon(
+                    IconButton(
+                      tooltip: widget.isWatchlisted
+                          ? 'Remove from watchlist'
+                          : 'Add to watchlist',
+                      onPressed: widget.onWatchlist,
+                      constraints:
+                          const BoxConstraints(minWidth: 44, minHeight: 44),
+                      icon: Icon(
                         widget.isWatchlisted
                             ? Icons.bookmark_rounded
                             : Icons.bookmark_border_rounded,
@@ -1042,21 +1050,13 @@ class _FeaturedMarketCardState extends State<_FeaturedMarketCard> {
                           : const SizedBox.shrink(),
                 ),
                 const SizedBox(height: 16),
-                Row(
+                Wrap(
+                  spacing: 24,
+                  runSpacing: 14,
                   children: [
                     _stat(t, 'Volume', m.volume.isEmpty ? '—' : m.volume),
-                    Container(
-                        width: 1,
-                        height: 28,
-                        margin: const EdgeInsets.symmetric(horizontal: 18),
-                        color: t.border),
                     _stat(t, 'Liquidity',
                         m.liquidity.isEmpty ? '—' : m.liquidity),
-                    Container(
-                        width: 1,
-                        height: 28,
-                        margin: const EdgeInsets.symmetric(horizontal: 18),
-                        color: t.border),
                     _stat(t, 'Ends in', _endsIn(m.deadline)),
                   ],
                 ),
@@ -1187,7 +1187,7 @@ class _BuyBtn extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: 34,
+      height: 48,
       child: TextButton(
         onPressed: onPressed,
         style: TextButton.styleFrom(
@@ -1204,7 +1204,7 @@ class _BuyBtn extends StatelessWidget {
               label,
               style: TextStyle(
                   fontWeight: FontWeight.w800,
-                  fontSize: 11.5,
+                  fontSize: 12,
                   letterSpacing: 0.3,
                   color: fg),
             ),
@@ -1213,7 +1213,7 @@ class _BuyBtn extends StatelessWidget {
               price,
               style: TextStyle(
                   fontWeight: FontWeight.w600,
-                  fontSize: 10.5,
+                  fontSize: 12,
                   fontFeatures: PulsColors.tabularFigures,
                   color: fg.withValues(alpha: 0.75)),
             ),

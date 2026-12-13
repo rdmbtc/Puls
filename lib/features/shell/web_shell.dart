@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../app/puls_app_state.dart';
 import '../../app/puls_app.dart';
 import '../../core/config.dart';
+import '../../core/motion.dart';
 import '../../core/tour_keys.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/lazy_indexed_stack.dart';
@@ -77,15 +78,22 @@ class _WebShellState extends State<WebShell>
     super.initState();
     _transCtrl = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 220),
+      duration: PulsDurations.transition,
       value: 1.0,
     );
-    _fadeAnim = CurvedAnimation(parent: _transCtrl, curve: Curves.easeOut);
+    _fadeAnim =
+        CurvedAnimation(parent: _transCtrl, curve: PulsCurves.easeOutMagical);
     _slideAnim = Tween<Offset>(
-      begin: const Offset(0.02, 0),
+      begin: const Offset(0.008, 0),
       end: Offset.zero,
     ).animate(_fadeAnim);
     maybeShowWelcome(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (context.reduceMotion) _transCtrl.value = 1;
   }
 
   @override
@@ -130,10 +138,12 @@ class _WebShellState extends State<WebShell>
       if (i == 0) PulsStateScope.of(context).refresh();
       return;
     }
-    _transCtrl.reverse().then((_) {
-      setState(() => _index = i);
-      _transCtrl.forward();
-    });
+    setState(() => _index = i);
+    if (context.reduceMotion) {
+      _transCtrl.value = 1;
+    } else {
+      _transCtrl.forward(from: 0);
+    }
   }
 
   @override
@@ -292,11 +302,12 @@ class _TopNav extends StatelessWidget {
       builder: (context, c) {
         // Five distinct destinations leave enough room to keep labels visible
         // on standard laptop widths, where the old seven-item bar hid them.
-        final showLabels = c.maxWidth >= 1280;
+        final largeText = MediaQuery.textScalerOf(context).scale(12) > 16;
+        final showLabels = c.maxWidth >= 1360 && !largeText;
         // Compact: collapse brand text + wallet detail on small laptops.
-        final compact = c.maxWidth < 1280;
+        final compact = c.maxWidth < 1360 || largeText;
 
-        if (c.maxWidth < 900) {
+        if (c.maxWidth < 900 || (largeText && c.maxWidth < 1100)) {
           return Padding(
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -317,51 +328,46 @@ class _TopNav extends StatelessWidget {
                   items: items,
                   t: t,
                   isDark: isDark,
-                  showLabels: c.maxWidth >= 780,
+                  showLabels: c.maxWidth >= 780 && !largeText,
+                  showSelectedLabel: largeText,
                   onTap: onTap),
             ]),
           );
         }
 
-        // Row layout (brand · island · controls) constrained to maxWidth 1280
-        // so navigation aligns with centered content on wide displays.
-        return Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1280),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 14, 20, 8),
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                SizedBox(
-                  height: 52,
-                  child: Row(
-                    children: [
-                      _Brand(t: t, compact: compact),
-                      const Spacer(),
-                      _Island(
-                        index: index,
-                        items: items,
-                        t: t,
-                        isDark: isDark,
-                        showLabels: showLabels,
-                        onTap: onTap,
-                      ),
-                      const Spacer(),
-                      _RightControls(
-                        t: t,
-                        isDark: isDark,
-                        compact: compact,
-                        onToggleTheme: onToggleTheme,
-                      ),
-                    ],
-                  ),
-                ),
-                const Align(
-                    alignment: Alignment.centerRight,
-                    child: Padding(
-                        padding: EdgeInsets.only(top: 6),
-                        child: ArcNetworkSelector())),
-              ]),
-            ),
+        // One shared header spans the workspace, including the network control.
+        return Container(
+          padding: EdgeInsets.symmetric(
+            horizontal: compact ? 24 : 32,
+            vertical: 11,
+          ),
+          decoration: BoxDecoration(
+            color: t.bg,
+            border: Border(bottom: BorderSide(color: t.border)),
+          ),
+          child: Row(
+            children: [
+              _Brand(t: t, compact: compact),
+              const Spacer(),
+              _Island(
+                index: index,
+                items: items,
+                t: t,
+                isDark: isDark,
+                showLabels: showLabels,
+                showSelectedLabel: largeText,
+                onTap: onTap,
+              ),
+              const Spacer(),
+              const ArcNetworkSelector(),
+              const SizedBox(width: 12),
+              _RightControls(
+                t: t,
+                isDark: isDark,
+                compact: compact,
+                onToggleTheme: onToggleTheme,
+              ),
+            ],
           ),
         );
       },
@@ -425,6 +431,7 @@ class _Island extends StatelessWidget {
     required this.t,
     required this.isDark,
     required this.showLabels,
+    required this.showSelectedLabel,
     required this.onTap,
   });
 
@@ -433,12 +440,17 @@ class _Island extends StatelessWidget {
   final PulsThemeColors t;
   final bool isDark;
   final bool showLabels;
+  final bool showSelectedLabel;
   final ValueChanged<int> onTap;
 
   @override
   Widget build(BuildContext context) {
+    final labelHeight =
+        MediaQuery.textScalerOf(context).scale(13.5) * 1.3 + 20;
     return Container(
-      height: 48,
+      height: showSelectedLabel || showLabels
+          ? (labelHeight > 54 ? labelHeight : 54)
+          : 54,
       padding: const EdgeInsets.symmetric(horizontal: 6),
       decoration: BoxDecoration(
         color: t.surface,
@@ -452,7 +464,7 @@ class _Island extends StatelessWidget {
             key: items[i].key,
             item: items[i],
             selected: i == index,
-            showLabel: showLabels,
+            showLabel: showLabels || (showSelectedLabel && i == index),
             t: t,
             isDark: isDark,
             onTap: () => onTap(i),
@@ -490,31 +502,39 @@ class _NavPill extends StatefulWidget {
 
 class _NavPillState extends State<_NavPill> {
   bool _hovered = false;
+  bool _focused = false;
 
   @override
   Widget build(BuildContext context) {
     final t = widget.t;
     final selected = widget.selected;
     final idleIcon = t.textMuted;
+    final duration = context.motionDuration(PulsDurations.hover);
 
     final pill = Container(
-      margin: const EdgeInsets.symmetric(vertical: 5, horizontal: 2),
+      margin: const EdgeInsets.symmetric(vertical: 3, horizontal: 2),
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        curve: Curves.easeOutCubic,
+        duration: duration,
+        curve: PulsCurves.easeOutMagical,
+        constraints: const BoxConstraints(minHeight: 44, minWidth: 44),
         padding: EdgeInsets.symmetric(
           horizontal: widget.showLabel ? 14 : 11,
           vertical: 7,
         ),
         decoration: BoxDecoration(
           color: selected
-              ? t.surfaceRaised
+              ? t.brandSubtle
               : _hovered
                   ? t.surfaceRaised.withValues(alpha: 0.6)
                   : Colors.transparent,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: selected ? t.borderStrong : Colors.transparent,
+            color: _focused
+                ? t.brand
+                : selected
+                    ? t.brand.withValues(alpha: .35)
+                    : Colors.transparent,
+            width: _focused ? 2 : 1,
           ),
         ),
         child: Row(
@@ -522,14 +542,15 @@ class _NavPillState extends State<_NavPill> {
           children: [
             Picon(
               widget.item.icon,
-              size: 17,
+              size: 20,
               color: selected ? t.brand : idleIcon,
             ),
             if (widget.showLabel) ...[
               const SizedBox(width: 8),
               AnimatedDefaultTextStyle(
-                duration: const Duration(milliseconds: 180),
+                duration: duration,
                 style: TextStyle(
+                  fontFamily: PulsColors.fontSans,
                   fontSize: 13.5,
                   fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                   color: selected ? t.text : t.textMuted,
@@ -554,15 +575,25 @@ class _NavPillState extends State<_NavPill> {
         button: true,
         selected: widget.selected,
         label: widget.item.label,
+        onTap: widget.onTap,
         hint: widget.selected
             ? 'Currently on ${widget.item.label} tab'
             : 'Switch to ${widget.item.label} tab',
         excludeSemantics: true,
-        child: GestureDetector(
-          onTap: widget.onTap,
-          child: widget.showLabel
-              ? pill
-              : Tooltip(message: widget.item.label, child: pill),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: widget.onTap,
+            onFocusChange: (focused) => setState(() => _focused = focused),
+            borderRadius: BorderRadius.circular(20),
+            excludeFromSemantics: true,
+            hoverColor: Colors.transparent,
+            focusColor: Colors.transparent,
+            splashFactory: NoSplash.splashFactory,
+            child: widget.showLabel
+                ? pill
+                : Tooltip(message: widget.item.label, child: pill),
+          ),
         ),
       ),
     );
@@ -618,8 +649,8 @@ class _WalletChip extends StatelessWidget {
     final wallet = WalletServiceScope.of(context);
     final ws = wallet.state;
     if (ws.walletAddress == null || ws.walletAddress!.isEmpty) {
-      // Not connected в†’ show a quiet network badge instead.
-      return _NetworkBadge(t: t);
+      // The shared network selector already identifies the active chain.
+      return const SizedBox.shrink();
     }
 
     final network = ArcNetworkController.instance;
@@ -696,47 +727,7 @@ class _WalletChip extends StatelessWidget {
   }
 }
 
-class _NetworkBadge extends StatelessWidget {
-  const _NetworkBadge({required this.t});
-  final PulsThemeColors t;
-
-  @override
-  Widget build(BuildContext context) => ListenableBuilder(
-      listenable: ArcNetworkController.instance,
-      builder: (context, _) => _build(context));
-
-  Widget _build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(
-        color: t.surface,
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: t.border),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 7,
-            height: 7,
-            decoration: BoxDecoration(color: t.yes, shape: BoxShape.circle),
-          ),
-          const SizedBox(width: 8),
-          Text(
-            ArcNetworkController.instance.networkLabel,
-            style: TextStyle(
-              color: t.textMuted,
-              fontSize: 12.5,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ThemeToggle extends StatefulWidget {
+class _ThemeToggle extends StatelessWidget {
   const _ThemeToggle({
     required this.t,
     required this.isDark,
@@ -747,54 +738,25 @@ class _ThemeToggle extends StatefulWidget {
   final VoidCallback onToggle;
 
   @override
-  State<_ThemeToggle> createState() => _ThemeToggleState();
-}
-
-class _ThemeToggleState extends State<_ThemeToggle> {
-  bool _hovered = false;
-
-  @override
   Widget build(BuildContext context) {
-    final t = widget.t;
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: Semantics(
-        button: true,
-        label: widget.isDark ? 'Switch to light theme' : 'Switch to dark theme',
-        excludeSemantics: true,
-        child: GestureDetector(
-          onTap: widget.onToggle,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 160),
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              color: _hovered ? t.surface : Colors.transparent,
-              borderRadius: BorderRadius.circular(999),
-              border:
-                  Border.all(color: _hovered ? t.border : Colors.transparent),
-            ),
-            child: Center(
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 300),
-                child: Picon(
-                  key: ValueKey(widget.isDark),
-                  widget.isDark ? Picons.sun : Picons.moon,
-                  size: 18,
-                  color: t.textMuted,
-                ),
-              ),
-            ),
-          ),
+    return IconButton(
+      tooltip: isDark ? 'Switch to light theme' : 'Switch to dark theme',
+      onPressed: onToggle,
+      icon: AnimatedSwitcher(
+        duration: context.motionDuration(PulsDurations.hover),
+        switchInCurve: PulsCurves.easeOutMagical,
+        child: Picon(
+          isDark ? Picons.sun : Picons.moon,
+          key: ValueKey(isDark),
+          size: 20,
+          color: t.textMuted,
         ),
       ),
     );
   }
 }
 
-class _IconBtn extends StatefulWidget {
+class _IconBtn extends StatelessWidget {
   const _IconBtn({
     required this.icon,
     required this.color,
@@ -807,42 +769,11 @@ class _IconBtn extends StatefulWidget {
   final String? semanticLabel;
 
   @override
-  State<_IconBtn> createState() => _IconBtnState();
-}
-
-class _IconBtnState extends State<_IconBtn> {
-  bool _hovered = false;
-
-  @override
   Widget build(BuildContext context) {
-    final label = widget.semanticLabel;
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: Semantics(
-        // An icon-only button without a label is announced by screen readers
-        // as a bare "button" with no context. The sign-out button (logout
-        // icon) is the critical one — without this label, an AT user can't
-        // tell what it does.
-        button: true,
-        label: label,
-        excludeSemantics: label == null,
-        child: GestureDetector(
-          onTap: widget.onTap,
-          child: Container(
-            width: 26,
-            height: 26,
-            decoration: BoxDecoration(
-              color: _hovered ? context.puls.surfaceRaised : Colors.transparent,
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Center(
-              child: Icon(widget.icon, size: 14, color: widget.color),
-            ),
-          ),
-        ),
-      ),
+    return IconButton(
+      tooltip: semanticLabel,
+      onPressed: onTap,
+      icon: Icon(icon, size: 20, color: color),
     );
   }
 }
@@ -854,7 +785,7 @@ class _NavItem {
   final GlobalKey key;
 }
 
-class _TerminalToggle extends StatefulWidget {
+class _TerminalToggle extends StatelessWidget {
   const _TerminalToggle({
     required this.t,
     required this.isDark,
@@ -863,59 +794,14 @@ class _TerminalToggle extends StatefulWidget {
   final bool isDark;
 
   @override
-  State<_TerminalToggle> createState() => _TerminalToggleState();
-}
-
-class _TerminalToggleState extends State<_TerminalToggle> {
-  bool _hovered = false;
-
-  @override
   Widget build(BuildContext context) {
-    final t = widget.t;
-    return Tooltip(
-      message: 'AI Bloomberg Terminal',
-      child: Semantics(
-        button: true,
-        label: 'Open AI Bloomberg Terminal',
-        hint: 'Real-time agent trading terminal with live market events.',
-        excludeSemantics: true,
-        child: MouseRegion(
-          cursor: SystemMouseCursors.click,
-          onEnter: (_) => setState(() => _hovered = true),
-          onExit: (_) => setState(() => _hovered = false),
-          child: GestureDetector(
-            // The AI Bloomberg Terminal now lives at terminal.pulsmarket.tech
-            // (a standalone host) instead of an in-app route — open it there.
-            onTap: () => launchUrl(
-              Uri.parse('https://terminal.pulsmarket.tech'),
-              mode: LaunchMode.externalApplication,
-            ),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 160),
-              width: 38,
-              height: 38,
-              decoration: BoxDecoration(
-                color: _hovered
-                    ? t.brand.withValues(alpha: 0.12)
-                    : Colors.transparent,
-                borderRadius: BorderRadius.circular(999),
-                border: Border.all(
-                  color: _hovered
-                      ? t.brand.withValues(alpha: 0.4)
-                      : Colors.transparent,
-                ),
-              ),
-              child: Center(
-                child: Icon(
-                  Icons.terminal_rounded,
-                  size: 18,
-                  color: _hovered ? t.brand : t.textMuted,
-                ),
-              ),
-            ),
-          ),
-        ),
+    return IconButton(
+      tooltip: 'Open AI Bloomberg Terminal',
+      onPressed: () => launchUrl(
+        Uri.parse('https://terminal.pulsmarket.tech'),
+        mode: LaunchMode.externalApplication,
       ),
+      icon: Icon(Icons.terminal_rounded, size: 20, color: t.textMuted),
     );
   }
 }

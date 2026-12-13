@@ -9,8 +9,9 @@ import '../../../core/widgets/arc_network_selector.dart';
 import '../../../core/utils/kv_store.dart';
 import '../../../data/pari/pari_api_client.dart';
 import '../../wallet/pari_wallet_bridge.dart' as wallet;
-import '../../../core/widgets/market_cover_image.dart';
+import '../../../core/widgets/skeleton.dart';
 import '../../wallet/web3_wallet_bridge.dart' as browser_wallet;
+import '../../shell/shell_nav.dart';
 import 'pari_market_widgets.dart';
 
 const pariPayoutWarning =
@@ -41,10 +42,6 @@ String pariAmount(String value) {
 bool _positive(String value) =>
     RegExp(r'^[0-9]+(?:\.[0-9]+)?$').hasMatch(value) &&
     value.replaceAll('.', '').replaceAll('0', '').isNotEmpty;
-
-String _formatPariDeadline(DateTime date) {
-  return pariDeadlineLabel(date);
-}
 
 /// Compare API odds as decimals; pool and commission formulas stay on chain.
 BigInt _decimalUnits(String value, int places) {
@@ -380,115 +377,121 @@ class _PariMarketsScreenState extends State<PariMarketsScreen> {
   @override
   Widget build(BuildContext context) {
     final t = context.puls;
+    final embedded = ShellNavScope.maybeOf(context) != null &&
+        !Navigator.of(context).canPop();
     return Scaffold(
       backgroundColor: t.bg,
       body: SafeArea(
         child: LayoutBuilder(builder: (context, constraints) {
-          final wide = constraints.maxWidth >= 1180;
+          final wide = constraints.maxWidth >= 1280;
           final compact = constraints.maxWidth < 1000;
           final detail = _selected;
           return Column(children: [
-            Container(
-              height: compact ? 122 : 80,
-              padding: EdgeInsets.symmetric(horizontal: compact ? 16 : 32),
-              decoration: BoxDecoration(
-                  border: Border(bottom: BorderSide(color: t.border))),
-              child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Row(children: [
-                      if (Navigator.of(context).canPop()) ...[
-                        IconButton(
-                            tooltip: 'Back',
-                            onPressed: () => Navigator.of(context).pop(),
-                            icon:
-                                const Icon(Icons.arrow_back_rounded, size: 20)),
-                        const SizedBox(width: 8),
-                      ],
-                      ClipRRect(
-                          borderRadius: BorderRadius.circular(9),
-                          child: Image.asset('assets/logo.png',
-                              width: 34, height: 34)),
-                      if (constraints.maxWidth >= 380) ...[
-                        const SizedBox(width: 10),
-                        Text('PULS',
-                            style: TextStyle(
-                                fontFamily: 'Geist',
-                                color: t.text,
-                                fontSize: 21,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 1.2)),
-                      ],
-                      if (!compact) ...[
-                        Container(
-                            height: 22,
-                            width: 1,
-                            margin: const EdgeInsets.symmetric(horizontal: 26),
-                            color: t.border),
-                        Text('Markets',
-                            style: TextStyle(
-                                color: t.text,
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600)),
-                      ],
-                      const Spacer(),
-                      if (!compact) ...[
-                        Container(
-                            width: 6,
-                            height: 6,
-                            decoration: BoxDecoration(
-                                color: _session == null ? t.textMuted : t.yes,
-                                shape: BoxShape.circle)),
-                        const SizedBox(width: 8),
-                        Text(
-                            _api.config.isTestnet
-                                ? 'Arc Testnet'
-                                : 'Arc Mainnet',
-                            style: TextStyle(color: t.textMuted, fontSize: 12)),
-                        const SizedBox(width: 12),
-                      ],
-                      if (widget.api == null && !compact) ...[
-                        const ArcNetworkSelector(),
-                        const SizedBox(width: 8),
-                      ],
-                      OutlinedButton.icon(
-                        onPressed:
-                            _session == null || _connecting ? null : _connect,
-                        icon: Icon(Icons.account_balance_wallet_outlined,
-                            size: 16, color: t.brand),
-                        label: Text(_connecting
-                            ? 'Connecting…'
-                            : _address == null
-                                ? (compact ? 'Wallet' : 'Connect wallet')
-                                : _shortAddress(_address!)),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: t.text,
-                          minimumSize: const Size(0, 44),
-                          padding: EdgeInsets.symmetric(
-                              horizontal: compact ? 12 : 16),
-                          textStyle: const TextStyle(
-                              fontFamily: 'DM Sans',
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600),
-                          backgroundColor: t.surface,
-                          side: BorderSide(color: t.borderStrong),
-                          shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10)),
-                        ),
-                      ),
-                    ]),
-                    if (compact && widget.api == null) ...[
-                      const SizedBox(height: 6),
+            if (!embedded)
+              Container(
+                constraints: BoxConstraints(minHeight: compact ? 100 : 72),
+                padding: EdgeInsets.symmetric(
+                    horizontal: compact ? 16 : 32, vertical: 12),
+                decoration: BoxDecoration(
+                    border: Border(bottom: BorderSide(color: t.border))),
+                child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
                       Row(children: [
-                        Expanded(
-                            child: Text(_api.config.networkLabel,
-                                style: TextStyle(
-                                    color: t.textMuted, fontSize: 12))),
-                        const ArcNetworkSelector(),
+                        if (Navigator.of(context).canPop()) ...[
+                          IconButton(
+                              tooltip: 'Back',
+                              onPressed: () => Navigator.of(context).pop(),
+                              icon: const Icon(Icons.arrow_back_rounded,
+                                  size: 20)),
+                          const SizedBox(width: 8),
+                        ],
+                        ClipRRect(
+                            borderRadius: BorderRadius.circular(9),
+                            child: Image.asset('assets/logo.png',
+                                width: 34, height: 34)),
+                        if (constraints.maxWidth >= 380) ...[
+                          const SizedBox(width: 10),
+                          Text('PULS',
+                              style: TextStyle(
+                                  fontFamily: 'Geist',
+                                  color: t.text,
+                                  fontSize: 21,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 1.2)),
+                        ],
+                        if (!compact) ...[
+                          Container(
+                              height: 22,
+                              width: 1,
+                              margin:
+                                  const EdgeInsets.symmetric(horizontal: 26),
+                              color: t.border),
+                          Text('Markets',
+                              style: TextStyle(
+                                  color: t.text,
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600)),
+                        ],
+                        const Spacer(),
+                        if (!compact) ...[
+                          Container(
+                              width: 6,
+                              height: 6,
+                              decoration: BoxDecoration(
+                                  color: _session == null ? t.textMuted : t.yes,
+                                  shape: BoxShape.circle)),
+                          const SizedBox(width: 8),
+                          Text(
+                              _api.config.isTestnet
+                                  ? 'Arc Testnet'
+                                  : 'Arc Mainnet',
+                              style:
+                                  TextStyle(color: t.textMuted, fontSize: 12)),
+                          const SizedBox(width: 12),
+                        ],
+                        if (widget.api == null && !compact) ...[
+                          const ArcNetworkSelector(),
+                          const SizedBox(width: 8),
+                        ],
+                        OutlinedButton.icon(
+                          onPressed:
+                              _session == null || _connecting ? null : _connect,
+                          icon: Icon(Icons.account_balance_wallet_outlined,
+                              size: 16, color: t.brand),
+                          label: Text(_connecting
+                              ? 'Connecting…'
+                              : _address == null
+                                  ? (compact ? 'Wallet' : 'Connect wallet')
+                                  : _shortAddress(_address!)),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: t.text,
+                            minimumSize: const Size(0, 44),
+                            padding: EdgeInsets.symmetric(
+                                horizontal: compact ? 12 : 16),
+                            textStyle: const TextStyle(
+                                fontFamily: 'DM Sans',
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600),
+                            backgroundColor: t.surface,
+                            side: BorderSide(color: t.borderStrong),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10)),
+                          ),
+                        ),
                       ]),
-                    ],
-                  ]),
-            ),
+                      if (compact && widget.api == null) ...[
+                        const SizedBox(height: 6),
+                        Row(children: [
+                          Expanded(
+                              child: Text(_api.config.networkLabel,
+                                  style: TextStyle(
+                                      color: t.textMuted, fontSize: 12))),
+                          const ArcNetworkSelector(),
+                        ]),
+                      ],
+                    ]),
+              ),
             if (_error != null)
               Container(
                 width: double.infinity,
@@ -508,7 +511,7 @@ class _PariMarketsScreenState extends State<PariMarketsScreen> {
               ),
             Expanded(
                 child: _loading && _markets.isEmpty
-                    ? const Center(child: CircularProgressIndicator())
+                    ? _loadingState()
                     : _markets.isEmpty
                         ? _emptyState()
                         : Row(
@@ -516,7 +519,7 @@ class _PariMarketsScreenState extends State<PariMarketsScreen> {
                             children: [
                                 if (wide)
                                   Container(
-                                    width: 272,
+                                    width: 264,
                                     decoration: BoxDecoration(
                                         color: t.surface.withValues(alpha: .35),
                                         border: Border(
@@ -529,21 +532,28 @@ class _PariMarketsScreenState extends State<PariMarketsScreen> {
                                           Padding(
                                               padding:
                                                   const EdgeInsets.fromLTRB(
-                                                      20, 28, 20, 20),
+                                                      20, 20, 20, 20),
                                               child: Column(
                                                   crossAxisAlignment:
                                                       CrossAxisAlignment.start,
                                                   children: [
                                                     Row(children: [
-                                                      Text('Markets',
-                                                          style: TextStyle(
-                                                              color: t.text,
-                                                              fontSize: 20,
-                                                              fontWeight:
-                                                                  FontWeight
-                                                                      .w600,
-                                                              letterSpacing:
-                                                                  -.5)),
+                                                      Expanded(
+                                                          child: Text('Markets',
+                                                              maxLines: 1,
+                                                              overflow:
+                                                                  TextOverflow
+                                                                      .ellipsis,
+                                                              style: TextStyle(
+                                                                  color: t.text,
+                                                                  fontSize: 21,
+                                                                  fontFamily:
+                                                                      'Geist',
+                                                                  fontWeight:
+                                                                      FontWeight
+                                                                          .w600,
+                                                                  letterSpacing:
+                                                                      -.5))),
                                                       const SizedBox(width: 8),
                                                       Text(
                                                           _markets.length
@@ -553,20 +563,15 @@ class _PariMarketsScreenState extends State<PariMarketsScreen> {
                                                               color:
                                                                   t.textMuted,
                                                               fontSize: 12)),
-                                                      const Spacer(),
                                                       _refreshButton(),
                                                     ]),
                                                     const SizedBox(height: 18),
                                                     _searchField(),
                                                     const SizedBox(height: 20),
-                                                    Text('ALL MARKETS',
+                                                    Text('Choose a market',
                                                         style: TextStyle(
                                                             color: t.textMuted,
-                                                            fontSize: 10,
-                                                            fontWeight:
-                                                                FontWeight.w600,
-                                                            letterSpacing:
-                                                                1.3)),
+                                                            fontSize: 13)),
                                                   ])),
                                           Expanded(child: _list()),
                                           Padding(
@@ -586,77 +591,121 @@ class _PariMarketsScreenState extends State<PariMarketsScreen> {
                                         ]),
                                   ),
                                 Expanded(
-                                    child: SingleChildScrollView(
-                                  padding: EdgeInsets.fromLTRB(
-                                      compact ? 18 : 32,
-                                      compact ? 20 : 30,
-                                      compact ? 18 : 32,
-                                      36),
-                                  child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        if (!wide) ...[
-                                          Row(children: [
-                                            Expanded(
-                                                child: Text('Markets',
-                                                    style: TextStyle(
-                                                        color: t.text,
-                                                        fontSize: 24,
-                                                        fontWeight:
-                                                            FontWeight.w600,
-                                                        letterSpacing: -.5))),
-                                            _refreshButton(),
-                                          ]),
-                                          const SizedBox(height: 14),
-                                          _searchField(),
-                                          if (_query.isNotEmpty) ...[
-                                            const SizedBox(height: 8),
-                                            ..._visibleMarkets.map((market) =>
-                                                TextButton(
-                                                  onPressed: () =>
-                                                      _select(market),
-                                                  style: TextButton.styleFrom(
-                                                    alignment:
-                                                        Alignment.centerLeft,
-                                                    padding: const EdgeInsets
-                                                        .symmetric(
-                                                        horizontal: 4,
-                                                        vertical: 12),
-                                                    foregroundColor: t.text,
-                                                  ),
-                                                  child: Text(market.question,
-                                                      style: const TextStyle(
-                                                          fontSize: 13)),
-                                                )),
-                                            if (_visibleMarkets.isEmpty)
-                                              Padding(
-                                                  padding: const EdgeInsets
-                                                      .symmetric(vertical: 12),
-                                                  child: Text(
-                                                      'No markets found',
-                                                      style: TextStyle(
-                                                          color: t.textMuted,
-                                                          fontSize: 13))),
-                                          ],
-                                          if (_query.isNotEmpty ||
-                                              _markets.length > 1) ...[
-                                            const SizedBox(height: 12),
-                                            _mobileMarketPicker(detail),
-                                          ],
-                                          const SizedBox(height: 24),
-                                        ],
-                                        if (detail != null)
-                                          _session == null
-                                              ? _readOnlyDetail(detail)
-                                              : _detail(detail, scroll: false)
-                                        else
-                                          Text(
-                                              'Choose a market to explore the pool.',
-                                              style: TextStyle(
-                                                  color: t.textMuted)),
-                                      ]),
-                                )),
+                                    child: Align(
+                                        alignment: Alignment.topCenter,
+                                        child: ConstrainedBox(
+                                            constraints: const BoxConstraints(
+                                                maxWidth: 1384),
+                                            child: SingleChildScrollView(
+                                              padding: EdgeInsets.fromLTRB(
+                                                  compact ? 18 : 32,
+                                                  compact ? 20 : 30,
+                                                  compact ? 18 : 32,
+                                                  36),
+                                              child: Column(
+                                                  crossAxisAlignment:
+                                                      CrossAxisAlignment.start,
+                                                  children: [
+                                                    if (!wide) ...[
+                                                      Row(children: [
+                                                        Expanded(
+                                                            child: Text(
+                                                                'Explore markets',
+                                                                style: TextStyle(
+                                                                    color:
+                                                                        t.text,
+                                                                    fontFamily:
+                                                                        'Geist',
+                                                                    fontSize:
+                                                                        compact
+                                                                            ? 30
+                                                                            : 36,
+                                                                    fontWeight:
+                                                                        FontWeight
+                                                                            .w600,
+                                                                    letterSpacing:
+                                                                        -.5))),
+                                                        _refreshButton(),
+                                                      ]),
+                                                      const SizedBox(
+                                                          height: 16),
+                                                      _searchField(),
+                                                      if (_query.isEmpty &&
+                                                          _markets.length >
+                                                              1) ...[
+                                                        const SizedBox(
+                                                            height: 16),
+                                                        _marketRail(),
+                                                      ],
+                                                      if (_query
+                                                          .isNotEmpty) ...[
+                                                        const SizedBox(
+                                                            height: 8),
+                                                        ..._visibleMarkets
+                                                            .map(
+                                                                (market) =>
+                                                                    TextButton(
+                                                                      onPressed:
+                                                                          () =>
+                                                                              _select(market),
+                                                                      style: TextButton
+                                                                          .styleFrom(
+                                                                        alignment:
+                                                                            Alignment.centerLeft,
+                                                                        padding: const EdgeInsets
+                                                                            .symmetric(
+                                                                            horizontal:
+                                                                                4,
+                                                                            vertical:
+                                                                                12),
+                                                                        foregroundColor:
+                                                                            t.text,
+                                                                      ),
+                                                                      child: Text(
+                                                                          pariQuestionLabel(market
+                                                                              .question),
+                                                                          style:
+                                                                              const TextStyle(fontSize: 13)),
+                                                                    )),
+                                                        if (_visibleMarkets
+                                                            .isEmpty)
+                                                          Padding(
+                                                              padding: const EdgeInsets
+                                                                  .symmetric(
+                                                                  vertical: 12),
+                                                              child: Text(
+                                                                  'No markets found',
+                                                                  style: TextStyle(
+                                                                      color: t
+                                                                          .textMuted,
+                                                                      fontSize:
+                                                                          13))),
+                                                      ],
+                                                      if (_query.isNotEmpty ||
+                                                          _markets.length >
+                                                              1) ...[
+                                                        const SizedBox(
+                                                            height: 12),
+                                                        _mobileMarketPicker(
+                                                            detail),
+                                                      ],
+                                                      const SizedBox(
+                                                          height: 24),
+                                                    ],
+                                                    if (detail != null)
+                                                      _session == null
+                                                          ? _readOnlyDetail(
+                                                              detail)
+                                                          : _detail(detail,
+                                                              scroll: false)
+                                                    else
+                                                      Text(
+                                                          'Choose a market to explore the pool.',
+                                                          style: TextStyle(
+                                                              color:
+                                                                  t.textMuted)),
+                                                  ]),
+                                            )))),
                               ])),
           ]);
         }),
@@ -673,17 +722,17 @@ class _PariMarketsScreenState extends State<PariMarketsScreen> {
         onPressed: _loading ? null : () => _load(),
         icon: Icon(Icons.refresh_rounded,
             size: 19, color: context.puls.textMuted),
-        visualDensity: VisualDensity.compact,
+        constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
       );
 
   Widget _searchField() => TextField(
         controller: _searchController,
         onChanged: (value) => setState(() => _query = value),
         textInputAction: TextInputAction.search,
-        style: TextStyle(color: context.puls.text, fontSize: 13),
+        style: TextStyle(color: context.puls.text, fontSize: 14),
         decoration: InputDecoration(
           hintText: 'Search markets',
-          hintStyle: TextStyle(color: context.puls.textMuted, fontSize: 12),
+          hintStyle: TextStyle(color: context.puls.textMuted, fontSize: 14),
           prefixIcon: Icon(Icons.search_rounded,
               size: 18, color: context.puls.textMuted),
           suffixIcon: _query.isEmpty
@@ -696,10 +745,114 @@ class _PariMarketsScreenState extends State<PariMarketsScreen> {
                   },
                   icon: const Icon(Icons.close_rounded, size: 17)),
           contentPadding:
-              const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
-          isDense: true,
+              const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
         ),
       );
+
+  Widget _loadingState() => Semantics(
+        label: 'Loading markets',
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 900),
+              child: const Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Skeleton(width: 180, height: 32),
+                  SizedBox(height: 24),
+                  Skeleton(height: 200, radius: 18),
+                  SizedBox(height: 24),
+                  Skeleton(height: 28),
+                  SizedBox(height: 12),
+                  Skeleton(width: 180, height: 18),
+                  SizedBox(height: 28),
+                  Row(children: [
+                    Expanded(child: Skeleton(height: 100, radius: 14)),
+                    SizedBox(width: 12),
+                    Expanded(child: Skeleton(height: 100, radius: 14)),
+                  ]),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+
+  Widget _marketRail() {
+    final t = context.puls;
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: _markets.take(6).map((market) {
+          final selected = market.id == _selected?.id;
+          return Padding(
+            padding: const EdgeInsets.only(right: 10),
+            child: SizedBox(
+              width: 252,
+              child: Semantics(
+                selected: selected,
+                child: Material(
+                  color: selected ? t.surfaceRaised : t.surface,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    side: BorderSide(color: selected ? t.brand : t.border),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    key: ValueKey('pari-market-preview-${market.id}'),
+                    onTap: () => _select(market),
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                PariMarketThumbnail(market: market, size: 42),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                    child: Text(
+                                        pariQuestionLabel(market.question),
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                            color: t.text,
+                                            fontSize: 13,
+                                            height: 1.4,
+                                            fontWeight: FontWeight.w600))),
+                              ]),
+                          const SizedBox(height: 12),
+                          Row(children: [
+                            Expanded(
+                                child: Text(
+                                    '${pariDecimal(market.poolTotal)} USDC pool',
+                                    style: TextStyle(
+                                        color: t.textMuted,
+                                        fontSize: 12,
+                                        fontFeatures:
+                                            PulsColors.tabularFigures))),
+                            Icon(
+                                selected
+                                    ? Icons.check_circle_rounded
+                                    : Icons.arrow_forward_rounded,
+                                size: 16,
+                                color: selected ? t.brand : t.textMuted),
+                          ]),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+        }).toList(),
+      ),
+    );
+  }
 
   Widget _emptyState() {
     final t = context.puls;
@@ -750,89 +903,99 @@ class _PariMarketsScreenState extends State<PariMarketsScreen> {
         final market = markets[index];
         final selected = market.id == _selected?.id;
         final open = market.canBetAt(DateTime.now());
-        return Material(
-          color:
-              selected ? t.brand.withValues(alpha: .065) : Colors.transparent,
-          shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10),
-              side: BorderSide(
-                  color: selected
-                      ? t.brand.withValues(alpha: .35)
-                      : Colors.transparent)),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(10),
-            onTap: () => _select(market),
-            child: Padding(
-                padding: const EdgeInsets.all(15),
-                child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(children: [
-                        Container(
-                            width: 5,
-                            height: 5,
-                            decoration: BoxDecoration(
-                                color: open ? t.yes : t.textMuted,
-                                shape: BoxShape.circle)),
-                        const SizedBox(width: 6),
-                        Text(
-                            market.resolved
-                                ? 'Resolved'
-                                : open
-                                    ? 'Open'
-                                    : 'Awaiting resolution',
-                            style: TextStyle(color: t.textMuted, fontSize: 10)),
-                        const Spacer(),
-                        Text('#${market.id}',
-                            style: TextStyle(color: t.textMuted, fontSize: 10)),
-                        if (selected) ...[
-                          const SizedBox(width: 6),
-                          Icon(Icons.arrow_outward_rounded,
-                              size: 13, color: t.brand)
-                        ],
-                      ]),
-                      const SizedBox(height: 12),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(8),
-                        child: MarketCoverImage(
-                          url: market.imageUrl,
-                          question: market.question,
-                          category: market.category,
-                          height: 84,
-                          width: double.infinity,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      Text(market.question,
-                          style: TextStyle(
-                              color: t.text,
-                              fontSize: 13,
-                              height: 1.5,
-                              fontWeight: FontWeight.w600)),
-                      const SizedBox(height: 14),
-                      if (!market.oneSided)
-                        Row(children: [
-                          Text('YES ×${pariDecimal(market.multiplierYes)}',
-                              style: TextStyle(
-                                  color: t.yes,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600)),
-                          const SizedBox(width: 12),
-                          Text('NO ×${pariDecimal(market.multiplierNo)}',
-                              style: TextStyle(
-                                  color: t.no,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600)),
-                        ])
-                      else
-                        Text('1:1 refund',
-                            style: TextStyle(color: t.textMuted, fontSize: 11)),
-                      const SizedBox(height: 10),
-                      Text('${pariDecimal(market.poolTotal)} USDC pool',
-                          style: TextStyle(color: t.textMuted, fontSize: 11)),
-                    ])),
-          ),
-        );
+        return Semantics(
+            selected: selected,
+            child: Material(
+              color: selected
+                  ? t.brand.withValues(alpha: .065)
+                  : Colors.transparent,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  side: BorderSide(
+                      color: selected
+                          ? t.brand.withValues(alpha: .35)
+                          : Colors.transparent)),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(10),
+                onTap: () => _select(market),
+                child: Padding(
+                    padding: const EdgeInsets.all(15),
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(children: [
+                            Container(
+                                width: 5,
+                                height: 5,
+                                decoration: BoxDecoration(
+                                    color: open ? t.yes : t.textMuted,
+                                    shape: BoxShape.circle)),
+                            const SizedBox(width: 6),
+                            Flexible(
+                                child: Text(
+                                    market.resolved
+                                        ? 'Resolved'
+                                        : open
+                                            ? 'Open'
+                                            : 'Awaiting resolution',
+                                    style: TextStyle(
+                                        color: t.textMuted, fontSize: 12))),
+                            const Spacer(),
+                            Text('#${market.id}',
+                                style: TextStyle(
+                                    color: t.textMuted, fontSize: 10)),
+                            if (selected) ...[
+                              const SizedBox(width: 6),
+                              Icon(Icons.arrow_outward_rounded,
+                                  size: 13, color: t.brand)
+                            ],
+                          ]),
+                          const SizedBox(height: 12),
+                          Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                PariMarketThumbnail(market: market, size: 40),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                    child: Text(
+                                        pariQuestionLabel(market.question),
+                                        style: TextStyle(
+                                            color: t.text,
+                                            fontSize: 14,
+                                            height: 1.45,
+                                            fontWeight: FontWeight.w600))),
+                              ]),
+                          const SizedBox(height: 12),
+                          Text(
+                              '${open ? 'Closes' : 'Closed'} '
+                              '${pariDeadlineLabel(market.deadline)}',
+                              style:
+                                  TextStyle(color: t.textMuted, fontSize: 12)),
+                          const SizedBox(height: 14),
+                          if (!market.oneSided)
+                            Wrap(spacing: 12, runSpacing: 8, children: [
+                              Text('YES ×${pariDecimal(market.multiplierYes)}',
+                                  style: TextStyle(
+                                      color: t.yes,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600)),
+                              Text('NO ×${pariDecimal(market.multiplierNo)}',
+                                  style: TextStyle(
+                                      color: t.no,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600)),
+                            ])
+                          else
+                            Text('1:1 refund',
+                                style: TextStyle(
+                                    color: t.textMuted, fontSize: 11)),
+                          const SizedBox(height: 10),
+                          Text('${pariDecimal(market.poolTotal)} USDC pool',
+                              style:
+                                  TextStyle(color: t.textMuted, fontSize: 11)),
+                        ])),
+              ),
+            ));
       },
     );
   }
@@ -1232,7 +1395,8 @@ class _PariMarketPanelState extends State<PariMarketPanel> {
     final market = _market;
     return LayoutBuilder(builder: (context, constraints) {
       final split = constraints.maxWidth >= 800;
-      final ticket = _ticket();
+      final canBet = market.canBetAt(DateTime.now());
+      final ticket = _ticket(showSideButtons: split, closed: !canBet);
       final overview = PariMarketOverview(
         market: market,
         isTestnet: widget.session.isTestnet,
@@ -1243,10 +1407,9 @@ class _PariMarketPanelState extends State<PariMarketPanel> {
           multiplierYes: market.multiplierYes,
           multiplierNo: market.multiplierNo,
           oneSided: market.oneSided,
-          selectedSide: market.canBetAt(DateTime.now()) ? _yes : null,
-          onSelect: _busy || !market.canBetAt(DateTime.now())
-              ? null
-              : (yes) => setState(() => _yes = yes),
+          selectedSide: canBet ? _yes : null,
+          onSelect:
+              _busy || !canBet ? null : (yes) => setState(() => _yes = yes),
         ),
       );
       if (split) {
@@ -1260,14 +1423,14 @@ class _PariMarketPanelState extends State<PariMarketPanel> {
     });
   }
 
-  Widget _ticket() {
+  Widget _ticket({required bool showSideButtons, required bool closed}) {
     final market = _market;
     final t = context.puls;
-    final closed = !market.canBetAt(DateTime.now());
     final accent = _yes ? t.yes : t.no;
+    final compactOpenTicket = !showSideButtons && !closed;
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(20),
+      padding: EdgeInsets.all(compactOpenTicket ? 16 : 22),
       decoration: BoxDecoration(
           color: t.surface,
           borderRadius: BorderRadius.circular(16),
@@ -1280,26 +1443,36 @@ class _PariMarketPanelState extends State<PariMarketPanel> {
                       ? market.resolved
                           ? 'Market resolved'
                           : 'Predictions closed'
-                      : 'Your prediction',
+                      : compactOpenTicket
+                          ? 'Stake on ${_yes ? 'YES' : 'NO'}'
+                          : 'Your prediction',
                   style: TextStyle(
                       color: t.text,
-                      fontSize: 17,
+                      fontSize: 19,
                       fontWeight: FontWeight.w600,
                       letterSpacing: -.3))),
-          Icon(closed ? Icons.verified_outlined : Icons.tune_rounded,
-              size: 18, color: t.textMuted),
+          if (!compactOpenTicket)
+            Icon(closed ? Icons.verified_outlined : Icons.tune_rounded,
+                size: 18, color: t.textMuted),
         ]),
-        const SizedBox(height: 6),
-        Text(closed ? 'Settlement & payouts' : 'Choose a side. Set your stake.',
-            style: TextStyle(color: t.textMuted, fontSize: 12)),
+        if (!compactOpenTicket) ...[
+          const SizedBox(height: 6),
+          Text(
+              closed
+                  ? 'Settlement & payouts'
+                  : 'Choose a side. Set your stake.',
+              style: TextStyle(color: t.textMuted, fontSize: 13, height: 1.5)),
+        ],
         if (!closed) ...[
-          const SizedBox(height: 24),
-          Row(children: [
-            Expanded(child: _sideButton(true)),
-            const SizedBox(width: 8),
-            Expanded(child: _sideButton(false)),
-          ]),
-          const SizedBox(height: 24),
+          if (showSideButtons) ...[
+            const SizedBox(height: 24),
+            Row(children: [
+              Expanded(child: _sideButton(true)),
+              const SizedBox(width: 8),
+              Expanded(child: _sideButton(false)),
+            ]),
+          ],
+          SizedBox(height: compactOpenTicket ? 12 : 24),
           TextField(
             key: const ValueKey('pari-stake-amount'),
             controller: _amount,
@@ -1402,13 +1575,17 @@ class _PariMarketPanelState extends State<PariMarketPanel> {
                           : Icons.arrow_outward_rounded,
                       size: 16),
                   const SizedBox(width: 8),
-                  Text(widget.connecting
-                      ? 'Connecting…'
-                      : _busy
-                          ? 'Confirming…'
-                          : widget.walletAddress == null
-                              ? 'Connect wallet'
-                              : 'Predict ${_yes ? 'YES' : 'NO'}'),
+                  Flexible(
+                    child: Text(
+                        widget.connecting
+                            ? 'Connecting…'
+                            : _busy
+                                ? 'Confirming…'
+                                : widget.walletAddress == null
+                                    ? 'Connect wallet'
+                                    : 'Predict ${_yes ? 'YES' : 'NO'}',
+                        textAlign: TextAlign.center),
+                  ),
                 ]),
               )),
           const SizedBox(height: 16),
@@ -1477,6 +1654,7 @@ class _PariMarketPanelState extends State<PariMarketPanel> {
       onPressed: _busy ? null : () => setState(() => _yes = yes),
       style: OutlinedButton.styleFrom(
         minimumSize: const Size(0, 48),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
         backgroundColor:
             selected ? color.withValues(alpha: .12) : Colors.transparent,
         foregroundColor: selected ? color : t.textMuted,
@@ -1489,8 +1667,11 @@ class _PariMarketPanelState extends State<PariMarketPanel> {
           const Icon(Icons.check_rounded, size: 15),
           const SizedBox(width: 6)
         ],
-        Text(yes ? 'YES' : 'NO',
-            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+        Flexible(
+          child: Text(yes ? 'YES' : 'NO',
+              style:
+                  const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+        ),
       ]),
     );
   }
@@ -1534,11 +1715,23 @@ class PariPoolsView extends StatelessWidget {
                     TextStyle(color: t.textMuted, height: 1.6, fontSize: 11)),
           ]),
         ),
-      Row(children: [
-        Expanded(child: _pool(context, true, poolYes, multiplierYes, t.yes)),
-        const SizedBox(width: 12),
-        Expanded(child: _pool(context, false, poolNo, multiplierNo, t.no)),
-      ]),
+      LayoutBuilder(builder: (context, constraints) {
+        final largeText = MediaQuery.textScalerOf(context).scale(14) > 19;
+        if (largeText && constraints.maxWidth < 440) {
+          return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _pool(context, true, poolYes, multiplierYes, t.yes),
+                const SizedBox(height: 12),
+                _pool(context, false, poolNo, multiplierNo, t.no),
+              ]);
+        }
+        return Row(children: [
+          Expanded(child: _pool(context, true, poolYes, multiplierYes, t.yes)),
+          const SizedBox(width: 12),
+          Expanded(child: _pool(context, false, poolNo, multiplierNo, t.no)),
+        ]);
+      }),
     ]);
   }
 
@@ -1547,7 +1740,10 @@ class PariPoolsView extends StatelessWidget {
     final t = context.puls;
     final selected = selectedSide == yes;
     return Semantics(
-        selected: selected,
+        key: ValueKey(yes ? 'pari-outcome-yes' : 'pari-outcome-no'),
+        button: selectedSide == null ? null : true,
+        enabled: selectedSide == null ? null : onSelect != null,
+        selected: selectedSide == null ? null : selected,
         child: Material(
           color: selected
               ? color.withValues(alpha: .075)
@@ -1769,23 +1965,24 @@ class _PariMarketPickerState extends State<_PariMarketPicker> {
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     children: [
-                                      ClipRRect(
-                                        borderRadius: BorderRadius.circular(8),
-                                        child: MarketCoverImage(
-                                          url: market.imageUrl,
-                                          question: market.question,
-                                          category: market.category,
-                                          width: double.infinity,
-                                          height: 96,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 12),
-                                      Text(market.question,
-                                          style: TextStyle(
-                                              color: t.text,
-                                              fontSize: 14,
-                                              fontWeight: FontWeight.w600,
-                                              height: 1.4)),
+                                      Row(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            PariMarketThumbnail(
+                                                market: market, size: 44),
+                                            const SizedBox(width: 12),
+                                            Expanded(
+                                                child: Text(
+                                                    pariQuestionLabel(
+                                                        market.question),
+                                                    style: TextStyle(
+                                                        color: t.text,
+                                                        fontSize: 14,
+                                                        fontWeight:
+                                                            FontWeight.w600,
+                                                        height: 1.4))),
+                                          ]),
                                       const SizedBox(height: 10),
                                       Row(children: [
                                         Icon(
@@ -1800,7 +1997,8 @@ class _PariMarketPickerState extends State<_PariMarketPicker> {
                                             child: Text(
                                                 market.resolved
                                                     ? 'Result: ${market.outcome ? 'YES' : 'NO'}'
-                                                    : 'Closes ${_formatPariDeadline(market.deadline)}',
+                                                    : '${market.canBetAt(DateTime.now()) ? 'Closes' : 'Closed'} '
+                                                        '${pariDeadlineLabel(market.deadline)}',
                                                 style: TextStyle(
                                                     color: t.textMuted,
                                                     fontSize: 11))),

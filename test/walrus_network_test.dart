@@ -35,7 +35,7 @@ void main() {
       'arcChainId': 5042,
       'walrusNetwork': 'testnet',
     });
-    expect(mainnet.arcscanTxUrl, 'https://arcscan.app/tx/0xanchor');
+    expect(mainnet.arcscanTxUrl, 'https://explorer.arc.io/tx/0xanchor');
     expect(mainnet.networkLabel, startsWith('Arc Mainnet'));
     expect(mainnet.storageNetwork, 'testnet');
 
@@ -93,7 +93,7 @@ void main() {
     });
     final data = await WalrusProofService.fetchRecentProofs(client: client);
     final proofs = data['proofs'] as List<WalrusProofRecord>;
-    expect(requests.length, 3);
+    expect(requests.length, 4);
     expect(proofs[0].suiscanTxUrl,
         'https://suiscan.xyz/mainnet/tx/$mainnetDigest');
     expect(proofs[0].storageNetwork, 'testnet');

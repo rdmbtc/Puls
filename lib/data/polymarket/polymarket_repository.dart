@@ -38,6 +38,29 @@ class PolymarketRepository {
     });
   }
 
+  static List<dynamic>? _array(Object? value) {
+    final decoded = value is String ? json.decode(value) : value;
+    return decoded is List ? decoded : null;
+  }
+
+  static num? _finiteNumber(Object? value) {
+    final number = value is num
+        ? value
+        : value is String
+            ? num.tryParse(value)
+            : null;
+    return number != null && number.isFinite ? number : null;
+  }
+
+  static DateTime? _endDate(Map<String, dynamic> json) {
+    for (final value in [json['endDate'], json['endDateIso']]) {
+      if (value is! String) continue;
+      final parsed = DateTime.tryParse(value);
+      if (parsed != null) return parsed;
+    }
+    return null;
+  }
+
   Future<List<Market>> fetchMarkets({int limit = 100}) async {
     final off = _offset;
     _offset = (_offset + limit) % 500; // cycle through top 500 on pull-to-refresh
@@ -186,8 +209,7 @@ class PolymarketRepository {
     if (j['resolved'] == true) return false;
     if (j['acceptingOrders'] == false) return false;
 
-    final endRaw = j['endDate'] as String? ?? j['endDateIso'] as String?;
-    final end = endRaw == null ? null : DateTime.tryParse(endRaw);
+    final end = _endDate(j);
     if (end != null && end.isBefore(DateTime.now())) return false;
 
     return true;
@@ -195,30 +217,29 @@ class PolymarketRepository {
 
   Market? _parse(Map<String, dynamic> j) {
     try {
-      final rawPrices = j['outcomePrices'] as String? ?? '["0.5","0.5"]';
-      final prices = (json.decode(rawPrices) as List)
-          .map((p) => double.tryParse(p.toString()) ?? 0.5)
+      final rawPrices = _array(j['outcomePrices'] ?? const [0.5, 0.5]);
+      if (rawPrices == null) return null;
+      final prices = rawPrices
+          .map((p) => _finiteNumber(p)?.toDouble() ?? 0.5)
           .toList();
       if (prices.length < 2) return null;
 
       String category = _inferCategory(j);
 
-      final volNum = (j['volumeNum'] as num?)?.toDouble() ??
-          double.tryParse(j['volume']?.toString() ?? '0') ?? 0;
-      final liqNum = (j['liquidityNum'] as num?)?.toDouble() ??
-          double.tryParse(j['liquidity']?.toString() ?? '0') ?? 0;
-      final trend = (j['oneDayPriceChange'] as num?)?.toDouble() ?? 0.0;
-      final endRaw = j['endDate'] as String? ?? j['endDateIso'] as String?;
-      final deadline = endRaw != null
-          ? DateTime.tryParse(endRaw) ?? DateTime.now().add(const Duration(days: 30))
-          : DateTime.now().add(const Duration(days: 30));
+      final volNum = _finiteNumber(j['volumeNum'])?.toDouble() ??
+          _finiteNumber(j['volume'])?.toDouble() ?? 0;
+      final liqNum = _finiteNumber(j['liquidityNum'])?.toDouble() ??
+          _finiteNumber(j['liquidity'])?.toDouble() ?? 0;
+      final trend = _finiteNumber(j['oneDayPriceChange'])?.toDouble() ?? 0.0;
+      final deadline =
+          _endDate(j) ?? DateTime.now().add(const Duration(days: 30));
 
       // Freshly deployed on-chain LMSR pools sit at exactly 50/50 until the
       // first trade — that's "no price discovery yet", not a real signal.
       // Prefer Polymarket's live odds in that case so the feed shows real
       // market prices instead of a wall of 50¢ placeholders.
-      final onchainYes = (j['yesPrice'] as num?)?.toDouble();
-      final onchainNo = (j['noPrice'] as num?)?.toDouble();
+      final onchainYes = _finiteNumber(j['yesPrice'])?.toDouble();
+      final onchainNo = _finiteNumber(j['noPrice'])?.toDouble();
       final hasPriceDiscovery =
           onchainYes != null && (onchainYes - 0.5).abs() > 0.001;
       final yesPrice = hasPriceDiscovery ? onchainYes : prices[0];
@@ -244,20 +265,20 @@ class PolymarketRepository {
         comments: const [],
         news: const [],
         imageUrl: marketImageUrl(j),
-        volume24hr: (j['volume24hr'] as num?)?.toDouble() ?? 0,
-        lastTradePrice: (j['lastTradePrice'] as num?)?.toDouble() ?? prices[0],
-        bestBid: (j['bestBid'] as num?)?.toDouble() ?? 0,
-        bestAsk: (j['bestAsk'] as num?)?.toDouble() ?? 0,
-        spread: (j['spread'] as num?)?.toDouble() ?? 0,
+        volume24hr: _finiteNumber(j['volume24hr'])?.toDouble() ?? 0,
+        lastTradePrice: _finiteNumber(j['lastTradePrice'])?.toDouble() ?? prices[0],
+        bestBid: _finiteNumber(j['bestBid'])?.toDouble() ?? 0,
+        bestAsk: _finiteNumber(j['bestAsk'])?.toDouble() ?? 0,
+        spread: _finiteNumber(j['spread'])?.toDouble() ?? 0,
         clobTokenId: _firstClobToken(j['clobTokenIds']),
         liquidityNum: liqNum,
         volumeNum: volNum,
-        competitive: (j['competitive'] as num?)?.toDouble() ?? 0,
+        competitive: _finiteNumber(j['competitive'])?.toDouble() ?? 0,
         createdByAgent: j['createdByAgent'] == true,
-        pulsTrades: (j['pulsTrades'] as num?)?.toInt() ?? 0,
-        pulsHolders: (j['pulsHolders'] as num?)?.toInt() ?? 0,
-        pulsVolume: (j['pulsVolume'] as num?)?.toDouble() ?? 0,
-        commentsCount: (j['commentsCount'] as num?)?.toInt() ?? 0,
+        pulsTrades: _finiteNumber(j['pulsTrades'])?.toInt() ?? 0,
+        pulsHolders: _finiteNumber(j['pulsHolders'])?.toInt() ?? 0,
+        pulsVolume: _finiteNumber(j['pulsVolume'])?.toDouble() ?? 0,
+        commentsCount: _finiteNumber(j['commentsCount'])?.toInt() ?? 0,
       );
     } catch (_) {
       return null;
@@ -346,8 +367,8 @@ class PolymarketRepository {
   String _firstClobToken(dynamic raw) {
     if (raw == null) return '';
     try {
-      final list = json.decode(raw.toString()) as List;
-      return list.isNotEmpty ? list.first.toString() : '';
+      final list = _array(raw);
+      return list != null && list.isNotEmpty ? list.first?.toString() ?? '' : '';
     } catch (_) {
       return '';
     }

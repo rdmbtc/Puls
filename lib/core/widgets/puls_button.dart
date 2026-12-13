@@ -1,15 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../motion.dart';
 import '../theme/app_theme.dart';
 import '../utils/haptics.dart';
 
-/// Primary pill CTA with the "button-in-button" trailing icon chip:
-/// the arrow lives inside its own circular well, flush with the pill's right
-/// padding, and drifts diagonally on hover while the whole button presses
-/// down 2% — kinetic tension inside a single control.
-///
-/// Motion is transform/opacity-only and collapses under reduce-motion.
+/// Primary CTA with clear pointer, keyboard and loading states.
+/// Text can wrap and the control grows with the user's text size.
 class PulsButton extends StatefulWidget {
   const PulsButton({
     super.key,
@@ -47,23 +44,23 @@ class PulsButton extends StatefulWidget {
 class _PulsButtonState extends State<PulsButton> {
   bool _hovered = false;
   bool _pressed = false;
+  bool _focused = false;
 
   bool get _active => widget.enabled && widget.onTap != null && !widget.loading;
 
-  void _down() {
+  void _activate() {
     if (!_active) return;
-    setState(() => _pressed = true);
-  }
-
-  void _up() {
-    if (!_pressed) return;
-    setState(() => _pressed = false);
     widget.onTap?.call();
     hapticLight();
   }
 
-  void _exit() {
-    if (mounted) setState(() => _pressed = false);
+  @override
+  void didUpdateWidget(covariant PulsButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_active) {
+      _pressed = false;
+      _hovered = false;
+    }
   }
 
   @override
@@ -71,61 +68,77 @@ class _PulsButtonState extends State<PulsButton> {
     final reduce = context.reduceMotion;
     final padding = widget.compact ? 12.0 : 18.0;
     final chipSize = widget.compact ? 26.0 : 30.0;
+    final gradient = widget.gradient ?? PulsColors.pulseGradient;
+    final midpoint =
+        Color.lerp(gradient.colors.first, gradient.colors.last, 0.5)!;
+    final luminance = midpoint.computeLuminance();
+    final darkContrast =
+        (luminance + 0.05) / (PulsColors.dark50.computeLuminance() + 0.05);
+    final lightContrast = 1.05 / (luminance + 0.05);
+    final ink =
+        darkContrast >= lightContrast ? PulsColors.dark50 : Colors.white;
 
     final chip = Container(
       width: chipSize,
       height: chipSize,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.14),
+        color: ink.withValues(alpha: 0.08),
         shape: BoxShape.circle,
       ),
       child: widget.loading
           ? SizedBox(
               width: chipSize * 0.5,
               height: chipSize * 0.5,
-              child: const CircularProgressIndicator(
+              child: CircularProgressIndicator(
+                value: reduce ? 0.7 : null,
                 strokeWidth: 2,
-                valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                valueColor: AlwaysStoppedAnimation<Color>(ink),
               ),
             )
           : AnimatedScale(
-              scale: reduce || !_hovered ? 1.0 : 1.08,
-              duration: const Duration(milliseconds: 260),
+              scale: reduce || !_hovered ? 1.0 : 1.04,
+              duration: context.motionDuration(PulsDurations.hover),
               curve: PulsCurves.easeOutMagical,
               child: AnimatedSlide(
-                offset: reduce || !_hovered ? Offset.zero : const Offset(0.08, -0.08),
-                duration: const Duration(milliseconds: 260),
+                offset: reduce || !_hovered
+                    ? Offset.zero
+                    : const Offset(0.06, -0.06),
+                duration: context.motionDuration(PulsDurations.hover),
                 curve: PulsCurves.easeOutMagical,
-                child: Icon(widget.icon, size: chipSize * 0.55, color: Colors.white),
+                child: Icon(widget.icon, size: chipSize * 0.55, color: ink),
               ),
             ),
     );
 
     final button = AnimatedScale(
       scale: reduce || !_pressed ? 1.0 : 0.98,
-      duration: const Duration(milliseconds: 140),
+      duration: context.motionDuration(PulsDurations.press),
       curve: PulsCurves.easeOutMagical,
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 300),
+        duration: context.motionDuration(PulsDurations.hover),
         curve: PulsCurves.easeOutMagical,
-        height: widget.compact ? 46 : 54,
+        constraints: BoxConstraints(minHeight: widget.compact ? 46 : 54),
         alignment: Alignment.center,
-        padding: EdgeInsets.only(left: padding, right: widget.trailing ? padding - 4 : padding),
+        padding: EdgeInsets.fromLTRB(
+          padding,
+          widget.compact ? 8 : 10,
+          widget.trailing || widget.loading ? padding - 4 : padding,
+          widget.compact ? 8 : 10,
+        ),
         decoration: BoxDecoration(
-          gradient: widget.gradient ?? PulsColors.pulseGradient,
+          gradient: gradient,
           borderRadius: BorderRadius.circular(999),
-          boxShadow: widget.glow && _hovered && !reduce
+          border: Border.all(
+            color: _focused && _active ? ink : Colors.transparent,
+            width: 2,
+          ),
+          boxShadow: widget.glow && _hovered && !reduce && context.isDark
               ? [
                   BoxShadow(
-                    color: PulsColors.brandPink.withValues(alpha: 0.4),
-                    blurRadius: 28,
-                    offset: const Offset(0, 8),
-                  ),
-                  BoxShadow(
-                    color: PulsColors.brandMint.withValues(alpha: 0.22),
-                    blurRadius: 40,
-                    offset: const Offset(0, 2),
+                    color: PulsColors.brandPink.withValues(alpha: 0.18),
+                    blurRadius: 18,
+                    offset: const Offset(0, 4),
                   ),
                 ]
               : null,
@@ -133,16 +146,20 @@ class _PulsButtonState extends State<PulsButton> {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              widget.label,
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: widget.compact ? 13 : 14.5,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 0.4,
+            Flexible(
+              child: Text(
+                widget.label,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: ink,
+                  fontSize: widget.compact ? 13 : 14.5,
+                  fontWeight: FontWeight.w700,
+                  height: 1.3,
+                  letterSpacing: 0.1,
+                ),
               ),
             ),
-            if (widget.trailing) ...[
+            if (widget.trailing || widget.loading) ...[
               SizedBox(width: padding - 6),
               chip,
             ],
@@ -154,19 +171,47 @@ class _PulsButtonState extends State<PulsButton> {
     return MouseRegion(
       cursor: _active ? SystemMouseCursors.click : SystemMouseCursors.basic,
       onEnter: _active ? (_) => setState(() => _hovered = true) : null,
-      onExit: (_) {
+      onExit: (_) => setState(() {
         _hovered = false;
-        _exit();
-      },
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTapDown: _active ? (_) => _down() : null,
-        onTapUp: _active ? (_) => _up() : null,
-        onTapCancel: _exit,
-        child: AnimatedOpacity(
-          opacity: _active ? 1.0 : 0.45,
-          duration: const Duration(milliseconds: 200),
-          child: button,
+        _pressed = false;
+      }),
+      child: Semantics(
+        container: true,
+        button: true,
+        enabled: _active,
+        label: widget.label,
+        value: widget.loading ? 'Loading' : null,
+        liveRegion: widget.loading,
+        onTap: _active ? _activate : null,
+        excludeSemantics: true,
+        child: FocusableActionDetector(
+          enabled: _active,
+          onShowFocusHighlight: (focused) => setState(() => _focused = focused),
+          shortcuts: const {
+            SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+            SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+          },
+          actions: {
+            ActivateIntent: CallbackAction<ActivateIntent>(
+              onInvoke: (_) {
+                _activate();
+                return null;
+              },
+            ),
+          },
+          child: GestureDetector(
+            excludeFromSemantics: true,
+            behavior: HitTestBehavior.opaque,
+            onTapDown: _active ? (_) => setState(() => _pressed = true) : null,
+            onTapUp: _active ? (_) => setState(() => _pressed = false) : null,
+            onTapCancel: () => setState(() => _pressed = false),
+            onTap: _active ? _activate : null,
+            child: AnimatedOpacity(
+              opacity: _active || widget.loading ? 1.0 : 0.5,
+              duration: context.motionDuration(PulsDurations.hover),
+              child: button,
+            ),
+          ),
         ),
       ),
     );

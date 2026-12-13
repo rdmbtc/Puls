@@ -136,7 +136,7 @@
   .trailNode > a, .unavailableNode { flex-direction: column; align-items: flex-start; gap: 9px; padding: 6px; margin: -6px; }
   .nodeIcon { width: 32px; height: 32px; }
   .nodeTitle { font-size: 12px; }
-  .nodeTitle > span { font-size: 8px; overflow-wrap: anywhere; }
+  .nodeTitle > span { font-size: 10px; line-height: 1.5; overflow-wrap: anywhere; }
   .nodeArrow { position: absolute; right: 5px; top: 4px; width: 12px; }
   .connector { left: -7px; top: 11px; }
   .workbench { grid-template-columns: minmax(0, 1fr); }
@@ -150,7 +150,7 @@
   .hashRow { padding-inline: 12px; margin-top: 15px; }
   .hashLabel { flex-wrap: wrap; gap: 0 6px; padding-block: 3px; }
   .hashLabel > span:first-child { font-size: 10px; }
-  .comparisonLabel { font-size: 8px; }
+  .comparisonLabel { font-size: 9px; }
   .hashValue { font-size: 11px; gap: 4px 7px; }
   .bytePreview { gap: 10px; }
   .bytePreview > div { gap: 3px; }

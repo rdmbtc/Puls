@@ -1,0 +1,107 @@
+.hero {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  min-height: max(800px, 100svh);
+  overflow: clip;
+  background: #0a0e1a;
+}
+
+.background {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: linear-gradient(90deg, #0a0e1af5 8%, #0a0e1ad9 45%, #0a0e1a9c), linear-gradient(0deg, #0a0e1a 0%, transparent 32%), url("/layers/s1-scene-3840.webp") center / cover;
+  opacity: .82;
+}
+
+.wrap { display: flex; flex: 1; flex-direction: column; width: 100%; max-width: 1152px; margin: 0 auto; padding: 116px 24px 28px; }
+.main { display: grid; flex: 1; grid-template-columns: 1.1fr 1fr; align-items: center; gap: 64px; padding-bottom: 36px; }
+.copy { min-width: 0; animation: arrive 700ms both; }
+.eyebrow { display: flex; align-items: center; gap: 9px; margin-bottom: 28px; color: #b1c4c4; font-size: 12px; font-weight: 500; letter-spacing: .035em; }
+.eyebrow > span, .receiptStatus > span { width: 6px; height: 6px; flex-shrink: 0; border-radius: 50%; background: #34e5c0; box-shadow: 0 0 12px #34e5c04d; }
+.title { font-size: clamp(46px, 4.5vw, 68px); font-weight: 600; line-height: 1.1; letter-spacing: -.045em; }
+.title > span { color: #75e7ce; }
+.description { max-width: 40ch; margin-top: 28px; color: #aab6cd; font-size: 17px; line-height: 1.8; }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 32px; }
+.primary, .secondary { display: inline-flex; min-height: 48px; align-items: center; justify-content: center; gap: 10px; padding: 12px 20px; border-radius: 10px; font-size: 14px; font-weight: 600; }
+.primary { color: #0a0e1a; background: #34e5c0; }
+.primary:hover { background: #73efd4; }
+.secondary { border: 1px solid #3a465b; color: #eaf0ff; background: #121829a6; cursor: pointer; transition: border-color 180ms, background 180ms, transform 180ms; }
+.secondary > svg { color: #75e7ce; }
+.secondary:hover { transform: translateY(-1px); border-color: #75e7ce; background: #1b2236; }
+.secondary:active { transform: translateY(1px); }
+.signIn { max-width: 42ch; margin-top: 18px; color: #aab6cd; font-size: .8125rem; line-height: 1.6; }
+.preview { min-width: 0; animation: arrive 850ms 120ms both; }
+.receipt { position: relative; overflow: hidden; border: 1px solid #35445a; border-radius: 16px; background: #101725f5; box-shadow: 0 30px 90px #0005, 0 0 70px #34e5c008; }
+.receipt::before { position: absolute; top: 0; left: 24px; right: 24px; height: 1px; background: linear-gradient(90deg, transparent, #75e7ce99, transparent); content: ""; }
+.receiptToolbar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; padding: 14px 24px; border-bottom: 1px solid #283346; color: #bdc9da; font-size: .8125rem; }
+.receiptToolbar > span { display: flex; align-items: center; gap: 8px; }
+.receiptToolbar > span:first-child > svg { color: #75e7ce; }
+.receiptStatus { color: #aab6cd; font-size: .75rem; }
+.receiptStatus > span { width: 5px; height: 5px; }
+.receiptBody { container-type: inline-size; padding: 22px 24px 20px; }
+.actor { display: flex; align-items: center; gap: 12px; }
+.avatar { flex-shrink: 0; border: 1px solid #3a465b; border-radius: 12px; }
+.avatarFallback { display: flex; width: 42px; height: 42px; flex-shrink: 0; align-items: center; justify-content: center; border: 1px solid #35445a; border-radius: 12px; background: #1b2937; color: #75e7ce; }
+.actor > div { min-width: 0; }
+.actor p { color: #eaf0ff; font-size: .9375rem; font-weight: 600; }
+.actor > div > span { display: block; margin-top: 3px; color: #aab6cd; font-size: .75rem; }
+.side { margin-left: auto; padding: 5px 8px; border: 1px solid #425269; border-radius: 5px; color: #c4d0e2; font: .6875rem var(--font-mono), monospace; }
+.side[data-side="YES"] { border-color: #34e5c04d; color: #75e7ce; background: #34e5c00d; }
+.side[data-side="NO"] { border-color: #f871714d; color: #fca5a5; background: #f871710d; }
+.receiptTitle { margin-top: 18px; overflow-wrap: anywhere; color: #eaf0ff; font-size: clamp(1.125rem, 1.5vw, 1.375rem); font-weight: 600; line-height: 1.35; letter-spacing: -.02em; text-wrap: pretty; }
+.receiptTime, .receiptIntro { margin-top: 8px; color: #aab6cd; font-size: .8125rem; line-height: 1.6; }
+.receiptTime { font-variant-numeric: tabular-nums; }
+.evidence { display: grid; margin-top: 20px; border-block: 1px solid #2b394d; }
+.evidence > div { display: grid; grid-template-columns: 17px minmax(0, 1fr) auto; align-items: center; gap: 8px; padding-block: 10px; }
+.evidence > div + div { border-top: 1px solid #2b394d; }
+.evidence svg { color: #75e7ce; }
+.evidence dt { color: #d3dceb; font-size: .8125rem; font-weight: 500; }
+.evidence dd { color: #aab6cd; font-size: .75rem; }
+.fingerprint { margin-top: 16px; padding: 12px; border: 1px solid #2b394d; border-radius: 8px; background: #0a101c; }
+.fingerprint > p { color: #aab6cd; font-size: .75rem; }
+.hashValue { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px 8px; margin-top: 8px; color: #c3dfd9; font: .75rem/1.55 var(--font-mono), monospace; }
+.hashValue > span { overflow-wrap: anywhere; }
+.fingerprint .hashPlaceholder { margin-top: 8px; color: #c3dfd9; }
+.receiptAction { display: flex; min-height: 56px; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 24px; border-top: 1px solid #2b394d; color: #75e7ce; background: #162a2c80; font-size: .875rem; font-weight: 600; transition: background 180ms; }
+.receiptAction > span { display: flex; align-items: center; gap: 8px; color: #b2c7c6; font-size: .75rem; font-weight: 400; }
+.receiptAction svg { color: #75e7ce; transition: transform 180ms; }
+.receiptAction:hover { background: #203c3d; }
+.receiptAction:hover svg { transform: translateY(2px); }
+.receiptAction:focus-visible { outline-offset: -4px; }
+.metrics { min-width: 0; padding-top: 20px; border-top: 1px solid #33415480; animation: arrive 800ms 200ms both; }
+.metrics dl { display: flex; flex-wrap: wrap; gap: 12px 36px; }
+.metrics dl > div { display: flex; flex-direction: column-reverse; gap: 5px; }
+.metrics dt { color: #aab6cd; font-size: .75rem; }
+.metrics dd { color: #eaf0ff; font-size: 20px; font-weight: 500; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.metrics p { margin-top: 8px; color: #aab6cd; font-size: .75rem; }
+@keyframes arrive { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
+
+@container (min-width: 250px) { .hashValue { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@container (min-width: 380px) {
+  .evidence { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .evidence > div { grid-template-columns: 17px minmax(0, 1fr); gap: 4px 8px; padding: 12px 8px 12px 0; }
+  .evidence > div + div { border-top: 0; border-left: 1px solid #2b394d; padding-left: 12px; }
+  .evidence dd { grid-column: 2; }
+}
+
+@media (min-width: 1440px) { .wrap { padding-top: 120px; padding-bottom: 32px; } .main { padding-bottom: 40px; } }
+@media (max-width: 1023px) { .main { gap: 32px; } .title { font-size: clamp(39px, 5vw, 51px); } .description { font-size: 16px; } .actions { flex-direction: column; align-items: stretch; } .receiptToolbar { padding: 18px; } .receiptBody { padding: 22px 18px; } .receiptAction { padding: 16px 18px; } }
+@media (max-width: 767px) {
+  .hero { min-height: 100svh; }
+  .wrap { padding: 104px 24px 28px; }
+  .main { grid-template-columns: 1fr; gap: 32px; padding-bottom: 28px; }
+  .copy { max-width: 560px; }
+  .eyebrow { margin-bottom: 20px; font-size: 11px; }
+  .title { font-size: clamp(35px, 8.8vw, 58px); }
+  .description { margin-top: 20px; font-size: 16px; line-height: 1.7; }
+  .actions { flex-direction: row; margin-top: 24px; }
+  .primary, .secondary { flex: 1; white-space: nowrap; padding-inline: 16px; font-size: 13px; }
+  .preview { width: 100%; max-width: 560px; }
+  .metrics dl { justify-content: space-between; gap: 12px; }
+  .metrics dd { font-size: 19px; }
+  .background { background-position: 65% center; opacity: .5; }
+}
+@media (max-width: 359px) { .wrap { padding-inline: 18px; } .title { font-size: 33px; } .actions { flex-direction: column; } .metrics dd { font-size: 17px; } }
+@media (prefers-reduced-motion: reduce) { .copy, .preview, .metrics { animation: none; } .secondary, .receiptAction, .receiptAction svg { transition: none; transform: none; } .secondary:hover, .secondary:active, .receiptAction:hover svg { transform: none; } }

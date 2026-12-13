@@ -13,9 +13,9 @@ class PulsFadeIn extends StatefulWidget {
   const PulsFadeIn({
     super.key,
     required this.child,
-    this.duration = const Duration(milliseconds: 260),
-    this.slideOffset = 0.05,
-    this.curve = Curves.easeOutCubic,
+    this.duration = PulsDurations.transition,
+    this.slideOffset = 0.025,
+    this.curve = PulsCurves.easeOutMagical,
   });
 
   final Widget child;
@@ -48,13 +48,14 @@ class _PulsFadeInState extends State<PulsFadeIn>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (context.reduceMotion) {
+      _started = true;
+      _controller.value = 1.0;
+      return;
+    }
     if (_started) return;
     _started = true;
-    if (!context.reduceMotion) {
-      _controller.forward();
-    } else {
-      _controller.value = 1.0;
-    }
+    _controller.forward();
   }
 
   @override

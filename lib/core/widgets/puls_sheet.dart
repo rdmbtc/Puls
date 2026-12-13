@@ -1,5 +1,8 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
+import '../motion.dart';
 import '../theme/app_theme.dart';
 
 /// Unified bottom-sheet system for Puls.
@@ -37,6 +40,12 @@ class PulsSheet {
       useSafeArea: useSafeArea,
       backgroundColor: Colors.transparent,
       barrierColor: Colors.black.withValues(alpha: 0.55),
+      sheetAnimationStyle: context.reduceMotion
+          ? AnimationStyle.noAnimation
+          : const AnimationStyle(
+              duration: Duration(milliseconds: 280),
+              reverseDuration: Duration(milliseconds: 220),
+            ),
       builder: (ctx) => Padding(
         // Lift the sheet above the on-screen keyboard.
         padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
@@ -106,7 +115,11 @@ class PulsSheetSurface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.puls;
-    final maxH = MediaQuery.sizeOf(context).height * maxHeightFactor;
+    final media = MediaQuery.of(context);
+    final availableHeight = math.max(
+      0.0,
+      media.size.height - media.viewInsets.bottom - media.padding.vertical,
+    );
 
     final content = Column(
       mainAxisSize: MainAxisSize.min,
@@ -122,26 +135,42 @@ class PulsSheetSurface extends StatelessWidget {
       ],
     );
 
-    return Center(
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: maxWidth, maxHeight: maxH),
-        child: Container(
-          width: double.infinity,
-          padding: padding,
-          decoration: BoxDecoration(
-            color: raised ? t.surfaceRaised : t.surface,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.18),
-                blurRadius: 30,
-                offset: const Offset(0, -6),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final maxH = math.min(
+          media.size.height * maxHeightFactor,
+          math.min(availableHeight, constraints.maxHeight),
+        );
+        return Align(
+          alignment: Alignment.bottomCenter,
+          heightFactor: 1,
+          widthFactor: 1,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: maxWidth, maxHeight: maxH),
+            child: Container(
+              width: double.infinity,
+              padding: padding.copyWith(
+                bottom: padding.bottom + media.padding.bottom,
               ),
-            ],
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(
+                color: raised ? t.surfaceRaised : t.surface,
+                borderRadius:
+                    const BorderRadius.vertical(top: Radius.circular(24)),
+                border: Border.all(color: t.borderStrong),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.18),
+                    blurRadius: 30,
+                    offset: const Offset(0, -6),
+                  ),
+                ],
+              ),
+              child: content,
+            ),
           ),
-          child: content,
-        ),
-      ),
+        );
+      },
     );
   }
 }

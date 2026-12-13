@@ -1,0 +1,44 @@
+{
+  "chainId": 5042,
+  "address": "0x0a8deb889ba2d2b371db96b8b2ba6aed1c50ac5d",
+  "contract": "src/PulsMarketFactory.sol:PulsMarketFactory",
+  "compiler": "v0.8.34+commit.80d5c536",
+  "settings": {
+    "remappings": [
+      "@openzeppelin/=node_modules/@openzeppelin/",
+      "forge-std/=lib/forge-std/src/",
+      "prb-math/=lib/prb-math/src/"
+    ],
+    "optimizer": {
+      "enabled": true,
+      "runs": 200
+    },
+    "metadata": {
+      "bytecodeHash": "ipfs"
+    },
+    "compilationTarget": {
+      "src/PulsMarketFactory.sol": "PulsMarketFactory"
+    },
+    "evmVersion": "osaka",
+    "libraries": {}
+  },
+  "sourceCount": 18,
+  "creationBytecodeExactMatch": true,
+  "constructorArguments": "0x0000000000000000000000003600000000000000000000000000000000000000000000000000000000000000d138925168ad03fee0cca73cd949f1077c82c093000000000000000000000000d138925168ad03fee0cca73cd949f1077c82c093",
+  "creationTransactionHash": "0x1515e328143c3c5740e8653b237cdb3da96d709894f21e628e7e59ecce15ddac",
+  "explorerUrl": "https://explorer.arc.io/address/0x0a8deb889ba2d2b371db96b8b2ba6aed1c50ac5d?tab=contract",
+  "submittedAt": "2026-12-13T01:50:24.332Z",
+  "status": "verified",
+  "submission": {
+    "message": "Smart-contract verification started"
+  },
+  "verifiedAt": "2026-12-13T01:50:43.776Z",
+  "isVerified": true,
+  "isFullyVerified": true,
+  "explorerCompiler": "v0.8.34+commit.80d5c536",
+  "explorerContractName": "PulsMarketFactory",
+  "explorerVerifiedAt": "2026-12-13T01:50:31.965805Z",
+  "allPublishedSourceHashesMatch": true,
+  "publishedSourceCount": 18,
+  "isPartiallyVerified": false
+}

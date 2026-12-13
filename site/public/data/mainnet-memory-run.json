@@ -1,0 +1,374 @@
+{
+  "status": "COMPLETE",
+  "runId": "puls-mainnet-memory-20261213",
+  "chainId": 5042,
+  "registryAddress": "0x70fb914d87d066908e7d3a968e6a420e65dca883",
+  "factoryAddress": "0x0a8deb889ba2d2b371db96b8b2ba6aed1c50ac5d",
+  "marketId": "1",
+  "loop": {
+    "aBlobId": "ChHWmC7w4SUDqvWhiTw0bdNmmnq8IUMboBaGNnvTz2o",
+    "bBlobId": "ZDi5CMix-Y7FsB_kff4dl597R6qOjsIlcP3gbEoogyY"
+  },
+  "proofs": [
+    {
+      "blobId": "ChHWmC7w4SUDqvWhiTw0bdNmmnq8IUMboBaGNnvTz2o",
+      "walrusBlobId": "ChHWmC7w4SUDqvWhiTw0bdNmmnq8IUMboBaGNnvTz2o",
+      "sha256Hash": "0x285fe41cbe1810b0b99948005c60ae210cd5fb51e5797b5cb96135d144fb6a3a",
+      "marketId": "1",
+      "factoryAddress": "0x0a8deb889ba2d2b371db96b8b2ba6aed1c50ac5d",
+      "registryAddress": "0x70fb914d87d066908e7d3a968e6a420e65dca883",
+      "signerAddress": "0xD138925168aD03fEe0Cca73cD949F1077C82c093",
+      "betTxHash": "0x44be0d5088038a51142f43cd2f285ceff348512cfe4541cb8dc4c64046227c61",
+      "anchorTxHash": "0xb28efe23e6366b97b19442d60d47c57d7bab43d1a9a2da35b9187e0bf2ef7f25",
+      "suiTxDigest": "3xoCNZWTXfXnkuqsY8EH2ZNEErKr9399iUoz7dPi4Kif",
+      "morseEntryId": "167",
+      "agentKey": "atlas",
+      "question": "Will Coinbase BTC/USD spot exceed $47780.90 at 2026-12-14T01:47:37.000Z? Resolve from first Coinbase spot at/after deadline.",
+      "side": "YES",
+      "amountUsdc": "0.01",
+      "arcChainId": 5042,
+      "arcNetwork": "mainnet",
+      "walrusNetwork": "mainnet",
+      "suiNetwork": "mainnet",
+      "walrusViewUrl": "https://aggregator.walrus-mainnet.walrus.space/v1/blobs/ChHWmC7w4SUDqvWhiTw0bdNmmnq8IUMboBaGNnvTz2o",
+      "slug": "puls-mainnet-memory-20261213-a",
+      "timestamp": "2026-12-13T01:49:00.459Z",
+      "payload": {
+        "schema": "puls.swarm-decision.v3",
+        "runId": "puls-mainnet-memory-20261213",
+        "decisionLabel": "A",
+        "chainId": 5042,
+        "arcChainId": 5042,
+        "arcNetwork": "mainnet",
+        "walrusNetwork": "mainnet",
+        "suiNetwork": "mainnet",
+        "factoryAddress": "0x0a8deb889ba2d2b371db96b8b2ba6aed1c50ac5d",
+        "registryAddress": "0x70fb914d87d066908e7d3a968e6a420e65dca883",
+        "marketId": "1",
+        "agentKey": "atlas",
+        "agentName": "Atlas",
+        "signerAddress": "0xD138925168aD03fEe0Cca73cD949F1077C82c093",
+        "executionSignerRole": "operator EOA executing Atlas model decision",
+        "question": "Will Coinbase BTC/USD spot exceed $47780.90 at 2026-12-14T01:47:37.000Z? Resolve from first Coinbase spot at/after deadline.",
+        "side": "YES",
+        "amountUsdc": 0.01,
+        "txHash": "0x44be0d5088038a51142f43cd2f285ceff348512cfe4541cb8dc4c64046227c61",
+        "betTxHash": "0x44be0d5088038a51142f43cd2f285ceff348512cfe4541cb8dc4c64046227c61",
+        "betBlockNumber": "36070556",
+        "confidence": 70,
+        "reasoning": "The latest observed spot price (47812.05 USD) already exceeds the target 47780.90 USD, and the recent hourly candles show sustained trading above that level with lows around 47679 USD and highs near 48030 USD, indicating a bullish bias. Given the short 24‑hour horizon and limited volatility in the last few hours, it is more likely than not that the price will remain above the threshold at the deadline.",
+        "counterargument": "BTC can experience rapid corrections; a sudden market sell‑off or macro news event could push the price below 47780.90 USD within the next day.",
+        "riskNote": "Stake is limited to 0.01 USDC; even if the prediction is wrong, the absolute loss is minimal.",
+        "model": "openai/gpt-oss-120b",
+        "evaluatedAt": "2026-12-13T01:49:00.459Z",
+        "research": {
+          "observedAt": "2026-12-13T01:48:51.914Z",
+          "priceUsd": 47812.055,
+          "source": "https://api.coinbase.com/v2/prices/BTC-USD/spot",
+          "hourlyCandles": [
+            {
+              "time": 1797123600,
+              "low": 47679.38,
+              "high": 47845.32,
+              "open": 47720.61,
+              "close": 47818.33,
+              "volume": 93.75560699
+            },
+            {
+              "time": 1797120000,
+              "low": 47577.62,
+              "high": 47818.37,
+              "open": 47606.49,
+              "close": 47722.61,
+              "volume": 148.05137495
+            },
+            {
+              "time": 1797116400,
+              "low": 47387.47,
+              "high": 48030.28,
+              "open": 48026.7,
+              "close": 47606.49,
+              "volume": 406.30885571
+            },
+            {
+              "time": 1797112800,
+              "low": 47953.03,
+              "high": 48147.73,
+              "open": 47993.9,
+              "close": 48026.69,
+              "volume": 197.45676727
+            },
+            {
+              "time": 1797109200,
+              "low": 47799.38,
+              "high": 48081.12,
+              "open": 47799.82,
+              "close": 47993.91,
+              "volume": 143.13217926
+            },
+            {
+              "time": 1797105600,
+              "low": 47700.01,
+              "high": 47848.55,
+              "open": 47757.04,
+              "close": 47799.81,
+              "volume": 137.94976595
+            },
+            {
+              "time": 1797102000,
+              "low": 47635.31,
+              "high": 47814.53,
+              "open": 47652.78,
+              "close": 47757.05,
+              "volume": 165.41134433
+            },
+            {
+              "time": 1797098400,
+              "low": 47624.63,
+              "high": 47910.61,
+              "open": 47872.09,
+              "close": 47652.78,
+              "volume": 249.51163972
+            },
+            {
+              "time": 1797094800,
+              "low": 47778.75,
+              "high": 47968.51,
+              "open": 47965.95,
+              "close": 47872.08,
+              "volume": 399.1276449
+            },
+            {
+              "time": 1797091200,
+              "low": 47913.36,
+              "high": 48241.79,
+              "open": 48084.7,
+              "close": 47967.07,
+              "volume": 300.71202347
+            },
+            {
+              "time": 1797087600,
+              "low": 47958.37,
+              "high": 48291.21,
+              "open": 48003.89,
+              "close": 48084.71,
+              "volume": 294.44380117
+            },
+            {
+              "time": 1797084000,
+              "low": 47834.05,
+              "high": 48194.88,
+              "open": 47836.75,
+              "close": 48003.9,
+              "volume": 399.82850533
+            }
+          ]
+        },
+        "rawModelResponse": "{\n  \"shouldTrade\": true,\n  \"side\": \"YES\",\n  \"confidence\": 70,\n  \"reasoning\": \"The latest observed spot price (47812.05 USD) already exceeds the target 47780.90 USD, and the recent hourly candles show sustained trading above that level with lows around 47679 USD and highs near 48030 USD, indicating a bullish bias. Given the short 24‑hour horizon and limited volatility in the last few hours, it is more likely than not that the price will remain above the threshold at the deadline.\",\n  \"counterargument\": \"BTC can experience rapid corrections; a sudden market sell‑off or macro news event could push the price below 47780.90 USD within the next day.\",\n  \"riskNote\": \"Stake is limited to 0.01 USDC; even if the prediction is wrong, the absolute loss is minimal.\",\n  \"citedMemoryBlobs\": [],\n  \"memoryImpact\": \"low\"\n}",
+        "parentMemoryBlobs": [],
+        "memoryEval": {
+          "deliveredCount": 0,
+          "verifiedCount": 0,
+          "usedCount": 0,
+          "usedBlobIds": [],
+          "memoryImpact": "low",
+          "deliveredBlobs": []
+        }
+      }
+    },
+    {
+      "blobId": "ZDi5CMix-Y7FsB_kff4dl597R6qOjsIlcP3gbEoogyY",
+      "walrusBlobId": "ZDi5CMix-Y7FsB_kff4dl597R6qOjsIlcP3gbEoogyY",
+      "sha256Hash": "0x06353658724fa0fca3200998e208d4de5918cb583fab13fb8eb5df0de1bafc3f",
+      "marketId": "1",
+      "factoryAddress": "0x0a8deb889ba2d2b371db96b8b2ba6aed1c50ac5d",
+      "registryAddress": "0x70fb914d87d066908e7d3a968e6a420e65dca883",
+      "signerAddress": "0xD138925168aD03fEe0Cca73cD949F1077C82c093",
+      "betTxHash": "0xa4aaabcc5e9d4dd0c538ae47b90eb1d048771a0d47198079ddc46207746a641e",
+      "anchorTxHash": "0xe7a92d34dca23c73c448844cd10de3291c47bc447abc4ba54daa773e52f1eb98",
+      "suiTxDigest": "A8AJ2QsjQBrF9JWDX3eWnc6pspiPMxKAcjJF96BVzcSQ",
+      "morseEntryId": "168",
+      "agentKey": "atlas",
+      "question": "Will Coinbase BTC/USD spot exceed $47780.90 at 2026-12-14T01:47:37.000Z? Resolve from first Coinbase spot at/after deadline.",
+      "side": "YES",
+      "amountUsdc": "0.01",
+      "arcChainId": 5042,
+      "arcNetwork": "mainnet",
+      "walrusNetwork": "mainnet",
+      "suiNetwork": "mainnet",
+      "walrusViewUrl": "https://aggregator.walrus-mainnet.walrus.space/v1/blobs/ZDi5CMix-Y7FsB_kff4dl597R6qOjsIlcP3gbEoogyY",
+      "slug": "puls-mainnet-memory-20261213-b",
+      "timestamp": "2026-12-13T01:57:36.212Z",
+      "payload": {
+        "schema": "puls.swarm-decision.v3",
+        "runId": "puls-mainnet-memory-20261213",
+        "decisionLabel": "B",
+        "chainId": 5042,
+        "arcChainId": 5042,
+        "arcNetwork": "mainnet",
+        "walrusNetwork": "mainnet",
+        "suiNetwork": "mainnet",
+        "factoryAddress": "0x0a8deb889ba2d2b371db96b8b2ba6aed1c50ac5d",
+        "registryAddress": "0x70fb914d87d066908e7d3a968e6a420e65dca883",
+        "marketId": "1",
+        "agentKey": "atlas",
+        "agentName": "Atlas",
+        "signerAddress": "0xD138925168aD03fEe0Cca73cD949F1077C82c093",
+        "executionSignerRole": "operator EOA executing Atlas model decision",
+        "question": "Will Coinbase BTC/USD spot exceed $47780.90 at 2026-12-14T01:47:37.000Z? Resolve from first Coinbase spot at/after deadline.",
+        "side": "YES",
+        "amountUsdc": 0.01,
+        "txHash": "0xa4aaabcc5e9d4dd0c538ae47b90eb1d048771a0d47198079ddc46207746a641e",
+        "betTxHash": "0xa4aaabcc5e9d4dd0c538ae47b90eb1d048771a0d47198079ddc46207746a641e",
+        "betBlockNumber": "36071683",
+        "confidence": 70,
+        "reasoning": "The latest Coinbase spot price (47814.77 USD) already exceeds the $47,780.90 threshold, and the recent hourly candles show sustained trading above that level with lows only slightly below (≈ 47,679 USD) and highs near 48,030 USD, indicating bullish momentum. Over the next 24 hours the price has shown limited volatility, making it more likely than not to remain above the target at the deadline. The prior verified decision A ([blob:ChHWmC7w4SUDqvWhiTw0bdNmmnq8IUMboBaGNnvTz2o]) reached the same conclusion using this same data set, reinforcing the assessment.",
+        "counterargument": "BTC can experience rapid corrections due to macro news or large sell orders, which could push the price below the threshold within the 24‑hour window.",
+        "riskNote": "Stake is capped at 0.01 USDC; the maximum possible loss is therefore minimal.",
+        "model": "openai/gpt-oss-120b",
+        "evaluatedAt": "2026-12-13T01:57:36.212Z",
+        "research": {
+          "observedAt": "2026-12-13T01:57:24.928Z",
+          "priceUsd": 47814.765,
+          "source": "https://api.coinbase.com/v2/prices/BTC-USD/spot",
+          "hourlyCandles": [
+            {
+              "time": 1797123600,
+              "low": 47679.38,
+              "high": 47845.32,
+              "open": 47720.61,
+              "close": 47825.85,
+              "volume": 105.87178193
+            },
+            {
+              "time": 1797120000,
+              "low": 47577.62,
+              "high": 47818.37,
+              "open": 47606.49,
+              "close": 47722.61,
+              "volume": 148.05137495
+            },
+            {
+              "time": 1797116400,
+              "low": 47387.47,
+              "high": 48030.28,
+              "open": 48026.7,
+              "close": 47606.49,
+              "volume": 406.30885571
+            },
+            {
+              "time": 1797112800,
+              "low": 47953.03,
+              "high": 48147.73,
+              "open": 47993.9,
+              "close": 48026.69,
+              "volume": 197.45676727
+            },
+            {
+              "time": 1797109200,
+              "low": 47799.38,
+              "high": 48081.12,
+              "open": 47799.82,
+              "close": 47993.91,
+              "volume": 143.13217926
+            },
+            {
+              "time": 1797105600,
+              "low": 47700.01,
+              "high": 47848.55,
+              "open": 47757.04,
+              "close": 47799.81,
+              "volume": 137.94976595
+            },
+            {
+              "time": 1797102000,
+              "low": 47635.31,
+              "high": 47814.53,
+              "open": 47652.78,
+              "close": 47757.05,
+              "volume": 165.41134433
+            },
+            {
+              "time": 1797098400,
+              "low": 47624.63,
+              "high": 47910.61,
+              "open": 47872.09,
+              "close": 47652.78,
+              "volume": 249.51163972
+            },
+            {
+              "time": 1797094800,
+              "low": 47778.75,
+              "high": 47968.51,
+              "open": 47965.95,
+              "close": 47872.08,
+              "volume": 399.1276449
+            },
+            {
+              "time": 1797091200,
+              "low": 47913.36,
+              "high": 48241.79,
+              "open": 48084.7,
+              "close": 47967.07,
+              "volume": 300.71202347
+            },
+            {
+              "time": 1797087600,
+              "low": 47958.37,
+              "high": 48291.21,
+              "open": 48003.89,
+              "close": 48084.71,
+              "volume": 294.44380117
+            },
+            {
+              "time": 1797084000,
+              "low": 47834.05,
+              "high": 48194.88,
+              "open": 47836.75,
+              "close": 48003.9,
+              "volume": 399.82850533
+            }
+          ]
+        },
+        "rawModelResponse": "{\n  \"shouldTrade\": true,\n  \"side\": \"YES\",\n  \"confidence\": 70,\n  \"reasoning\": \"The latest Coinbase spot price (47814.77 USD) already exceeds the $47,780.90 threshold, and the recent hourly candles show sustained trading above that level with lows only slightly below (≈ 47,679 USD) and highs near 48,030 USD, indicating bullish momentum. Over the next 24 hours the price has shown limited volatility, making it more likely than not to remain above the target at the deadline. The prior verified decision A ([blob:ChHWmC7w4SUDqvWhiTw0bdNmmnq8IUMboBaGNnvTz2o]) reached the same conclusion using this same data set, reinforcing the assessment.\",\n  \"counterargument\": \"BTC can experience rapid corrections due to macro news or large sell orders, which could push the price below the threshold within the 24‑hour window.\",\n  \"riskNote\": \"Stake is capped at 0.01 USDC; the maximum possible loss is therefore minimal.\",\n  \"citedMemoryBlobs\": [\"ChHWmC7w4SUDqvWhiTw0bdNmmnq8IUMboBaGNnvTz2o\"],\n  \"memoryImpact\": \"low\"\n}",
+        "parentMemoryBlobs": [
+          {
+            "blobId": "ChHWmC7w4SUDqvWhiTw0bdNmmnq8IUMboBaGNnvTz2o",
+            "sha256Hash": "0x285fe41cbe1810b0b99948005c60ae210cd5fb51e5797b5cb96135d144fb6a3a",
+            "morseEntryId": "167",
+            "arcChainId": 5042,
+            "registryAddress": "0x70fb914d87d066908e7d3a968e6a420e65dca883",
+            "walrusNetwork": "mainnet",
+            "suiNetwork": "mainnet",
+            "sha256Verified": true,
+            "arcAnchored": true,
+            "used": true
+          }
+        ],
+        "memoryEval": {
+          "deliveredCount": 1,
+          "verifiedCount": 1,
+          "usedCount": 1,
+          "usedBlobIds": [
+            "ChHWmC7w4SUDqvWhiTw0bdNmmnq8IUMboBaGNnvTz2o"
+          ],
+          "memoryImpact": "low",
+          "deliveredBlobs": [
+            {
+              "blobId": "ChHWmC7w4SUDqvWhiTw0bdNmmnq8IUMboBaGNnvTz2o",
+              "sha256Hash": "0x285fe41cbe1810b0b99948005c60ae210cd5fb51e5797b5cb96135d144fb6a3a",
+              "morseEntryId": "167",
+              "arcChainId": 5042,
+              "registryAddress": "0x70fb914d87d066908e7d3a968e6a420e65dca883",
+              "walrusNetwork": "mainnet",
+              "suiNetwork": "mainnet",
+              "sha256Verified": true,
+              "arcAnchored": true,
+              "used": true
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

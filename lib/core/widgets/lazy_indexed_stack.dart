@@ -32,6 +32,14 @@ class _LazyIndexedStackState extends State<LazyIndexedStack> {
   @override
   void didUpdateWidget(LazyIndexedStack oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final childCount = widget.children.length;
+    if (_activated.length > childCount) {
+      _activated.removeRange(childCount, _activated.length);
+    } else {
+      _activated.addAll(
+        List<bool>.filled(childCount - _activated.length, false),
+      );
+    }
     if (widget.index >= 0 && widget.index < _activated.length) {
       _activated[widget.index] = true;
     }

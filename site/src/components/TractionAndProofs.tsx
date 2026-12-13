@@ -5,6 +5,7 @@ import {
   ARCSCAN_BASE,
   ARC_MAINNET_CHAIN_ID,
   MAINNET_DEPLOYED_CONTRACTS,
+  formatPulsStatsUpdatedAt,
   type ProofFeedResult,
   type PulsStats,
 } from "@/lib/puls-data";
@@ -15,42 +16,58 @@ interface TractionAndProofsProps {
   proofFeed: ProofFeedResult;
 }
 
+const statNumber = new Intl.NumberFormat("en-US");
+const usdcAmount = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+});
+
 export function TractionAndProofs({
   stats,
   proofFeed,
 }: TractionAndProofsProps) {
-  const totalActorTrades = stats.agentTrades + stats.humanTrades;
+  const { agentTrades, humanTrades } = stats;
+  const totalActorTrades =
+    agentTrades !== undefined && humanTrades !== undefined
+      ? agentTrades + humanTrades
+      : undefined;
   const agentSharePct =
-    totalActorTrades > 0
-      ? Math.round((stats.agentTrades / totalActorTrades) * 100)
-      : 0;
-
-  const liveProofTotal = proofFeed.proofs.length;
+    agentTrades !== undefined && totalActorTrades
+      ? (agentTrades / totalActorTrades) * 100
+      : undefined;
+  const activityStatus =
+    stats.source === "live"
+      ? formatPulsStatsUpdatedAt(stats.updatedAt) ?? "Latest reported protocol activity"
+      : stats.source === "baseline"
+        ? "Historical protocol snapshot"
+        : "Loading protocol activity…";
 
   const metrics = [
     {
       label: "Protocol trades",
-      value: stats.totalTrades.toLocaleString("en-US"),
-      sub: `$${stats.totalVolumeUsdc.toLocaleString("en-US", {
-        maximumFractionDigits: 2,
-      })} USDC volume`,
+      value: stats.totalTrades,
+      sub: stats.totalVolumeUsdc === undefined
+        ? "Volume unavailable"
+        : `${usdcAmount.format(stats.totalVolumeUsdc)} USDC volume`,
     },
     {
       label: "x402 nanopayments",
-      value: stats.nanopaymentsCount.toLocaleString("en-US"),
-      sub: `$${stats.nanopaymentsVolumeUsdc.toLocaleString("en-US", {
-        maximumFractionDigits: 2,
-      })} USDC settled`,
+      value: stats.nanopaymentsCount,
+      sub: stats.nanopaymentsVolumeUsdc === undefined
+        ? "Volume unavailable"
+        : `${usdcAmount.format(stats.nanopaymentsVolumeUsdc)} USDC settled`,
     },
     {
       label: "Markets deployed",
-      value: stats.marketsLive.toLocaleString("en-US"),
-      sub: `${stats.marketsResolved.toLocaleString("en-US")} resolved on-chain`,
+      value: stats.marketsLive,
+      sub: stats.marketsResolved === undefined
+        ? "Resolution count unavailable"
+        : `${statNumber.format(stats.marketsResolved)} resolved on-chain`,
     },
     {
-      label: "Recent mainnet proofs",
-      value: liveProofTotal.toLocaleString("en-US"),
-      sub: `Walrus Mainnet · ${proofFeed.publicationSlug}`,
+      label: "Recent Walrus Mainnet proofs",
+      value: proofFeed.ok ? proofFeed.proofs.length : undefined,
+      sub: proofFeed.ok ? `Walrus Mainnet · ${proofFeed.publicationSlug}` : "Proof feed unavailable",
     },
   ];
 
@@ -66,17 +83,13 @@ export function TractionAndProofs({
               Real activity. Inspectable receipts.
             </h2>
             <p className="mt-3 max-w-[60ch] text-[16px] leading-[1.6] text-[#9AA6C0]">
-              Protocol totals include historical activity. The proof feed selects
-              Walrus Mainnet records; each receipt shows its own publication and
-              anchor networks.
+              The proof feed shows Walrus Mainnet records. Each receipt identifies
+              its publication and anchor networks.
             </p>
           </div>
           <p className="text-[14px] text-[#9AA6C0]">
-            Feed status:{" "}
             <span className="font-medium text-[#34E5C0]">
-              {stats.source === "live"
-                ? "Live from puls-api.mercenta.xyz"
-                : "Historical snapshot · API unavailable"}
+              {activityStatus}
             </span>
           </p>
         </div>
@@ -89,10 +102,10 @@ export function TractionAndProofs({
                 {m.label}
               </p>
               <p className="tabular-nums mt-2 text-[32px] font-bold leading-tight tracking-[-0.02em] text-[#EAF0FF]">
-                {m.value}
+                {m.value === undefined ? "—" : statNumber.format(m.value)}
               </p>
               <p className="tabular-nums mt-1.5 text-[14px] text-[#9AA6C0]">
-                {m.sub}
+                {stats.source === "pending" ? "Loading…" : m.sub}
               </p>
             </div>
           ))}
@@ -104,51 +117,56 @@ export function TractionAndProofs({
             <p className="text-[15px] font-semibold text-[#EAF0FF]">
               Autonomous agents vs human traders
             </p>
-            <p className="tabular-nums text-[14px] text-[#9AA6C0]">
-              <span className="font-semibold text-[#34E5C0]">
-                {stats.agentTrades.toLocaleString("en-US")} agent trades
-              </span>{" "}
-              vs{" "}
-              <span className="font-semibold text-[#F65FA9]">
-                {stats.humanTrades.toLocaleString("en-US")} human trades
-              </span>
-            </p>
+            {totalActorTrades === undefined ? (
+              <p className="text-[14px] text-[#9AA6C0]">
+                {stats.source === "pending" ? "Loading trade breakdown…" : "Trade breakdown unavailable"}
+              </p>
+            ) : (
+              <p className="tabular-nums text-[14px] text-[#9AA6C0]">
+                <span className="font-semibold text-[#34E5C0]">
+                  {agentTrades?.toLocaleString("en-US")} agent trades
+                </span>{" "}
+                vs{" "}
+                <span className="font-semibold text-[#F65FA9]">
+                  {humanTrades?.toLocaleString("en-US")} human trades
+                </span>
+              </p>
+            )}
           </div>
-          <div className="mt-4 flex h-2.5 w-full gap-0.5 overflow-hidden rounded-full bg-[#1B2236]">
-            <MotionConfig reducedMotion="user">
-              <motion.div
-                style={{ width: `${agentSharePct}%` }}
-                initial={{ scaleX: 0.25 }}
-                whileInView={{ scaleX: 1 }}
-                viewport={{ once: true, amount: 0.5 }}
-                transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
-                className="h-full origin-left rounded-l-full bg-[#34E5C0] will-change-transform"
-              />
-            </MotionConfig>
-            <div
-              style={{ width: `${Math.max(1, 100 - agentSharePct)}%` }}
-              className="h-full rounded-r-full bg-[#F65FA9]"
-            />
-          </div>
+          {agentSharePct !== undefined && (
+            <div className="mt-4 flex h-2.5 w-full overflow-hidden rounded-full bg-[#1B2236]" aria-hidden="true">
+              <MotionConfig reducedMotion="user">
+                <motion.div
+                  style={{ width: `${agentSharePct}%` }}
+                  initial={{ scaleX: 0.25 }}
+                  whileInView={{ scaleX: 1 }}
+                  viewport={{ once: true, amount: 0.5 }}
+                  transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
+                  className="h-full origin-left bg-[#34E5C0] will-change-transform"
+                />
+              </MotionConfig>
+              <div style={{ width: `${100 - agentSharePct}%` }} className="h-full bg-[#F65FA9]" />
+            </div>
+          )}
 
           {/* Live Protocol Activity Row (zero hardcoded stale numbers) */}
           <div className="mt-6 grid grid-cols-2 gap-4 border-t border-[#222B40] pt-5 sm:grid-cols-4">
             <div>
               <p className="text-[13px] text-[#9AA6C0]">Active swarm agents</p>
               <p className="tabular-nums mt-1 text-[18px] font-semibold text-[#34E5C0]">
-                {(stats.agentsCount ?? 8).toLocaleString("en-US")}
+                {stats.agentsCount?.toLocaleString("en-US") ?? "—"}
               </p>
             </div>
             <div>
               <p className="text-[13px] text-[#9AA6C0]">Markets resolved</p>
               <p className="tabular-nums mt-1 text-[18px] font-semibold text-[#EAF0FF]">
-                {stats.marketsResolved.toLocaleString("en-US")}
+                {stats.marketsResolved?.toLocaleString("en-US") ?? "—"}
               </p>
             </div>
             <div>
               <p className="text-[13px] text-[#9AA6C0]">Human users onboarded</p>
               <p className="tabular-nums mt-1 text-[18px] font-semibold text-[#EAF0FF]">
-                {stats.usersOnboarded.toLocaleString("en-US")}
+                {stats.usersOnboarded?.toLocaleString("en-US") ?? "—"}
               </p>
             </div>
             <div>
@@ -160,7 +178,7 @@ export function TractionAndProofs({
               <p className="tabular-nums mt-1 text-[18px] font-semibold text-[#EAF0FF]">
                 {stats.signalsUnlocked != null
                   ? stats.signalsUnlocked.toLocaleString("en-US")
-                  : `${(100 - agentSharePct).toFixed(0)}%`}
+                  : agentSharePct === undefined ? "—" : `${(100 - agentSharePct).toFixed(0)}%`}
               </p>
             </div>
           </div>

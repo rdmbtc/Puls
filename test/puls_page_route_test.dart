@@ -7,13 +7,18 @@ import 'package:puls/app/puls_app_state.dart';
 import 'package:puls/data/mock/mock_market_repository.dart';
 
 Widget _host(void Function(BuildContext) onContext,
-    {bool reduceMotion = false}) {
+    {bool reduceMotion = false, bool systemReduceMotion = false}) {
   final appState = PulsAppState(mockRepo: MockMarketRepository());
   appState.reduceMotionOverride = reduceMotion;
   return PulsStateScope(
     notifier: appState,
     child: MaterialApp(
       theme: PulsTheme.dark(),
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context)
+            .copyWith(disableAnimations: systemReduceMotion),
+        child: child!,
+      ),
       home: Scaffold(
         body: Builder(
           builder: (ctx) {
@@ -28,13 +33,23 @@ Widget _host(void Function(BuildContext) onContext,
 
 void main() {
   group('pulsRoute', () {
+    testWidgets('system preference disables navigation without an app override',
+        (tester) async {
+      late BuildContext ctx;
+      await tester.pumpWidget(_host((c) => ctx = c, systemReduceMotion: true));
+      final route = pulsRoute<void>(ctx, builder: (_) => const Text('next'))
+          as TransitionRoute<void>;
+      expect(route.transitionDuration, Duration.zero);
+      expect(route.reverseTransitionDuration, Duration.zero);
+    });
+
     testWidgets('uses an animated transition under normal motion',
         (tester) async {
       late BuildContext ctx;
       await tester.pumpWidget(_host((c) => ctx = c));
       final route = pulsRoute<void>(ctx, builder: (_) => const Text('next'))
           as TransitionRoute<void>;
-      expect(route.transitionDuration, const Duration(milliseconds: 320));
+      expect(route.transitionDuration, const Duration(milliseconds: 280));
     });
 
     testWidgets('collapses the transition to zero under reduce-motion',
