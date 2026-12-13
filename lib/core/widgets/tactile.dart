@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../motion.dart';
 
@@ -18,7 +19,7 @@ class Tactile extends StatefulWidget {
     required this.child,
     required this.onTap,
     this.behavior = HitTestBehavior.deferToChild,
-    this.pressedScale = 0.95,
+    this.pressedScale = 0.98,
     this.hoverScale = 1.0,
     this.cursor = SystemMouseCursors.click,
     super.key,
@@ -49,6 +50,18 @@ class Tactile extends StatefulWidget {
 class _TactileState extends State<Tactile> {
   bool _pressed = false;
   bool _hovered = false;
+  bool _focused = false;
+
+  void _activate() => widget.onTap?.call();
+
+  @override
+  void didUpdateWidget(covariant Tactile oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.onTap == null) {
+      _pressed = false;
+      _hovered = false;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -65,17 +78,53 @@ class _TactileState extends State<Tactile> {
       cursor: enabled ? widget.cursor : MouseCursor.defer,
       onEnter: hoverable ? (_) => setState(() => _hovered = true) : null,
       onExit: hoverable ? (_) => setState(() => _hovered = false) : null,
-      child: GestureDetector(
-        behavior: widget.behavior,
-        onTapDown: enabled ? (_) => setState(() => _pressed = true) : null,
-        onTapUp: enabled ? (_) => setState(() => _pressed = false) : null,
-        onTapCancel: enabled ? () => setState(() => _pressed = false) : null,
-        onTap: widget.onTap,
-        child: AnimatedScale(
-          scale: scale,
-          duration: reduce ? Duration.zero : const Duration(milliseconds: 120),
-          curve: Curves.easeOutCubic,
-          child: widget.child,
+      child: Semantics(
+        container: true,
+        button: true,
+        enabled: enabled,
+        onTap: enabled ? _activate : null,
+        child: FocusableActionDetector(
+          enabled: enabled,
+          onShowFocusHighlight: (focused) => setState(() => _focused = focused),
+          shortcuts: const {
+            SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+            SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+          },
+          actions: {
+            ActivateIntent: CallbackAction<ActivateIntent>(
+              onInvoke: (_) {
+                if (enabled) _activate();
+                return null;
+              },
+            ),
+          },
+          child: GestureDetector(
+            excludeFromSemantics: true,
+            behavior: widget.behavior,
+            onTapDown: enabled ? (_) => setState(() => _pressed = true) : null,
+            onTapUp: enabled ? (_) => setState(() => _pressed = false) : null,
+            onTapCancel:
+                enabled ? () => setState(() => _pressed = false) : null,
+            onTap: widget.onTap,
+            child: AnimatedScale(
+              scale: scale,
+              duration: context.motionDuration(PulsDurations.press),
+              curve: PulsCurves.easeOutMagical,
+              child: DecoratedBox(
+                position: DecorationPosition.foreground,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: _focused && enabled
+                        ? Theme.of(context).colorScheme.primary
+                        : Colors.transparent,
+                    width: 2,
+                  ),
+                ),
+                child: widget.child,
+              ),
+            ),
+          ),
         ),
       ),
     );

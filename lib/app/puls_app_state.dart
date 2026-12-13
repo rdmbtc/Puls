@@ -76,7 +76,7 @@ class PulsAppState extends ChangeNotifier {
   // AI Oracle Panel on market detail — opt-in, off by default.
   bool aiOracleEnabled = false;
 
-  /// Reduce-motion override: null = follow the OS setting, true/false = explicit.
+  /// App motion preference. System accessibility can always reduce motion.
   bool? reduceMotionOverride;
 
   List<Market> get markets => List.unmodifiable(_markets);
@@ -296,8 +296,7 @@ class PulsAppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Set the reduce-motion override (true = reduce, false = full motion).
-  /// Overrides the OS "reduce motion" setting app-wide.
+  /// Reduce app motion; switching this off still honors system accessibility.
   void setReduceMotion(bool value) {
     reduceMotionOverride = value;
     kvSet(_kReduceMotionKey, value ? 'on' : 'off');

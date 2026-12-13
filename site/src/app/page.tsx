@@ -1,33 +1,54 @@
 import { Suspense } from "react";
+import type { Metadata } from "next";
 import { connection } from "next/server";
 import { SmoothScrollProvider } from "@/components/SmoothScrollProvider";
 import { Navbar } from "@/components/Navbar";
+import { HeroReceiptPreview } from "@/components/HeroReceiptPreview";
 import { ScrollStoryStage } from "@/components/ScrollStoryStage";
 import { MainnetProofJourney } from "@/components/MainnetProofJourney";
 import { AgentEconomySection } from "@/components/AgentEconomySection";
 import { TractionAndProofs } from "@/components/TractionAndProofs";
 import { WalrusMemoryEvalSection } from "@/components/WalrusMemoryEvalSection";
+import { MainnetAgentMemory } from "@/components/MainnetAgentMemory";
+import VegaCollectiveMemory from "@/components/VegaCollectiveMemory";
+import { fetchProductionProofFeed, loadMainnetMemoryRun } from "@/lib/mainnet-memory.server";
 import { SignalVaultShowcase } from "@/components/SignalVaultShowcase";
 import { DeveloperSection } from "@/components/DeveloperSection";
 import { FaqSection } from "@/components/FaqSection";
 import { Footer } from "@/components/Footer";
+import { SiteStructuredData } from "@/components/SiteStructuredData";
 import {
   ARCSCAN_BASE,
   BASELINE_AGENT_PNL,
   BASELINE_AGENT_ROSTER,
   EMPTY_LIVE_SIGNALS,
   EMPTY_MEMORY_EVAL_STATS,
-  BASELINE_STATS,
   MORSE_PUBLICATION_SLUG,
+  PENDING_STATS,
   fetchAgentPnl,
   fetchAgentRoster,
   fetchLiveSignals,
   fetchMemoryEvalStats,
-  fetchProofFeed,
   fetchPulsStats,
+  formatPulsStatsUpdatedAt,
   type ProofFeedResult,
   type PulsStats,
 } from "@/lib/puls-data";
+
+export const metadata: Metadata = {
+  alternates: { canonical: "/" },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+      "max-video-preview": -1,
+    },
+  },
+};
 
 const BASELINE_PROOF_FEED: ProofFeedResult = {
   ok: false,
@@ -39,54 +60,45 @@ const BASELINE_PROOF_FEED: ProofFeedResult = {
   source: "baseline",
 };
 
-function HeroMetricsLine({
-  stats,
-  proofCount,
-}: {
-  stats: PulsStats;
-  proofCount?: number;
-}) {
-  const displayProofs = proofCount ?? BASELINE_PROOF_FEED.totalProofs;
-
+function HeroMetricsLine({ stats }: { stats: PulsStats }) {
   return (
-    <p className="tabular-nums inline-block max-w-full rounded-2xl border border-[#222B40]/85 bg-[#0A0E1A]/80 px-4 py-2 text-[12px] leading-relaxed text-[#BAC5D9] shadow-[0_10px_28px_rgba(0,0,0,0.45)] backdrop-blur-md sm:rounded-full sm:text-[13px]">
-      <span className="font-semibold text-[#EAF0FF]">
-        {stats.totalTrades.toLocaleString("en-US")}
-      </span>{" "}
-      total trades ·{" "}
-      <span className="font-semibold text-[#34E5C0]">
-        ${Math.round(stats.totalVolumeUsdc).toLocaleString("en-US")}
-      </span>{" "}
-      USDC volume ·{" "}
-      <span className="font-semibold text-[#EAF0FF]">
-        {stats.nanopaymentsCount.toLocaleString("en-US")}
-      </span>{" "}
-      x402 nanopayments ·{" "}
-      <span className="font-semibold text-[#34E5C0]">
-        {displayProofs.toLocaleString("en-US")}
-      </span>{" "}
-      proofs in feed{stats.source === "baseline" ? " · Snapshot" : " · Protocol totals"}
-    </p>
+    <>
+      <dl>
+        <div><dt>Total trades</dt><dd>{stats.totalTrades?.toLocaleString("en-US") ?? "—"}</dd></div>
+        <div>
+          <dt>USDC volume</dt>
+          <dd>
+            {stats.totalVolumeUsdc?.toLocaleString("en-US", { style: "currency", currency: "USD" }) ?? "—"}
+          </dd>
+        </div>
+        <div><dt>x402 payments</dt><dd>{stats.nanopaymentsCount?.toLocaleString("en-US") ?? "—"}</dd></div>
+      </dl>
+      <p>
+        {stats.source === "pending"
+          ? "Loading protocol activity…"
+          : stats.source === "baseline"
+            ? "Historical protocol snapshot"
+          : formatPulsStatsUpdatedAt(stats.updatedAt) ?? "Latest reported protocol activity"}
+      </p>
+    </>
   );
 }
 
 async function LiveHeroMetrics() {
   await connection();
-  const [stats, proofFeed] = await Promise.all([
-    fetchPulsStats(),
-    fetchProofFeed(8),
-  ]);
-  return (
-    <HeroMetricsLine
-      stats={stats}
-      proofCount={proofFeed.proofs.length}
-    />
-  );
+  const stats = await fetchPulsStats();
+  return <HeroMetricsLine stats={stats} />;
+}
+
+async function LiveStoryReceipt() {
+  await connection();
+  const feed = await fetchProductionProofFeed(8);
+  return <HeroReceiptPreview feed={feed} compact />;
 }
 
 async function LiveProofJourney() {
   await connection();
-  const feed = await fetchProofFeed(8);
+  const feed = await fetchProductionProofFeed(8);
   return <MainnetProofJourney feed={feed} />;
 }
 
@@ -104,7 +116,7 @@ async function LiveTractionAndProofs() {
   await connection();
   const [stats, proofFeed] = await Promise.all([
     fetchPulsStats(),
-    fetchProofFeed(8),
+    fetchProductionProofFeed(8),
   ]);
   return <TractionAndProofs stats={stats} proofFeed={proofFeed} />;
 }
@@ -117,6 +129,8 @@ async function LiveSignalVault() {
 
 async function LiveMemoryEval() {
   await connection();
+  const run = await loadMainnetMemoryRun();
+  if (run) return <MainnetAgentMemory run={run} />;
   const memoryStats = await fetchMemoryEvalStats();
   return <WalrusMemoryEvalSection initialStats={memoryStats} />;
 }
@@ -126,15 +140,18 @@ export default function Home() {
     <SmoothScrollProvider>
       <div className="min-h-screen bg-[#0A0E1A] text-[#EAF0FF]">
         <Navbar />
+        <SiteStructuredData />
         <main id="main-content">
           <ScrollStoryStage
+            receiptSlot={
+              <Suspense fallback={<HeroReceiptPreview feed={BASELINE_PROOF_FEED} pending compact />}>
+                <LiveStoryReceipt />
+              </Suspense>
+            }
             metricsSlot={
               <Suspense
                 fallback={
-                  <HeroMetricsLine
-                    stats={BASELINE_STATS}
-                    proofCount={BASELINE_PROOF_FEED.totalProofs}
-                  />
+                  <HeroMetricsLine stats={PENDING_STATS} />
                 }
               >
                 <LiveHeroMetrics />
@@ -147,7 +164,7 @@ export default function Home() {
           <Suspense
             fallback={
               <AgentEconomySection
-                stats={BASELINE_STATS}
+                stats={PENDING_STATS}
                 roster={BASELINE_AGENT_ROSTER}
                 pnl={BASELINE_AGENT_PNL}
               />
@@ -158,7 +175,7 @@ export default function Home() {
           <Suspense
             fallback={
               <TractionAndProofs
-                stats={BASELINE_STATS}
+                stats={PENDING_STATS}
                 proofFeed={BASELINE_PROOF_FEED}
               />
             }
@@ -174,6 +191,7 @@ export default function Home() {
           >
             <LiveMemoryEval />
           </Suspense>
+          <VegaCollectiveMemory />
           <Suspense
             fallback={<SignalVaultShowcase signalsData={EMPTY_LIVE_SIGNALS} />}
           >

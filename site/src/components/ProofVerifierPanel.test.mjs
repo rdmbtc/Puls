@@ -28,7 +28,7 @@ function harness(options = {}) {
   const proofs = ["a", "b"].map((id) => ({
     id, blobId: `blob-${id}`, actor: `Agent ${id}`, marketId: id, marketSlug: id,
     sha256Hash: `hash-${id}`, side: "YES", amountUsdc: "1", timestamp: id,
-    txHash: "", anchorTxHash: `anchor-${id}`, walrusViewUrl: `/blob-${id}`,
+    txHash: "", anchorTxHash: options.missingTx ? null : `anchor-${id}`, walrusViewUrl: `/blob-${id}`,
   }));
   const jsx = (type, props) => ({ type, props: props ?? {} });
   const dependencies = {
@@ -78,9 +78,13 @@ function harness(options = {}) {
         arcCalls.push({ marketId, registry, context });
         if (pendingRestore && hash === "hash-a") return pendingRestore.promise;
         if (marketId === "b") return unavailable;
-        return hash === "tampered" ? { status: "not_anchored", anchored: false } : anchored;
+        return hash === "tampered" || options.notAnchored ? { status: "not_anchored", anchored: false } : anchored;
       },
-      checkArcTransactionConfirmed: async () => ({ status: "confirmed", receiptStatus: "0x1" }),
+      checkArcTransactionConfirmed: async (transactionHash) => {
+        if (!transactionHash) return { status: "not_recorded", error: "No Arc anchor transaction recorded" };
+        if (options.transactionRpcUnavailable) return { status: "unavailable", error: "Arc receipt RPC unavailable" };
+        return { status: "confirmed", receiptStatus: "0x1" };
+      },
       isArcProofConfirmed: (matched, registry, transaction) => matched === true && registry?.anchored === true && transaction?.receiptStatus === "0x1",
     },
   };
@@ -173,9 +177,40 @@ test("verification passes the receipt chain to Arc checks", async () => {
 test("missing Arc network keeps a local hash match independent and unconfirmed", async () => {
   const app = harness({ unknownNetwork: true });
   await verifyRow(app, 0);
-  assert.match(text(app.render()), /HASH MATCH/);
-  assert.doesNotMatch(text(app.render()), /Arc confirmed/);
+  const result = text(app.render());
+  assert.match(result, /HASH MATCH/);
+  assert.match(result, /Network or registry missing/);
+  assert.match(result, /Not confirmed · Arc network or registry not recorded/);
+  assert.doesNotMatch(result, /Arc confirmed|Confirmed on chain|RPC unavailable/);
   assert.equal(app.arcCalls.length, 0);
+});
+
+test("an anchor found without a recorded transaction is distinct from an RPC outage", async () => {
+  const app = harness({ missingTx: true });
+  await verifyRow(app, 0);
+  const result = text(app.render());
+  assert.match(result, /SHA-256 matches/);
+  assert.match(result, /Anchor found · tx not recorded/);
+  assert.match(result, /Not confirmed · anchor transaction not recorded in the feed/);
+  assert.doesNotMatch(result, /RPC unavailable|Arc confirmed|Confirmed on chain/);
+});
+
+test("a missing transaction does not imply that an unanchored hash was found", async () => {
+  const app = harness({ missingTx: true, notAnchored: true });
+  await verifyRow(app, 0);
+  const result = text(app.render());
+  assert.match(result, /SHA-256 matches/);
+  assert.match(result, /Not confirmed/);
+  assert.doesNotMatch(result, /Anchor found|RPC unavailable|Arc confirmed|Confirmed on chain/);
+});
+
+test("a receipt RPC failure stays unavailable even when the registry anchor exists", async () => {
+  const app = harness({ transactionRpcUnavailable: true });
+  await verifyRow(app, 0);
+  const result = text(app.render());
+  assert.match(result, /SHA-256 matches/);
+  assert.match(result, /RPC unavailable/);
+  assert.doesNotMatch(result, /Anchor found|Arc confirmed|Confirmed on chain/);
 });
 
 test("a shared receipt absent from the current feed is reported explicitly", () => {

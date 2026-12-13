@@ -248,21 +248,40 @@ async function withServerSwr<T>(
 }
 
 export interface PulsStats {
-  totalTrades: number;
-  totalVolumeUsdc: number;
-  nanopaymentsCount: number;
-  nanopaymentsVolumeUsdc: number;
-  marketsLive: number;
-  marketsResolved: number;
-  agentTrades: number;
-  humanTrades: number;
-  usersOnboarded: number;
+  totalTrades?: number;
+  totalVolumeUsdc?: number;
+  nanopaymentsCount?: number;
+  nanopaymentsVolumeUsdc?: number;
+  marketsLive?: number;
+  marketsResolved?: number;
+  agentTrades?: number;
+  humanTrades?: number;
+  usersOnboarded?: number;
   signalsPublished?: number;
   signalsUnlocked?: number;
   journalPosts?: number;
   totalProofs?: number;
   agentsCount?: number;
-  source: "live" | "baseline";
+  updatedAt?: string;
+  source: "live" | "baseline" | "pending";
+}
+
+const statsTimestamp = new Intl.DateTimeFormat("en-US", {
+  year: "numeric",
+  month: "short",
+  day: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+  timeZone: "UTC",
+  timeZoneName: "short",
+});
+
+export function formatPulsStatsUpdatedAt(updatedAt?: string): string | undefined {
+  if (!updatedAt) return undefined;
+  const instant = new Date(updatedAt);
+  return Number.isFinite(instant.valueOf())
+    ? `Updated ${statsTimestamp.format(instant)}`
+    : undefined;
 }
 
 export interface WalrusProofItem extends ProofNetworkMetadata {
@@ -368,6 +387,8 @@ export const BASELINE_STATS: PulsStats = {
   agentsCount: 8,
   source: "baseline",
 };
+
+export const PENDING_STATS: PulsStats = { source: "pending" };
 
 export const BASELINE_PROOFS: WalrusProofItem[] = [
   {
@@ -864,15 +885,15 @@ export const BASELINE_LIVE_SIGNALS: LiveSignalsData = {
   source: "baseline",
 };
 
-function num(val: unknown, fallback: number): number {
-  const n = Number(val);
-  return Number.isFinite(n) && n > 0 ? n : fallback;
-}
-
-function optionalNum(val: unknown): number | undefined {
-  if (val === undefined || val === null || val === "") return undefined;
-  const n = Number(val);
-  return Number.isFinite(n) && n > 0 ? n : undefined;
+function readStat(...aliases: unknown[]): number | undefined {
+  for (const value of aliases) {
+    if (typeof value !== "number" && (typeof value !== "string" || !value.trim())) {
+      continue;
+    }
+    const metric = Number(value);
+    if (Number.isFinite(metric) && metric >= 0) return metric;
+  }
+  return undefined;
 }
 
 function numNonNeg(val: unknown, fallback = 0): number {
@@ -968,64 +989,37 @@ export const fetchPulsStats = withRequestCache(
           signal: AbortSignal.timeout(3500),
         });
         if (!res.ok) return BASELINE_STATS;
-        const data = (await res.json()) as Record<string, unknown>;
+        const data = await res.json() as Record<string, unknown> | null;
+        if (!data || typeof data !== "object" || Array.isArray(data)) return BASELINE_STATS;
         const nano =
           typeof data.nanopayments === "object" && data.nanopayments !== null
             ? (data.nanopayments as Record<string, unknown>)
             : undefined;
 
-        return {
-          totalTrades: num(
-            data.totalTrades ??
-              data.trades ??
-              data.totalTradesOnChain ??
-              data.total_trades,
-            BASELINE_STATS.totalTrades
-          ),
-          totalVolumeUsdc: num(
-            data.totalVolumeUsdc ?? data.volumeUsdc ?? data.volume,
-            BASELINE_STATS.totalVolumeUsdc
-          ),
-          nanopaymentsCount: num(
-            data.nanopaymentsCount ??
-              nano?.count ??
-              data.nanopayments ??
-              data.x402Count,
-            BASELINE_STATS.nanopaymentsCount
-          ),
-          nanopaymentsVolumeUsdc: num(
-            data.nanopaymentsVolumeUsdc ??
-              nano?.volumeUsdc ??
-              data.x402VolumeUsdc,
-            BASELINE_STATS.nanopaymentsVolumeUsdc
-          ),
-          marketsLive: num(
-            data.marketsDeployed ??
-              data.marketsLive ??
-              data.totalMarkets ??
-              data.markets,
-            BASELINE_STATS.marketsLive
-          ),
-          marketsResolved: num(
-            data.marketsResolved ?? data.resolvedMarkets,
-            BASELINE_STATS.marketsResolved
-          ),
-          agentTrades: num(
-            data.agentTrades ?? data.aiTrades,
-            BASELINE_STATS.agentTrades
-          ),
-          humanTrades: num(data.humanTrades, BASELINE_STATS.humanTrades),
-          usersOnboarded: num(
-            data.usersOnboarded ?? data.users,
-            BASELINE_STATS.usersOnboarded
-          ),
-          signalsPublished: optionalNum(data.signalsPublished ?? data.signals),
-          signalsUnlocked: optionalNum(data.signalsUnlocked),
-          journalPosts: optionalNum(data.journalPosts ?? data.blogPosts),
-          totalProofs: optionalNum(data.totalProofs),
-          agentsCount: num(data.agents, BASELINE_STATS.agentsCount ?? 8),
-          source: "live",
+        const metrics = {
+          // The API's activity count and volume exclude seed trades.
+          totalTrades: readStat(data.trades, data.totalTrades, data.totalTradesOnChain, data.total_trades),
+          totalVolumeUsdc: readStat(data.volumeUsdc, data.totalVolumeUsdc, data.volume),
+          nanopaymentsCount: readStat(data.nanopaymentsCount, nano?.count, data.nanopayments, data.x402Count),
+          nanopaymentsVolumeUsdc: readStat(data.nanopaymentsVolumeUsdc, nano?.volumeUsdc, data.x402VolumeUsdc),
+          marketsLive: readStat(data.marketsDeployed, data.marketsLive, data.totalMarkets, data.markets),
+          marketsResolved: readStat(data.marketsResolved, data.resolvedMarkets),
+          agentTrades: readStat(data.agentTrades, data.aiTrades),
+          humanTrades: readStat(data.humanTrades),
+          usersOnboarded: readStat(data.usersOnboarded, data.users),
+          signalsPublished: readStat(data.signalsPublished, data.signals),
+          signalsUnlocked: readStat(data.signalsUnlocked),
+          journalPosts: readStat(data.journalPosts, data.blogPosts),
+          totalProofs: readStat(data.totalProofs),
+          agentsCount: readStat(data.agents),
         };
+        const updatedAt =
+          typeof data.updatedAt === "string" && Number.isFinite(Date.parse(data.updatedAt))
+            ? data.updatedAt
+            : undefined;
+        return Object.values(metrics).some((metric) => metric !== undefined)
+          ? { ...metrics, updatedAt, source: "live" }
+          : BASELINE_STATS;
       } catch {
         return BASELINE_STATS;
       }
@@ -1661,7 +1655,8 @@ export const EMPTY_MEMORY_EVAL_STATS: MemoryEvalStatsResult = {
 
 export function mapMemoryEvalRecord(raw: MemoryAbEvalRecord | null): MemoryAbEvalRecord | null {
   if (!raw || typeof raw !== "object") return null;
-  if (!raw.evalProof) return { ...raw, evalProof: null };
+  // An unanchored evaluation cannot establish a Mainnet memory receipt.
+  if (!raw.evalProof) return null;
   const proof = {
     ...raw.evalProof,
     arcChainId: raw.evalProof.arcChainId ?? raw.evalProof.anchor?.chainId,

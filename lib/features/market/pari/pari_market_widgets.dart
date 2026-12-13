@@ -4,8 +4,9 @@ import '../../../core/theme/app_theme.dart';
 import '../../../data/pari/pari_models.dart';
 import '../../../core/widgets/market_cover_image.dart';
 
-/// Locale-independent date copy for market deadlines, in the device time zone.
+/// Use the same clock for a market's deadline, price snapshot and list entry.
 String pariDeadlineLabel(DateTime date) {
+  final utc = date.toUtc();
   const months = [
     'Jan',
     'Feb',
@@ -20,10 +21,40 @@ String pariDeadlineLabel(DateTime date) {
     'Nov',
     'Dec',
   ];
-  final local = date.toLocal();
-  final hour = local.hour.toString().padLeft(2, '0');
-  final minute = local.minute.toString().padLeft(2, '0');
-  return '${months[local.month - 1]} ${local.day}, ${local.year} · $hour:$minute';
+  final hour = utc.hour.toString().padLeft(2, '0');
+  final minute = utc.minute.toString().padLeft(2, '0');
+  final second =
+      utc.second == 0 ? '' : ':${utc.second.toString().padLeft(2, '0')}';
+  return '${months[utc.month - 1]} ${utc.day}, ${utc.year} · '
+      '$hour:$minute$second UTC';
+}
+
+final _coinbaseSpotQuestion = RegExp(
+    r'^Will Coinbase (BTC|ETH|SOL)/USD spot exceed \$([0-9]+(?:\.[0-9]+)?) at (\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z)\?(?: Resolve from first Coinbase spot at/after deadline\.)?$');
+
+RegExpMatch? _coinbaseQuestion(String question) {
+  final match = _coinbaseSpotQuestion.firstMatch(question);
+  if (match == null) return null;
+  final parsed = DateTime.tryParse(match[3]!);
+  if (parsed == null ||
+      parsed.toIso8601String().substring(0, 19) != match[3]!.substring(0, 19)) {
+    return null;
+  }
+  return match;
+}
+
+/// Shorten only the known generated Coinbase question. The source wording stays
+/// available in Resolution rules; arbitrary market questions remain untouched.
+String pariQuestionLabel(String question) {
+  final match = _coinbaseQuestion(question);
+  if (match == null) return question;
+  const assetNames = {'BTC': 'Bitcoin', 'ETH': 'Ethereum', 'SOL': 'Solana'};
+  final asset = assetNames[match[1]] ?? '${match[1]}/USD';
+  final amount = match[2]!.split('.');
+  final whole = amount.first.replaceAllMapped(
+      RegExp(r'(\d)(?=(\d{3})+$)'), (match) => '${match[1]},');
+  final fraction = amount.length > 1 ? '.${amount[1]}' : '';
+  return 'Will $asset exceed \$$whole$fraction?';
 }
 
 /// Preserve the API amount exactly while keeping at least two display decimals.
@@ -38,6 +69,42 @@ String _amountLabel(String value) {
 double _displayPool(String value) {
   final parsed = double.tryParse(value);
   return parsed != null && parsed.isFinite && parsed > 0 ? parsed : 0;
+}
+
+/// Consistent compact identity for a market in the rail, picker and overview.
+class PariMarketThumbnail extends StatelessWidget {
+  const PariMarketThumbnail({
+    super.key,
+    required this.market,
+    required this.size,
+  });
+
+  final PariMarket market;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final isBitcoin = RegExp(r'\b(?:bitcoin|btc)\b', caseSensitive: false)
+        .hasMatch('${market.category} ${market.question}');
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(size * .2),
+      child: isBitcoin && market.imageUrl.isEmpty
+          ? Container(
+              width: size,
+              height: size,
+              color: const Color(0xFFF7931A).withValues(alpha: .12),
+              child: Icon(Icons.currency_bitcoin_rounded,
+                  size: size * .5, color: const Color(0xFFF7931A)),
+            )
+          : MarketCoverImage(
+              url: market.imageUrl,
+              question: market.question,
+              category: market.category,
+              width: size,
+              height: size,
+            ),
+    );
+  }
 }
 
 /// The information side of a market. Transaction controls live in the ticket.
@@ -72,98 +139,102 @@ class PariMarketOverview extends StatelessWidget {
 
     return LayoutBuilder(builder: (context, constraints) {
       final compact = constraints.maxWidth < 480;
+      final match = _coinbaseQuestion(market.question);
+      final quotedAt = match == null ? null : DateTime.tryParse(match[3]!);
+      final coinbase = quotedAt == null ? null : match;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Wrap(
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              Text('Market #${market.id}',
-                  style: TextStyle(
-                      color: t.textMuted,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500)),
-              Icon(Icons.chevron_right_rounded, size: 15, color: t.textSubtle),
-              Text('Prediction market',
-                  style: TextStyle(color: t.textSubtle, fontSize: 12)),
-            ],
-          ),
-          const SizedBox(height: 24),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(12),
-            child: MarketCoverImage(
-              url: market.imageUrl,
-              question: market.question,
-              category: market.category,
-              width: double.infinity,
-              height: compact ? 140 : 180,
+          Row(children: [
+            PariMarketThumbnail(market: market, size: compact ? 64 : 72),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        Text('Market #${market.id}',
+                            style: TextStyle(
+                                color: t.textMuted,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w500)),
+                        Icon(Icons.chevron_right_rounded,
+                            size: 14, color: t.textSubtle),
+                        Text(
+                            market.category.isEmpty
+                                ? (coinbase == null
+                                    ? 'Prediction market'
+                                    : 'Crypto')
+                                : market.category,
+                            style: TextStyle(color: t.textMuted, fontSize: 12)),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                        coinbase == null
+                            ? 'USDC prediction market'
+                            : 'Coinbase · ${coinbase[1]}/USD',
+                        style: TextStyle(
+                            color: t.text,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600)),
+                  ]),
             ),
-          ),
-          const SizedBox(height: 20),
-          Row(
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: t.surfaceRaised.withValues(alpha: 0.65),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: t.border),
-                ),
-                child:
-                    Icon(Icons.insights_rounded, color: t.textMuted, size: 22),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  isTestnet ? 'Arc Testnet · test USDC' : 'Arc Mainnet · USDC',
-                  style: TextStyle(
-                      color: t.textMuted,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
+          ]),
+          SizedBox(height: compact ? 18 : 24),
           Text(
-            market.question,
+            pariQuestionLabel(market.question),
+            key: const ValueKey('pari-market-heading'),
             style: TextStyle(
-              fontFamily: PulsColors.fontSans,
+              fontFamily: 'Geist',
               color: t.text,
               fontSize: compact ? 24 : 30,
-              height: 1.25,
-              letterSpacing: -0.8,
+              height: 1.2,
+              letterSpacing: -0.6,
               fontWeight: FontWeight.w600,
             ),
           ),
           const SizedBox(height: 16),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            decoration: BoxDecoration(
-              color: statusColor.withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(6),
-            ),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Container(
-                  width: 5,
-                  height: 5,
-                  decoration: BoxDecoration(
-                      color: statusColor, shape: BoxShape.circle)),
-              const SizedBox(width: 7),
-              Text(status,
-                  style: TextStyle(
-                      color: statusColor,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600)),
-            ]),
+          Wrap(
+            spacing: 16,
+            runSpacing: 10,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                Container(
+                    width: 6,
+                    height: 6,
+                    decoration: BoxDecoration(
+                        color: statusColor, shape: BoxShape.circle)),
+                const SizedBox(width: 8),
+                Flexible(
+                    child: Text(status,
+                        style: TextStyle(
+                            color: statusColor,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600))),
+              ]),
+              Text(
+                isTestnet ? 'Arc Testnet · test USDC' : 'Arc Mainnet · USDC',
+                style: TextStyle(color: t.textMuted, fontSize: 13),
+              ),
+              Text(
+                quotedAt == null
+                    ? '${isOpen ? 'Betting closes' : 'Betting closed'} '
+                        '${pariDeadlineLabel(market.deadline)}'
+                    : 'Price check · ${pariDeadlineLabel(quotedAt)}',
+                style: TextStyle(color: t.textMuted, fontSize: 12),
+              ),
+            ],
           ),
-          const SizedBox(height: 24),
+          SizedBox(height: compact ? 18 : 24),
           pools,
           if (afterPools != null) ...[
-            const SizedBox(height: 24),
+            const SizedBox(height: 12),
             afterPools!,
           ],
           const SizedBox(height: 26),
@@ -172,14 +243,44 @@ class PariMarketOverview extends StatelessWidget {
             padding: const EdgeInsets.symmetric(vertical: 22),
             child: Divider(height: 1, color: t.border),
           ),
-          _MarketMetrics(market: market),
+          _MarketMetrics(market: market, isOpen: isOpen),
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 22),
             child: Divider(height: 1, color: t.border),
           ),
+          if (pariQuestionLabel(market.question) != market.question) ...[
+            ExpansionTile(
+              key: const ValueKey('pari-resolution-rules'),
+              tilePadding: EdgeInsets.zero,
+              childrenPadding: const EdgeInsets.only(bottom: 18),
+              expandedCrossAxisAlignment: CrossAxisAlignment.start,
+              shape: const Border(),
+              collapsedShape: const Border(),
+              iconColor: t.textMuted,
+              collapsedIconColor: t.textMuted,
+              title: Text('Resolution rules',
+                  style: TextStyle(
+                      color: t.text,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600)),
+              children: [
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: SelectableText(market.question,
+                      key: const ValueKey('pari-original-question'),
+                      style: TextStyle(
+                          color: t.textMuted, fontSize: 12, height: 1.7)),
+                ),
+              ],
+            ),
+            Padding(
+              padding: const EdgeInsets.only(top: 8, bottom: 22),
+              child: Divider(height: 1, color: t.border),
+            ),
+          ],
           Text('How this market works',
               style: TextStyle(
-                  color: t.text, fontSize: 13, fontWeight: FontWeight.w600)),
+                  color: t.text, fontSize: 15, fontWeight: FontWeight.w600)),
           const SizedBox(height: 14),
           const _ExplanationRow(
             icon: Icons.hub_outlined,
@@ -220,12 +321,12 @@ class _PoolBreakdown extends StatelessWidget {
         Expanded(
             child: Text('Pool breakdown',
                 style: TextStyle(
-                    color: t.text, fontSize: 13, fontWeight: FontWeight.w600))),
+                    color: t.text, fontSize: 15, fontWeight: FontWeight.w600))),
         const SizedBox(width: 12),
         Flexible(
             child: Text(hasStakes ? 'Share of stakes' : 'No stakes yet',
                 textAlign: TextAlign.end,
-                style: TextStyle(color: t.textMuted, fontSize: 11))),
+                style: TextStyle(color: t.textMuted, fontSize: 13))),
       ]),
       const SizedBox(height: 13),
       Semantics(
@@ -311,14 +412,14 @@ class _PoolLegend extends StatelessWidget {
               ? side
               : '$side · ${percentage!.toStringAsFixed(1)}%',
           style: TextStyle(
-              color: color, fontSize: 11, fontWeight: FontWeight.w600),
+              color: color, fontSize: 13, fontWeight: FontWeight.w600),
         ),
         const SizedBox(height: 5),
         Text('$amount USDC',
             textAlign: alignEnd ? TextAlign.right : TextAlign.left,
             style: TextStyle(
                 color: t.textMuted,
-                fontSize: 12,
+                fontSize: 13,
                 fontFeatures: PulsColors.tabularFigures)),
       ],
     );
@@ -326,8 +427,9 @@ class _PoolLegend extends StatelessWidget {
 }
 
 class _MarketMetrics extends StatelessWidget {
-  const _MarketMetrics({required this.market});
+  const _MarketMetrics({required this.market, required this.isOpen});
   final PariMarket market;
+  final bool isOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -343,7 +445,8 @@ class _MarketMetrics extends StatelessWidget {
                 ? 'No fee'
                 : '${(market.feeBps / 100).toStringAsFixed(2)}%'),
         _Metric(
-            label: 'Betting closes', value: pariDeadlineLabel(market.deadline)),
+            label: isOpen ? 'Betting closes' : 'Betting closed',
+            value: pariDeadlineLabel(market.deadline)),
       ];
       if (compact) {
         return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -375,12 +478,12 @@ class _Metric extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.puls;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(label, style: TextStyle(color: t.textMuted, fontSize: 11)),
+      Text(label, style: TextStyle(color: t.textMuted, fontSize: 13)),
       const SizedBox(height: 7),
       Text(value,
           style: TextStyle(
               color: t.text,
-              fontSize: 12,
+              fontSize: 14,
               height: 1.5,
               fontWeight: FontWeight.w500,
               fontFeatures: PulsColors.tabularFigures)),
@@ -404,7 +507,7 @@ class _ExplanationRow extends StatelessWidget {
       const SizedBox(width: 10),
       Expanded(
         child: Text(text,
-            style: TextStyle(color: t.textMuted, fontSize: 12, height: 1.6)),
+            style: TextStyle(color: t.textMuted, fontSize: 13, height: 1.6)),
       ),
     ]);
   }

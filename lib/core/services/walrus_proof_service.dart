@@ -23,6 +23,7 @@ class WalrusProofRecord {
     this.suiExplorerUrl,
     this.walrusNetwork,
     this.arcChainId,
+    this.registryAddress,
     this.question,
     this.timestamp,
   });
@@ -43,6 +44,7 @@ class WalrusProofRecord {
   final String? suiExplorerUrl;
   final String? walrusNetwork;
   final int? arcChainId;
+  final String? registryAddress;
   final String? question;
   final int? timestamp;
 
@@ -61,7 +63,7 @@ class WalrusProofRecord {
     final tx = anchorTxHash ?? betTxHash;
     if (tx == null || tx.isEmpty) return null;
     final base = switch (arcChainId) {
-      5042 => 'https://arcscan.app',
+      5042 => 'https://explorer.arc.io',
       5042002 => 'https://testnet.arcscan.app',
       _ => null,
     };
@@ -156,6 +158,7 @@ class WalrusProofRecord {
         suiExplorerUrl: suiExplorerUrl,
         walrusNetwork: walrusNetwork,
         arcChainId: arcChainId,
+        registryAddress: registryAddress,
         question: question,
         timestamp: timestamp,
       );
@@ -201,6 +204,7 @@ class WalrusProofRecord {
               _ => defaultArcChainId,
             },
       question: json['question']?.toString(),
+      registryAddress: json['registryAddress']?.toString(),
       timestamp: int.tryParse((json['timestamp'] ?? '').toString()),
     );
   }
@@ -307,7 +311,7 @@ class WalrusProofService {
     if (explorer?.scheme != 'https') return null;
     return switch (explorer?.host) {
       'testnet.arcscan.app' => 5042002,
-      'arcscan.app' => 5042,
+      'arcscan.app' || 'explorer.arc.io' => 5042,
       _ => null,
     };
   }
@@ -358,13 +362,13 @@ class WalrusProofService {
   static Future<Map<String, dynamic>> fetchRecentProofs(
       {http.Client? client}) async {
     final requestClient = client ?? http.Client();
+    final mainnetRunFuture = _fetchMainnetRunProofs(requestClient);
     try {
       final uri = Uri.parse('$backendUrl/api/proofs/recent');
       final res =
           await requestClient.get(uri).timeout(const Duration(seconds: 6));
-      if (res.statusCode != 200) return const {};
-      final body = jsonDecode(res.body);
-      if (body is! Map) return const {};
+      final decoded = res.statusCode == 200 ? jsonDecode(res.body) : null;
+      final body = decoded is Map ? decoded : <String, dynamic>{};
       final rawList = (body['proofs'] as List?) ?? const [];
       final parsed = rawList
           .whereType<Map>()
@@ -375,18 +379,119 @@ class WalrusProofService {
           .where((p) => p.walrusBlobId.isNotEmpty)
           .toList();
       final proofs = await _resolveSuiNetworks(parsed, requestClient);
+      final mainnetRunProofs = await mainnetRunFuture;
+      if (body.isEmpty && mainnetRunProofs.isEmpty) return const {};
+      final pinnedIds = mainnetRunProofs.map((p) => p.walrusBlobId).toSet();
+      final totalProofs =
+          int.tryParse((body['totalProofs'] ?? '0').toString()) ??
+              proofs.length;
       return {
-        'totalProofs': int.tryParse((body['totalProofs'] ?? '0').toString()) ??
-            proofs.length,
-        'registryAddress': body['registryAddress']?.toString(),
-        'explorerUrl': body['explorerUrl']?.toString(),
-        'arcChainId': _registryChainId(body),
-        'proofs': proofs,
+        'totalProofs': totalProofs < mainnetRunProofs.length
+            ? mainnetRunProofs.length
+            : totalProofs,
+        'registryAddress': mainnetRunProofs.isNotEmpty
+            ? mainnetRunProofs.first.registryAddress
+            : body['registryAddress']?.toString(),
+        'explorerUrl': mainnetRunProofs.isNotEmpty
+            ? 'https://explorer.arc.io/address/${mainnetRunProofs.first.registryAddress}'
+            : body['explorerUrl']?.toString(),
+        'arcChainId':
+            mainnetRunProofs.isNotEmpty ? 5042 : _registryChainId(body),
+        'proofs': [
+          ...mainnetRunProofs,
+          ...proofs.where((p) => !pinnedIds.contains(p.walrusBlobId)),
+        ],
       };
     } catch (_) {
-      return const {};
+      final mainnetRunProofs = await mainnetRunFuture;
+      return mainnetRunProofs.isEmpty
+          ? const {}
+          : {
+              'totalProofs': mainnetRunProofs.length,
+              'registryAddress': mainnetRunProofs.first.registryAddress,
+              'explorerUrl':
+                  'https://explorer.arc.io/address/${mainnetRunProofs.first.registryAddress}',
+              'arcChainId': 5042,
+              'proofs': mainnetRunProofs,
+            };
     } finally {
       if (client == null) requestClient.close();
+    }
+  }
+
+  /// The completed A -> B run is public on the real landing site. Keep its
+  /// explicit chain provenance rather than inheriting the legacy feed registry.
+  static Future<List<WalrusProofRecord>> _fetchMainnetRunProofs(
+      http.Client client) async {
+    try {
+      final response = await client
+          .get(
+              Uri.parse('https://pulsmarket.tech/data/mainnet-memory-run.json'))
+          .timeout(const Duration(seconds: 4));
+      if (response.statusCode != 200) return const [];
+      final run = jsonDecode(response.body);
+      if (run is! Map ||
+          run['status'] != 'COMPLETE' ||
+          run['chainId'] != 5042 ||
+          run['proofs'] is! List ||
+          (run['proofs'] as List).length != 2) {
+        return const [];
+      }
+      final rows = (run['proofs'] as List).whereType<Map>().toList();
+      if (rows.length != 2 ||
+          rows.any((proof) =>
+              proof['arcChainId'] != 5042 ||
+              proof['arcNetwork'] != 'mainnet' ||
+              proof['walrusNetwork'] != 'mainnet' ||
+              proof['suiNetwork'] != 'mainnet' ||
+              proof['registryAddress'] != run['registryAddress'] ||
+              proof['factoryAddress']?.toString().toLowerCase() !=
+                  '0x0a8deb889ba2d2b371db96b8b2ba6aed1c50ac5d' ||
+              !RegExp(r'^0x[0-9a-fA-F]{64}$')
+                  .hasMatch('${proof['betTxHash']}') ||
+              !RegExp(r'^0x[0-9a-fA-F]{64}$')
+                  .hasMatch('${proof['anchorTxHash']}'))) {
+        return const [];
+      }
+      final loop = run['loop'];
+      if (loop is! Map ||
+          rows[0]['blobId'] != loop['aBlobId'] ||
+          rows[1]['blobId'] != loop['bBlobId'] ||
+          rows[0]['blobId'] == rows[1]['blobId']) {
+        return const [];
+      }
+      final a = rows[0];
+      final bPayload = rows[1]['payload'];
+      if (bPayload is! Map ||
+          bPayload['chainId'] != 5042 ||
+          !'${bPayload['reasoning']}'.contains('${a['blobId']}')) {
+        return const [];
+      }
+      final parents = bPayload['parentMemoryBlobs'];
+      final trace = bPayload['memoryEval'];
+      if (parents is! List ||
+          trace is! Map ||
+          trace['usedBlobIds'] is! List ||
+          !(trace['usedBlobIds'] as List).contains(a['blobId']) ||
+          !parents.whereType<Map>().any((parent) =>
+              parent['blobId'] == a['blobId'] &&
+              parent['sha256Hash'] == a['sha256Hash'] &&
+              parent['arcChainId'] == 5042 &&
+              parent['registryAddress'] == run['registryAddress'] &&
+              parent['sha256Verified'] == true &&
+              parent['arcAnchored'] == true &&
+              parent['used'] == true)) {
+        return const [];
+      }
+      return rows.map((row) {
+        return WalrusProofRecord.fromJson({
+          ...Map<String, dynamic>.from(row),
+          'agentId': row['agentKey'],
+          'proofType': 1,
+        });
+      }).toList();
+    } catch (_) {
+      return const [];
     }
   }
 

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:ui' show SemanticsAction, SemanticsFlag;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -176,13 +177,16 @@ void main() {
     harness.api.dispose();
   });
 
-  testWidgets('outcome cards and ticket controls share the payout preview',
+  testWidgets('desktop outcome cards and ticket controls share the preview',
       (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1440, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     final harness = ApiHarness();
     await tester.pumpWidget(screen(harness));
     await tester.pumpAndSettle();
     expect(textAt(tester, multiplierKey), 'Current multiplier ×2.96');
-    await tapVisible(tester, find.text('NO').first);
+    final no = find.byKey(const ValueKey('pari-outcome-no'));
+    await tapVisible(tester, no);
     expect(textAt(tester, multiplierKey), 'Current multiplier ×1.49');
     expect(textAt(tester, payoutKey), 'Estimated payout 1.49 USDC');
     await tapVisible(tester, find.widgetWithText(OutlinedButton, r'$5'));
@@ -199,6 +203,58 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     harness.api.dispose();
+  });
+
+  testWidgets('mobile outcome cards select the single stake form',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final harness = ApiHarness();
+    addTearDown(harness.api.dispose);
+    await tester.pumpWidget(screen(harness));
+    await tester.pumpAndSettle();
+
+    final yes = find.byKey(const ValueKey('pari-outcome-yes'));
+    final no = find.byKey(const ValueKey('pari-outcome-no'));
+    final amount = find.byKey(const ValueKey('pari-stake-amount'));
+    expect(find.text('Stake on YES'), findsOneWidget);
+    expect(find.widgetWithText(OutlinedButton, 'YES'), findsNothing);
+    expect(find.widgetWithText(OutlinedButton, 'NO'), findsNothing);
+    expect(
+        tester
+            .getSemantics(yes)
+            .getSemanticsData()
+            .hasFlag(SemanticsFlag.isSelected),
+        isTrue);
+    expect(
+        tester
+            .getSemantics(no)
+            .getSemanticsData()
+            .hasAction(SemanticsAction.tap),
+        isTrue);
+    expect(tester.getTopLeft(amount).dy - tester.getBottomLeft(no).dy,
+        lessThan(80));
+
+    await tapVisible(tester, no);
+    expect(
+        tester
+            .getSemantics(yes)
+            .getSemanticsData()
+            .hasFlag(SemanticsFlag.isSelected),
+        isFalse);
+    expect(
+        tester
+            .getSemantics(no)
+            .getSemanticsData()
+            .hasFlag(SemanticsFlag.isSelected),
+        isTrue);
+    expect(find.text('Stake on NO'), findsOneWidget);
+    await tester.ensureVisible(amount);
+    await tester.enterText(amount, '2');
+    await tester.pump();
+    expect(textAt(tester, payoutKey), 'Estimated payout 2.98 USDC');
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets('empty search and clearing preserve the selected market',

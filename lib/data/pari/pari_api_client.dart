@@ -27,9 +27,10 @@ class PariApiClient {
   }
 
   Future<Map<String, dynamic>> _rpcFallback(
-      String path, Map<String, String>? query) {
+      String path, Map<String, String>? query) async {
+    final reply = await PariRpcReader(_client, config).get(path, query ?? {});
     _useRpc = true;
-    return PariRpcReader(_client, config).get(path, query ?? {});
+    return reply;
   }
 
   Future<Map<String, dynamic>> _get(String path,
@@ -73,6 +74,8 @@ class PariApiClient {
   }
 
   Future<PariSession> session() async {
+    // A fresh session retries the API, but must verify deployment again.
+    _useRpc = false;
     _deploymentVerified = false;
     final replies = await Future.wait([_get('status'), _get('factory')]);
     if (replies.any((reply) =>

@@ -214,7 +214,7 @@ export function DeveloperSection() {
             </div>
 
             <div className="min-w-0 lg:col-span-7">
-              <div id="developer-tool-panel" role="tabpanel" aria-labelledby={`developer-tab-${tab.id}`} tabIndex={0} className="min-w-0 overflow-hidden rounded-2xl border border-[#222B40] bg-[#121829]">
+              <div id="developer-tool-panel" role="tabpanel" aria-labelledby={`developer-tab-${tab.id}`} tabIndex={0} className="puls-panel min-w-0 overflow-hidden rounded-2xl border border-[#222B40] bg-[#121829]">
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#222B40] px-5 py-3.5">
                   <code className="font-mono-code min-w-0 flex-1 basis-[180px] break-all text-[14px] leading-6 text-[#34E5C0]">
                     {tab.install}
@@ -265,7 +265,7 @@ export function DeveloperSection() {
                 href={surface.href}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="surface-transition group flex items-start justify-between gap-4 p-6 hover:bg-[#1B2236]/55"
+                className="surface-transition puls-icon-link group flex items-start justify-between gap-4 p-6 hover:bg-[#1B2236]/55"
               >
                 <div>
                   <p className="text-[15px] font-semibold text-[#EAF0FF] group-hover:text-[#34E5C0]">

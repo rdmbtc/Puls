@@ -99,6 +99,8 @@ Future<void> _frame(WidgetTester tester) async {
 }
 
 void _checkControl(WidgetTester tester, double width) {
+  expect(find.byType(ArcNetworkSelector), findsOneWidget,
+      reason: 'The shell and market screen share one network control.');
   final selector = find.byType(ArcNetworkSelector).first;
   final rect = tester.getRect(selector);
   expect(rect.left, greaterThanOrEqualTo(0));

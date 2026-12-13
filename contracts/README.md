@@ -8,6 +8,8 @@
 
 Factory **`0x0a8deb889ba2d2b371db96b8b2ba6aed1c50ac5d`**, **chainId `5042`**. Deployment and the create/approve/bet/resolve/claim/withdrawFees/closeClaims smoke cycle are verified. Mainnet market **#0 — INTERNAL SMOKE TEST ONLY** is a service record excluded from public Explore/Markets for this factory.
 
+Source code is **fully verified** on the [Arc Mainnet explorer](https://explorer.arc.io/address/0x0a8deb889ba2d2b371db96b8b2ba6aed1c50ac5d?tab=contract) as of 2026-12-13. Solidity `0.8.34+commit.80d5c536`, Osaka, optimizer 200 runs; all 18 published source files match the deployment build. Evidence and the submitted compiler input are in [mainnet-verification/verification.json](reports/mainnet-verification/verification.json) and [standard-input.json](reports/mainnet-verification/standard-input.json).
+
 Reports: [mainnet-deployment.json](reports/mainnet-deployment.json) and [mainnet-e2e.json](reports/mainnet-e2e.json). Absolute server paths: `/opt/puls-contracts/reports/mainnet-deployment.json`, `/opt/puls-contracts/reports/mainnet-e2e.json`.
 
 ## Arc Testnet

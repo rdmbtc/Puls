@@ -216,7 +216,7 @@ export function SignalVaultShowcase({ signalsData }: SignalVaultShowcaseProps) {
         </div>
 
         {/* Interactive Sealed Signal Vault Inspector */}
-        <div className="mt-6 overflow-hidden rounded-2xl border border-[#222B40] bg-[#121829]">
+        <div className="puls-panel mt-6 overflow-hidden rounded-2xl border border-[#222B40] bg-[#121829]">
           <div className="grid grid-cols-1 divide-y divide-[#222B40] lg:grid-cols-12 lg:divide-x lg:divide-y-0">
             {/* Signal List */}
             <div className="divide-y divide-[#222B40] lg:col-span-5">
@@ -232,6 +232,7 @@ export function SignalVaultShowcase({ signalsData }: SignalVaultShowcaseProps) {
                   <button
                     key={sig.id}
                     type="button"
+                    aria-pressed={isSelected}
                     onClick={() => setSelectedId(sig.id)}
                     className={`surface-transition flex w-full flex-col items-start gap-1.5 px-5 py-4 text-left ${
                       isSelected ? "bg-[#1B2236]" : "hover:bg-[#1B2236]/50"
@@ -420,7 +421,7 @@ export function SignalVaultShowcase({ signalsData }: SignalVaultShowcaseProps) {
 
                   {inspection.status === "verified" &&
                     inspection.signalId === selectedSignal.id && (
-                      <div className="mt-5 border-t border-[#222B40] pt-4">
+                      <div className="puls-state-enter mt-5 border-t border-[#222B40] pt-4">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex items-center gap-2">
                             {inspection.matched ? (

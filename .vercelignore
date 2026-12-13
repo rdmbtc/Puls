@@ -16,4 +16,6 @@ lib/core/secrets.dart
 *.exe
 *.py
 *.txt
+!web/robots.txt
+!web/8d263884d3d242a08882fa883908f00d.txt
 *.diff

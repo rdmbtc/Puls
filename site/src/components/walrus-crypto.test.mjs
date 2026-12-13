@@ -8,7 +8,7 @@ const source = readFileSync(new URL("./walrus-crypto.ts", import.meta.url), "utf
 const javascript = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
 }).outputText;
-const { checkArcRegistryAnchored, checkArcTransactionConfirmed, computeSha256Hex, isArcProofConfirmed, tamperSingleByte } =
+const { checkArcMainnetBetConfirmed, checkArcRegistryAnchored, checkArcTransactionConfirmed, computeSha256Hex, isArcProofConfirmed, tamperSingleByte } =
   await import(`data:text/javascript;base64,${Buffer.from(javascript).toString("base64")}`);
 
 const transactionHash = `0x${"a".repeat(64)}`;
@@ -34,7 +34,7 @@ test("Arc confirmation requires hash match, registry match, and a successful tra
   assert.equal(isArcProofConfirmed(false, anchored, confirmed), false);
   assert.equal(isArcProofConfirmed(true, { status: "unavailable", anchored: null }, confirmed), false);
   assert.equal(isArcProofConfirmed(true, { status: "not_anchored", anchored: false }, confirmed), false);
-  for (const status of ["pending", "failed", "unavailable"]) {
+  for (const status of ["pending", "failed", "not_recorded", "unavailable"]) {
     assert.equal(isArcProofConfirmed(true, anchored, { status }), false);
   }
   assert.equal(isArcProofConfirmed(true, anchored, { status: "confirmed" }), false);
@@ -62,7 +62,19 @@ test("reverted, pending, malformed, mismatched, and missing receipts never confi
     assert.equal(result.status, expected);
     assert.equal(isArcProofConfirmed(true, anchored, result), false);
   }
-  assert.equal((await checkArcTransactionConfirmed(null)).status, "unavailable");
+});
+
+test("an omitted anchor transaction is reported as missing without contacting RPC", async () => {
+  let requests = 0;
+  globalThis.fetch = async () => { requests++; throw new Error("Unexpected RPC request"); };
+  for (const hash of [null, undefined, "", "   "]) {
+    const result = await checkArcTransactionConfirmed(hash);
+    assert.equal(result.status, "not_recorded");
+    assert.equal(result.error, "No Arc anchor transaction recorded");
+    assert.equal(isArcProofConfirmed(true, anchored, result), false);
+  }
+  assert.equal((await checkArcTransactionConfirmed("invalid-hash")).status, "unavailable");
+  assert.equal(requests, 0);
 });
 
 test("network errors, RPC errors, and an Arc Testnet proxy cannot confirm Mainnet records", async () => {
@@ -119,4 +131,20 @@ test("registry lookup checks chain identity before querying the contract", async
   };
   assert.equal((await checkArcRegistryAnchored("1", `0x${"c".repeat(64)}`)).status, "unavailable");
   assert.deepEqual(methods, ["eth_chainId"]);
+});
+
+test("Mainnet action verification requires the exact market, side, signer and USDC transfer events", async () => {
+  const factoryAddress = "0x0a8deb889ba2d2b371db96b8b2ba6aed1c50ac5d";
+  const signerAddress = `0x${"b".repeat(40)}`;
+  const addr = (value) => `0x${value.slice(2).padStart(64, "0")}`;
+  const word = (value) => BigInt(value).toString(16).padStart(64, "0");
+  const bet = { address: factoryAddress, topics: ["0x27566cdd95dbce2805a5e40f467651a701882e8a51eaa28c53331fdc5e24f859", `0x${word(1)}`, addr(signerAddress)], data: `0x${word(1)}${word(10000)}` };
+  const transfer = { address: "0x3600000000000000000000000000000000000000", topics: ["0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef", addr(signerAddress), addr(factoryAddress)], data: `0x${word(10000)}` };
+  const expected = { factoryAddress, signerAddress, marketId: "1", side: "YES", amountUsdc: "0.01" };
+  mockRpc({ ...successReceipt, to: factoryAddress, logs: [bet, transfer] });
+  assert.equal((await checkArcMainnetBetConfirmed(transactionHash, expected)).status, "confirmed");
+  for (const logs of [[bet], [transfer], [{ ...bet, data: `0x${word(0)}${word(10000)}` }, transfer], [bet, { ...transfer, data: `0x${word(9999)}` }]]) {
+    mockRpc({ ...successReceipt, to: factoryAddress, logs });
+    assert.equal((await checkArcMainnetBetConfirmed(transactionHash, expected)).status, "unavailable");
+  }
 });

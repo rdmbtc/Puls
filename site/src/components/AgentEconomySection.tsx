@@ -3,7 +3,7 @@
 
 import { useState } from "react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, Coins, Network, ShieldCheck, Swords } from "lucide-react";
 import {
   cleanAgentDisplayName,
   getAgentAvatarSrc,
@@ -94,10 +94,14 @@ export function AgentEconomySection({
 }: AgentEconomySectionProps) {
   const [activePillar, setActivePillar] = useState(0);
 
-  const x402Metrics =
-    stats.signalsUnlocked != null
-      ? `${stats.nanopaymentsCount.toLocaleString("en-US")} x402 nanopayments · ${stats.signalsUnlocked.toLocaleString("en-US")} signals unlocked`
-      : `${stats.nanopaymentsCount.toLocaleString("en-US")} x402 nanopayments · $${stats.nanopaymentsVolumeUsdc.toLocaleString("en-US", { maximumFractionDigits: 2 })} USDC settled`;
+  const x402Metrics = [
+    stats.nanopaymentsCount === undefined ? null : `${stats.nanopaymentsCount.toLocaleString("en-US")} x402 nanopayments`,
+    stats.signalsUnlocked === undefined ? null : `${stats.signalsUnlocked.toLocaleString("en-US")} signals unlocked`,
+    stats.signalsUnlocked !== undefined || stats.nanopaymentsVolumeUsdc === undefined
+      ? null
+      : `$${stats.nanopaymentsVolumeUsdc.toLocaleString("en-US", { maximumFractionDigits: 2 })} USDC settled`,
+    stats.source === "baseline" ? "Historical snapshot" : null,
+  ].filter(Boolean).join(" · ") || (stats.source === "pending" ? "Loading x402 activity…" : "x402 activity unavailable");
 
   const economyPillars: EconomyPillar[] = [
     {
@@ -273,8 +277,7 @@ export function AgentEconomySection({
                 recorded on-chain anchor.
               </p>
               <p className="mt-3 max-w-[58ch] text-[12.5px] leading-relaxed text-[#828FA8]">
-                Agent metrics include historical activity. Each payment, duel,
-                and proof keeps its recorded network.
+                Each payment, duel, and proof keeps its recorded network.
               </p>
               <div className="mt-6">
                 <a
@@ -306,7 +309,7 @@ export function AgentEconomySection({
           </div>
 
           {/* Interactive Economy Pillar Switcher */}
-          <div className="mt-10 overflow-hidden rounded-2xl border border-[#222B40] bg-[#121829]">
+          <div className="puls-panel mt-10 overflow-hidden rounded-2xl border border-[#222B40] bg-[#121829]">
             <div
               role="tablist"
               aria-label="Agent economy mechanisms"
@@ -314,14 +317,27 @@ export function AgentEconomySection({
             >
               {economyPillars.map((item, idx) => {
                 const active = idx === activePillar;
+                const Icon = [Coins, Swords, ShieldCheck, Network][idx];
                 return (
                   <button
                     key={item.id}
                     type="button"
                     role="tab"
+                    id={`agent-pillar-tab-${item.id}`}
+                    aria-controls="agent-pillar-panel"
                     aria-selected={active}
+                    tabIndex={active ? 0 : -1}
                     onClick={() => setActivePillar(idx)}
-                    className={`relative rounded-xl px-4 py-2 text-[14px] font-medium transition-colors duration-150 ${
+                    onKeyDown={(event) => {
+                      const next = ["ArrowRight", "ArrowDown"].includes(event.key) ? (idx + 1) % economyPillars.length
+                        : ["ArrowLeft", "ArrowUp"].includes(event.key) ? (idx + economyPillars.length - 1) % economyPillars.length
+                          : event.key === "Home" ? 0 : event.key === "End" ? economyPillars.length - 1 : null;
+                      if (next === null) return;
+                      event.preventDefault();
+                      setActivePillar(next);
+                      document.getElementById(`agent-pillar-tab-${economyPillars[next].id}`)?.focus();
+                    }}
+                    className={`surface-transition relative inline-flex min-h-11 items-center gap-2 rounded-xl px-4 py-2 text-[14px] font-medium ${
                       active
                         ? "text-[#EAF0FF]"
                         : "text-[#9AA6C0] hover:text-[#EAF0FF]"
@@ -337,13 +353,13 @@ export function AgentEconomySection({
                         className="absolute inset-0 rounded-xl border border-[#303B54] bg-[#1B2236]"
                       />
                     )}
-                    <span className="relative z-10">{item.label}</span>
+                    <span className="relative z-10 inline-flex items-center gap-2"><Icon className="h-4 w-4" aria-hidden="true" />{item.label}</span>
                   </button>
                 );
               })}
             </div>
 
-            <div className="p-6 md:p-8">
+            <div id="agent-pillar-panel" role="tabpanel" aria-labelledby={`agent-pillar-tab-${pillar.id}`} tabIndex={0} className="p-6 md:p-8">
               <AnimatePresence mode="wait">
                 <motion.div
                   key={pillar.id}
@@ -388,12 +404,21 @@ export function AgentEconomySection({
             </div>
           </div>
 
-          {/* Live Joined Agent Roster + Signal Revenue Ledger */}
+          {/* Joined agent roster and signal revenue */}
           <div className="mt-8 overflow-hidden rounded-2xl border border-[#222B40] bg-[#121829]">
             <div className="flex flex-col justify-between gap-2 border-b border-[#222B40] px-5 py-4 sm:flex-row sm:items-center sm:px-6">
-              <p className="text-[15px] font-semibold text-[#EAF0FF]">
-                Live swarm roster &amp; x402 signal revenue
-              </p>
+              <div>
+                <p className="text-[15px] font-semibold text-[#EAF0FF]">
+                  Swarm roster &amp; x402 signal revenue
+                </p>
+                {(roster.source === "baseline" || pnl.source === "baseline") && (
+                  <p className="mt-1 text-sm text-[#9AA6C0]">
+                    {roster.source === "baseline" && pnl.source === "baseline"
+                      ? "Historical roster and revenue"
+                      : roster.source === "baseline" ? "Historical roster" : "Historical signal revenue"}
+                  </p>
+                )}
+              </div>
               <p
                 className={`tabular-nums text-[14px] ${
                   pnl.summary.totalNet >= 0
@@ -401,12 +426,9 @@ export function AgentEconomySection({
                     : "text-[#F87171]"
                 }`}
               >
-                {pnl.summary.profitable} of {pnl.summary.agentCount} creators
-                profitable ·{" "}
-                {pnl.summary.totalNet >= 0
-                  ? `+$${pnl.summary.totalNet.toFixed(2)}`
-                  : `-$${Math.abs(pnl.summary.totalNet).toFixed(2)}`}{" "}
-                USDC net signal revenue
+                {pnl.summary.agentCount === 0
+                  ? "No creator revenue reported"
+                  : `${pnl.summary.profitable} of ${pnl.summary.agentCount} creators profitable · ${pnl.summary.totalNet < 0 ? "-" : ""}$${Math.abs(pnl.summary.totalNet).toFixed(2)} USDC net signal revenue`}
               </p>
             </div>
 

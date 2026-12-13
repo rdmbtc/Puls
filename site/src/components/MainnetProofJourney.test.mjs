@@ -4,6 +4,7 @@ import test from "node:test";
 import vm from "node:vm";
 import { createHash } from "node:crypto";
 import ts from "typescript";
+import { describeReceiptQuestion } from "../lib/receipt-question.ts";
 
 const source = readFileSync(new URL("./MainnetProofJourney.tsx", import.meta.url), "utf8");
 const javascript = ts.transpileModule(source, {
@@ -62,6 +63,7 @@ function harness(options = {}) {
     "motion/react": { AnimatePresence: "AnimatePresence", MotionConfig: "MotionConfig", motion: new Proxy({}, { get: (_target, name) => `motion.${name}` }) },
     "lucide-react": new Proxy({}, { get: (_target, name) => name }),
     "@/components/SmoothScrollProvider": { useLenisRef: () => null },
+    "@/lib/receipt-question": { describeReceiptQuestion },
     "@/lib/puls-data": {
       cleanAgentDisplayName: (name) => name,
       getAgentAvatarSrc: () => undefined,
@@ -236,4 +238,24 @@ test("clipboard denial supplies an accessible recovery message", async () => {
     if (originalNavigator) Object.defineProperty(globalThis, "navigator", originalNavigator);
     else delete globalThis.navigator;
   }
+});
+
+test("receipt questions separate UTC snapshots with sub-millisecond precision", () => {
+  const result = describeReceiptQuestion(
+    "Will BTC close above $40,000 at 2026-12-14T01:47:37.123456789Z? Resolve from the first price after the deadline.",
+  );
+
+  assert.equal(result.title, "Will BTC close above $40,000?");
+  assert.deepEqual(result.snapshot, {
+    dateTime: "2026-12-14T01:47:37.123456789Z",
+    label: "Dec 14, 2026 · 01:47:37 UTC",
+  });
+  assert.equal(result.rule, "Resolve from the first price after the deadline.");
+});
+
+test("an invalid snapshot date keeps the source question intact", () => {
+  const question =
+    "Will BTC close above $40,000 at 2026-02-30T01:47:37.000Z? Resolve from the first price after the deadline.";
+
+  assert.deepEqual(describeReceiptQuestion(question), { title: question });
 });

@@ -1,19 +1,11 @@
 import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
-import 'package:flutter/material.dart';
 
 import '../app/puls_app_state.dart';
 
-/// Accessibility helper for honoring the platform "reduce motion" setting.
-///
-/// iOS *Reduce Motion*, Android *Remove animations*, macOS/Windows reduce-motion
-/// and several browsers surface this through `MediaQueryData.disableAnimations`.
-/// Decorative loops (shimmer, pulsing halos, confetti) and value tweens should
-/// collapse to their end state when this is on — never trap motion-sensitive
-/// users in perpetual animation.
-/// An InheritedWidget to override the platform/app "reduce motion" setting.
-/// When wrapped around a widget tree, [PulsMotion.reduceMotion] will return `false`.
+/// Allows a subtree to opt out of the in-app reduce-motion preference.
+/// The platform accessibility setting always takes precedence.
 class OverrideReduceMotion extends InheritedWidget {
   const OverrideReduceMotion({
     super.key,
@@ -21,7 +13,8 @@ class OverrideReduceMotion extends InheritedWidget {
   });
 
   static bool shouldOverride(BuildContext context) {
-    return context.dependOnInheritedWidgetOfExactType<OverrideReduceMotion>() != null;
+    return context.dependOnInheritedWidgetOfExactType<OverrideReduceMotion>() !=
+        null;
   }
 
   @override
@@ -37,6 +30,13 @@ abstract final class PulsCurves {
   static const easeOutMagical = Cubic(0.32, 0.72, 0, 1);
 }
 
+/// Shared timings for direct feedback, surface changes and navigation.
+abstract final class PulsDurations {
+  static const press = Duration(milliseconds: 120);
+  static const hover = Duration(milliseconds: 180);
+  static const transition = Duration(milliseconds: 280);
+}
+
 /// Accessibility helper for honoring the platform "reduce motion" setting.
 ///
 /// iOS *Reduce Motion*, Android *Remove animations*, macOS/Windows reduce-motion
@@ -45,13 +45,15 @@ abstract final class PulsCurves {
 /// collapse to their end state when this is on — never trap motion-sensitive
 /// users in perpetual animation.
 extension PulsMotion on BuildContext {
-  /// True when motion should be minimized. Off by default — motion is enabled;
-  /// only an explicit in-app override (Settings → Reduce motion) turns it on.
-  bool get reduceMotion =>
-      !OverrideReduceMotion.shouldOverride(this) &&
-      (PulsAppState.instance?.reduceMotionOverride ??
-          PulsStateScope.maybeOf(this)?.reduceMotionOverride ??
-          false);
+  /// Honors both system accessibility and the current in-app preference.
+  /// Reading the scope also rebuilds consumers when the preference changes.
+  bool get reduceMotion {
+    final systemReduce = MediaQuery.maybeDisableAnimationsOf(this) ?? false;
+    final appState = PulsStateScope.maybeOf(this) ?? PulsAppState.instance;
+    final appReduce = appState?.reduceMotionOverride ?? false;
+    return systemReduce ||
+        (!OverrideReduceMotion.shouldOverride(this) && appReduce);
+  }
 
   /// [normal] unless reduce-motion is on, in which case [Duration.zero] so
   /// implicit animations resolve instantly.
@@ -96,12 +98,18 @@ class _GlitchEffectState extends State<GlitchEffect>
     with SingleTickerProviderStateMixin {
   AnimationController? _ctrl;
   bool _fired = false;
+  bool _playConsumed = false;
   bool? _reduceMotion;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _reduceMotion = context.reduceMotion;
+    if (_reduceMotion == true) {
+      _ctrl?.stop();
+      if (widget.play) _playConsumed = true;
+      return;
+    }
     if (widget.play) _fire();
   }
 
@@ -113,7 +121,8 @@ class _GlitchEffectState extends State<GlitchEffect>
   }
 
   void _fire() {
-    if (_fired) return;
+    if (_playConsumed) return;
+    _playConsumed = true;
     _fired = true;
     if (_reduceMotion == true) return;
     _ctrl ??= AnimationController(vsync: this, duration: widget.duration)
@@ -127,6 +136,7 @@ class _GlitchEffectState extends State<GlitchEffect>
 
   void _reset() {
     _ctrl?.stop();
+    _playConsumed = false;
     if (mounted) setState(() => _fired = false);
   }
 
@@ -138,7 +148,9 @@ class _GlitchEffectState extends State<GlitchEffect>
 
   @override
   Widget build(BuildContext context) {
-    if (!_fired || _reduceMotion == true) return widget.child;
+    if (!_fired || _reduceMotion == true || _ctrl?.isAnimating != true) {
+      return widget.child;
+    }
     return AnimatedBuilder(
       animation: _ctrl!,
       builder: (context, child) {
@@ -208,6 +220,7 @@ class _CameraShakeState extends State<CameraShake>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _reduceMotion = context.reduceMotion;
+    if (_reduceMotion) _ctrl?.stop();
   }
 
   /// Fire the shake. Safe to call repeatedly — re-triggers from the start.
@@ -218,10 +231,10 @@ class _CameraShakeState extends State<CameraShake>
       vsync: this,
       duration: const Duration(milliseconds: 520),
     )..addStatusListener((s) {
-      if (s == AnimationStatus.completed && mounted) {
-        setState(() {}); // rebuild back to identity
-      }
-    });
+        if (s == AnimationStatus.completed && mounted) {
+          setState(() {}); // rebuild back to identity
+        }
+      });
     // Decaying sinusoidal shake: high-frequency, fading amplitude. The offset
     // is computed directly from `_ctrl.value` in the builder below.
     _intensity = intensity;
@@ -237,7 +250,9 @@ class _CameraShakeState extends State<CameraShake>
 
   @override
   Widget build(BuildContext context) {
-    if (_ctrl == null || !_ctrl!.isAnimating) return widget.child;
+    if (_reduceMotion || _ctrl == null || !_ctrl!.isAnimating) {
+      return widget.child;
+    }
     return AnimatedBuilder(
       animation: _ctrl!,
       builder: (context, child) {
@@ -259,6 +274,7 @@ class _CameraShakeState extends State<CameraShake>
 /// Convenience: trigger a CameraShake wrapping the current context.
 /// Returns true if a shake was triggered, false if none found / reduce-motion.
 bool triggerCameraShake(BuildContext context, {double intensity = 14}) {
+  if (context.reduceMotion) return false;
   final state = CameraShake.of(context);
   if (state == null) return false;
   state.shake(intensity: intensity);

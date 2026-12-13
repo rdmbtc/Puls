@@ -79,6 +79,20 @@ site/public/new_layers/
 *.exe
 .vercel
 
+# Video assets stay outside the Git repository
+*.mp4
+*.mov
+*.m4v
+*.webm
+*.ogv
+*.avi
+*.wmv
+*.mkv
+*.mpeg
+*.mpg
+*.3gp
+*.flv
+
 # Local environment variants; only sanitized examples belong in Git
 .env.*
 !.env.example

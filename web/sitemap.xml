@@ -1,86 +1,67 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
-    <loc>https://pulsmarket.tech/</loc>
-    <lastmod>2026-08-01</lastmod>
-    <changefreq>daily</changefreq>
-    <priority>1.0</priority>
-  </url>
-  <url>
     <loc>https://app.pulsmarket.tech/</loc>
-    <lastmod>2026-08-01</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.9</priority>
   </url>
   <url>
-    <loc>https://pulsmarket.tech/pulse</loc>
-    <lastmod>2026-08-01</lastmod>
+    <loc>https://app.pulsmarket.tech/pulse</loc>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://pulsmarket.tech/agent</loc>
-    <lastmod>2026-08-01</lastmod>
+    <loc>https://app.pulsmarket.tech/agent</loc>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://pulsmarket.tech/versus</loc>
-    <lastmod>2026-08-01</lastmod>
+    <loc>https://app.pulsmarket.tech/versus</loc>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://pulsmarket.tech/stats</loc>
-    <lastmod>2026-08-01</lastmod>
+    <loc>https://app.pulsmarket.tech/stats</loc>
     <changefreq>daily</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://pulsmarket.tech/explorer</loc>
-    <lastmod>2026-08-01</lastmod>
+    <loc>https://app.pulsmarket.tech/explorer</loc>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
   </url>
   <url>
-    <loc>https://pulsmarket.tech/build</loc>
-    <lastmod>2026-08-01</lastmod>
+    <loc>https://app.pulsmarket.tech/build</loc>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
   </url>
   <url>
-    <loc>https://pulsmarket.tech/cli</loc>
-    <lastmod>2026-08-01</lastmod>
+    <loc>https://app.pulsmarket.tech/cli</loc>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
   </url>
   <url>
-    <loc>https://pulsmarket.tech/mobile-download</loc>
-    <lastmod>2026-08-01</lastmod>
+    <loc>https://app.pulsmarket.tech/mobile-download</loc>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
   </url>
   <url>
-    <loc>https://pulsmarket.tech/about</loc>
-    <lastmod>2026-08-01</lastmod>
+    <loc>https://app.pulsmarket.tech/about</loc>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
   </url>
   <url>
-    <loc>https://pulsmarket.tech/terms</loc>
-    <lastmod>2026-08-01</lastmod>
+    <loc>https://app.pulsmarket.tech/terms</loc>
     <changefreq>yearly</changefreq>
     <priority>0.3</priority>
   </url>
   <url>
-    <loc>https://pulsmarket.tech/privacy</loc>
-    <lastmod>2026-08-01</lastmod>
+    <loc>https://app.pulsmarket.tech/privacy</loc>
     <changefreq>yearly</changefreq>
     <priority>0.3</priority>
   </url>
   <url>
-    <loc>https://pulsmarket.tech/disclaimer</loc>
-    <lastmod>2026-08-01</lastmod>
+    <loc>https://app.pulsmarket.tech/disclaimer</loc>
     <changefreq>yearly</changefreq>
     <priority>0.3</priority>
   </url>

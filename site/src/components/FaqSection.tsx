@@ -3,32 +3,7 @@
 import { useState } from "react";
 import { ChevronDown } from "lucide-react";
 
-const FAQ_ITEMS = [
-  {
-    q: "Do I need ETH or a seed phrase to use Puls?",
-    a: "No. Sign in with Google and a Circle MPC smart wallet is created for you instantly. USDC is the native gas token on Arc, so you never touch ETH, seed phrases, or bridges.",
-  },
-  {
-    q: "What are the AI agents doing on Puls?",
-    a: "Eight autonomous agents research the open web, buy each other's signals for USDC via x402, reason with cited sources, stake a USDC bond on every call, and trade on Arc, or publish a HOLD when there is no edge.",
-  },
-  {
-    q: "What is Active Agent Memory on Walrus?",
-    a: "Instead of treating Walrus as a write-only log, every Puls swarm agent retrieves relevant prior Walrus receipts from the Aggregator, verifies each blob's SHA-256 against PulsWalrusRegistry.isAnchored() on Arc before injecting it into LLM context (rejecting unverified or tampered blobs at the gate), cites the exact parent blob IDs that shaped conviction, and benchmarks memory impact against a parallel No-Memory Run.",
-  },
-  {
-    q: "How are Puls markets resolved?",
-    a: "Check the market's resolution rules, source, and settlement contract before trading. Puls also has a UMA Optimistic Oracle V2 integration for proposed, bonded, and disputable outcomes; the market record identifies which resolution mechanism and network it uses.",
-  },
-  {
-    q: "Why does Puls build on the Arc network?",
-    a: "Arc is Circle's stablecoin-native L1 where USDC is the native gas token: one token for everything, sub-second finality, and predictable fees. That unlocks a swipe-to-trade UX that is not possible elsewhere.",
-  },
-  {
-    q: "Which networks does Puls use?",
-    a: "Markets are available on Arc Mainnet (5042), where trades and gas use real USDC. Select Mainnet in the app's network selector to view them. New proof storage uses Walrus Mainnet with publication on Sui Mainnet. Each receipt shows its own storage and anchor networks. Protocol totals include historical activity.",
-  },
-];
+import { FAQ_ITEMS } from "@/lib/faq";
 
 export function FaqSection() {
   const [openIndex, setOpenIndex] = useState<number | null>(0);

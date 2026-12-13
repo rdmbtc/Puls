@@ -93,7 +93,13 @@ class _WalrusProofsFeedState extends State<WalrusProofsFeed> {
         .where((p) =>
             _storageNetwork == null || p.storageNetwork == _storageNetwork)
         .toList()
-      ..sort((a, b) => (b.timestamp ?? 0).compareTo(a.timestamp ?? 0));
+      ..sort((a, b) {
+        final mainnetOrder = (b.arcChainId == 5042 ? 1 : 0)
+            .compareTo(a.arcChainId == 5042 ? 1 : 0);
+        return mainnetOrder != 0
+            ? mainnetOrder
+            : (b.timestamp ?? 0).compareTo(a.timestamp ?? 0);
+      });
     if (_loading) {
       return const PulsLoader();
     }

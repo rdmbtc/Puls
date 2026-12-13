@@ -1,17 +1,17 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import Image from "next/image";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
-import { Menu, X, ArrowUpRight } from "lucide-react";
+import { Menu, X, ArrowUpRight, Brain, Bot, Code2, Fingerprint, LockKeyhole, ShieldCheck, Terminal, BookOpen } from "lucide-react";
 
 const NAV_ITEMS = [
-  { id: "mainnet", label: "Mainnet", href: "#mainnet" },
-  { id: "agents", label: "Agents", href: "#agents" },
-  { id: "proofs", label: "Proofs", href: "#proofs" },
-  { id: "memory", label: "Memory", href: "#memory" },
-  { id: "signals", label: "Signals", href: "#signals" },
-  { id: "developers", label: "Developers", href: "#developers" },
+  { id: "mainnet", label: "Proof Lab", href: "#mainnet", icon: ShieldCheck },
+  { id: "agents", label: "Agents", href: "#agents", icon: Bot },
+  { id: "proofs", label: "Proofs", href: "#proofs", icon: Fingerprint },
+  { id: "memory", label: "Memory", href: "#memory", icon: Brain },
+  { id: "signals", label: "Signals", href: "#signals", icon: LockKeyhole },
+  { id: "developers", label: "Developers", href: "#developers", icon: Code2 },
 ] as const;
 
 const ISLAND_SPRING = {
@@ -23,41 +23,58 @@ const ISLAND_SPRING = {
 
 export function Navbar() {
   const [scrolled, setScrolled] = useState(false);
+  const [showAppLink, setShowAppLink] = useState(false);
   const [activeId, setActiveId] = useState<string>("");
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const headerRef = useRef<HTMLElement | null>(null);
+  const topBarRef = useRef<HTMLDivElement | null>(null);
   const menuButtonRef = useRef<HTMLButtonElement | null>(null);
   const mobileNavRef = useRef<HTMLElement | null>(null);
   const progressRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    const onScroll = () => {
+    let frame = 0;
+    const heroAppLink = document.getElementById("hero-open-app");
+    const sections = NAV_ITEMS.map((item) => ({
+      id: item.id,
+      element: document.getElementById(item.id),
+    }));
+    const updateNavigation = () => {
+      frame = 0;
       const y = window.scrollY;
-      setScrolled(y > 80);
       const scrollable = document.documentElement.scrollHeight - window.innerHeight;
+      let current = "";
+      for (const section of sections) {
+        // Streaming sections can replace their initial Suspense content.
+        if (!section.element?.isConnected) {
+          section.element = document.getElementById(section.id);
+        }
+        if (section.element && section.element.getBoundingClientRect().top <= 180) {
+          current = section.id;
+        }
+      }
+      setScrolled(y > 80);
+      setShowAppLink(!heroAppLink || heroAppLink.getBoundingClientRect().bottom <= (topBarRef.current?.getBoundingClientRect().bottom ?? 70));
+      setActiveId(current);
       if (progressRef.current) {
         progressRef.current.style.transform = `scaleX(${scrollable > 0 ? Math.min(1, y / scrollable) : 0})`;
       }
-
-      let current = "";
-      for (const item of NAV_ITEMS) {
-        const el = document.getElementById(item.id);
-        if (!el) continue;
-        const rect = el.getBoundingClientRect();
-        if (rect.top <= 180) {
-          current = item.id;
-        }
-      }
-      setActiveId(current);
+    };
+    const scheduleUpdate = () => {
+      if (!frame) frame = window.requestAnimationFrame(updateNavigation);
     };
 
-    onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", onScroll);
+    scheduleUpdate();
+    const resizeObserver = new ResizeObserver(scheduleUpdate);
+    resizeObserver.observe(document.body);
+    window.addEventListener("scroll", scheduleUpdate, { passive: true });
+    window.addEventListener("resize", scheduleUpdate);
     return () => {
-      window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", onScroll);
+      window.cancelAnimationFrame(frame);
+      resizeObserver.disconnect();
+      window.removeEventListener("scroll", scheduleUpdate);
+      window.removeEventListener("resize", scheduleUpdate);
     };
   }, []);
 
@@ -93,6 +110,15 @@ export function Navbar() {
     };
   }, [mobileOpen]);
 
+  function navigateFromMenu(event: MouseEvent<HTMLAnchorElement>, id: string) {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    setMobileOpen(false);
+    const section = document.getElementById(id);
+    if (!section) return;
+    if (!section.hasAttribute("tabindex")) section.tabIndex = -1;
+    section.focus({ preventScroll: true });
+  }
+
   const currentHighlight = hoveredId ?? activeId;
   return (
     <MotionConfig reducedMotion="user">
@@ -110,22 +136,24 @@ export function Navbar() {
               : "max-w-4xl border-[#303B54] bg-[#121829]/90 shadow-[0_12px_36px_rgba(0,0,0,0.5)]"
           }`}
         >
-          <div className="flex h-12 items-center justify-between gap-2 px-2.5 sm:h-13 sm:px-3">
+          <div ref={topBarRef} className="flex h-12 items-center justify-between gap-2 px-2.5 sm:h-13 sm:px-3 lg:grid lg:grid-cols-[1fr_auto_1fr]">
             {/* Brand Pill */}
             <a
               href="#story"
-              onClick={() => setMobileOpen(false)}
-              className="flex min-h-11 shrink-0 items-center gap-2.5 rounded-full px-2 py-1 text-[#EAF0FF]"
+              onClick={(event) => {
+                if (mobileOpen) navigateFromMenu(event, "story");
+              }}
+              className="flex min-h-11 shrink-0 items-center gap-2.5 rounded-full px-2 py-1 text-[#EAF0FF] lg:justify-self-start"
             >
               <Image
                 src="/logo.png"
-                alt="Puls mark"
+                alt=""
                 width={26}
                 height={26}
                 className="rounded-lg"
                 priority
               />
-              <span className="font-display text-[17px] font-bold tracking-[-0.02em] max-[360px]:hidden">
+              <span className={`font-display text-[17px] font-bold tracking-[-0.02em] ${showAppLink ? "max-[360px]:sr-only" : ""}`}>
                 Puls
               </span>
               <AnimatePresence>
@@ -179,12 +207,12 @@ export function Navbar() {
             </nav>
 
             {/* Right CTA + Mobile Toggle */}
-            <div className="flex shrink-0 items-center gap-1.5">
+            <div className="flex shrink-0 items-center gap-1.5 lg:justify-self-end">
               <a
                 href="https://app.pulsmarket.tech"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="cta-neon inline-flex min-h-11 items-center gap-1 rounded-full bg-[#F65FA9] px-3.5 py-1.5 text-[13px] font-semibold text-[#0A0E1A]"
+                className={`cta-neon min-h-11 items-center gap-1 rounded-full bg-[#34E5C0] px-3.5 py-1.5 text-[13px] font-semibold text-[#0A0E1A] hover:bg-[#52EBD0] ${showAppLink ? "inline-flex" : "hidden lg:invisible lg:inline-flex"}`}
               >
                 <span>Open Puls App</span>
                 <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -197,12 +225,12 @@ export function Navbar() {
                 aria-expanded={mobileOpen}
                 aria-controls="mobile-navigation"
                 onClick={() => setMobileOpen((prev) => !prev)}
-                className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-[#222B40] bg-[#121829] text-[#EAF0FF] transition-colors hover:border-[#303B54] lg:hidden"
+                className="surface-transition inline-flex h-11 w-11 items-center justify-center rounded-full border border-[#222B40] bg-[#121829] text-[#EAF0FF] hover:border-[#303B54] lg:hidden"
               >
                 {mobileOpen ? (
-                  <X className="h-4 w-4" aria-hidden="true" />
+                  <X className="h-5 w-5" aria-hidden="true" />
                 ) : (
-                  <Menu className="h-4 w-4" aria-hidden="true" />
+                  <Menu className="h-5 w-5" aria-hidden="true" />
                 )}
               </button>
             </div>
@@ -225,14 +253,14 @@ export function Navbar() {
                       key={item.id}
                       href={item.href}
                       aria-current={activeId === item.id ? "location" : undefined}
-                      onClick={() => setMobileOpen(false)}
-                      className={`flex min-h-12 items-center justify-between rounded-xl px-3 py-2.5 text-[14px] font-medium transition-colors ${
+                      onClick={(event) => navigateFromMenu(event, item.id)}
+                      className={`surface-transition flex min-h-12 items-center justify-between rounded-xl px-3 py-2.5 text-[14px] font-medium ${
                         activeId === item.id
                           ? "bg-[#1B2236] text-[#EAF0FF]"
                           : "text-[#9AA6C0] hover:bg-[#121829] hover:text-[#EAF0FF]"
                       }`}
                     >
-                      {item.label}
+                      <span className="flex items-center gap-3"><item.icon className={`h-5 w-5 ${activeId === item.id ? "text-[#34E5C0]" : "text-[#828FA8]"}`} aria-hidden="true" />{item.label}</span>
                       <ArrowUpRight className={`h-4 w-4 ${activeId === item.id ? "text-[#34E5C0]" : "text-[#828FA8]"}`} aria-hidden="true" />
                     </a>
                   ))}
@@ -242,17 +270,17 @@ export function Navbar() {
                       href="https://terminal.pulsmarket.tech"
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="flex min-h-11 items-center justify-center rounded-lg border border-[#222B40] bg-[#121829] px-3 py-2 text-center hover:text-[#EAF0FF]"
+                      className="surface-transition flex min-h-11 items-center justify-center gap-2 rounded-lg border border-[#222B40] bg-[#121829] px-3 py-2 text-center hover:text-[#EAF0FF]"
                     >
-                      Terminal
+                      <Terminal className="h-4 w-4" aria-hidden="true" />Terminal
                     </a>
                     <a
                       href="https://docs.pulsmarket.tech"
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="flex min-h-11 items-center justify-center rounded-lg border border-[#222B40] bg-[#121829] px-3 py-2 text-center hover:text-[#EAF0FF]"
+                      className="surface-transition flex min-h-11 items-center justify-center gap-2 rounded-lg border border-[#222B40] bg-[#121829] px-3 py-2 text-center hover:text-[#EAF0FF]"
                     >
-                      Docs
+                      <BookOpen className="h-4 w-4" aria-hidden="true" />Docs
                     </a>
                   </div>
                 </nav>

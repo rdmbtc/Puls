@@ -4,10 +4,8 @@ import 'package:picons/picons.dart';
 import '../../core/motion.dart';
 import '../../core/theme/app_theme.dart';
 
-/// The signature Puls bottom navigation: a floating "dynamic island" bar with a
-/// single gradient pill that *glides* between tabs (with a gentle spring
-/// overshoot), an icon micro-bounce on the active tab, web hover highlights and
-/// a reduce-motion fallback that snaps instantly.
+/// A matte floating dock with a single gliding pulse-gradient selection.
+/// Supports touch, keyboard focus and reduced motion.
 ///
 /// Pure presentation — the parent owns [index] and reacts to [onTap] (which is
 /// also fired when the already-active tab is tapped, so callers can refresh).
@@ -33,79 +31,139 @@ class PulsBottomNav extends StatelessWidget {
 
   // Inset of the gliding pill within each tab cell.
   static const double _pillH = 4;
-  static const double _pillV = 8;
-  static const double _barH = 64;
+  static const double _pillV = 7;
+  static const double _labelSize = 11;
+
+  static bool _labelsFit(BuildContext context, double cellWidth) {
+    final availableWidth = cellWidth - _pillH * 2;
+    final painter = TextPainter(
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    );
+    try {
+      for (final item in _items) {
+        painter.text = TextSpan(
+          text: item.label,
+          style: const TextStyle(
+            fontFamily: PulsColors.fontSans,
+            fontSize: _labelSize,
+            fontWeight: FontWeight.w700,
+          ),
+        );
+        painter.layout();
+        if (painter.width > availableWidth) return false;
+      }
+      return true;
+    } finally {
+      painter.dispose();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final bg = isDark ? PulsColors.dark100 : const Color(0xFFFFFFFF);
     final borderColor = isDark ? const Color(0xFF222B40) : PulsColors.gray200;
+    final labelHeight = MediaQuery.textScalerOf(context).scale(_labelSize);
 
     // Honour the OS "reduce motion" setting — glide instantly when requested.
     final reduceMotion = context.reduceMotion;
     final glideDuration =
-        context.motionDuration(const Duration(milliseconds: 340));
+        reduceMotion ? Duration.zero : PulsDurations.transition;
 
     return SafeArea(
+      top: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
-        child: Container(
-          height: _barH,
-          decoration: BoxDecoration(
-            color: bg,
-            borderRadius: BorderRadius.circular(32),
-            border: Border.all(color: borderColor),
-            boxShadow: isDark
-                ? null
-                : [
-                    BoxShadow(
-                      color: PulsColors.gray900.withValues(alpha: 0.06),
-                      blurRadius: 12,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
-          ),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final items = _items;
-              final cellW = constraints.maxWidth / items.length;
-              final pillW = cellW - _pillH * 2;
-              final pillLeft = index * cellW + _pillH;
-
-              return Stack(
-                children: [
-                  // The single gradient pill that glides under the active tab.
-                  AnimatedPositioned(
-                    duration: glideDuration,
-                    // A gentle overshoot makes the glide feel springy and alive.
-                    curve: reduceMotion ? Curves.linear : Curves.easeOutBack,
-                    left: pillLeft,
-                    top: _pillV,
-                    width: pillW,
-                    height: _barH - _pillV * 2,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: PulsColors.pulseGradient,
-                        borderRadius: BorderRadius.circular(24),
-                      ),
-                    ),
-                  ),
-                  // Tappable tab cells sit on top of the pill.
-                  Row(
-                    children: List.generate(items.length, (i) {
-                      return Expanded(
-                        child: _NavCell(
-                          item: items[i],
-                          selected: i == index,
-                          isDark: isDark,
-                          onTap: () => onTap(i),
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+        child: Align(
+          heightFactor: 1,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520),
+            child: Container(
+              decoration: BoxDecoration(
+                color: bg,
+                borderRadius: BorderRadius.circular(26),
+                border: Border.all(color: borderColor),
+                boxShadow: isDark
+                    ? null
+                    : [
+                        BoxShadow(
+                          color: PulsColors.gray900.withValues(alpha: 0.06),
+                          blurRadius: 12,
+                          offset: const Offset(0, 4),
                         ),
-                      );
-                    }),
-                  ),
-                ],
-              );
-            },
+                      ],
+              ),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final cellWidth = constraints.maxWidth / _items.length;
+                  final showLabels = _labelsFit(context, cellWidth);
+                  final tabHeight = showLabels ? 56 + labelHeight : 58.0;
+
+                  return Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (!showLabels)
+                        ExcludeSemantics(
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+                            child: Text(
+                              _items[index].label,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontFamily: PulsColors.fontSans,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: isDark
+                                    ? PulsColors.dark900
+                                    : PulsColors.gray900,
+                              ),
+                            ),
+                          ),
+                        ),
+                      SizedBox(
+                        height: tabHeight,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            AnimatedPositioned(
+                              duration: glideDuration,
+                              curve: reduceMotion
+                                  ? Curves.linear
+                                  : PulsCurves.easeOutMagical,
+                              left: index * cellWidth + _pillH,
+                              top: _pillV,
+                              width: cellWidth - _pillH * 2,
+                              height: tabHeight - _pillV * 2,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  gradient: PulsColors.pulseGradient,
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                              ),
+                            ),
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: List.generate(_items.length, (i) {
+                                return Expanded(
+                                  child: _NavCell(
+                                    item: _items[i],
+                                    selected: i == index,
+                                    isDark: isDark,
+                                    showLabel: showLabels,
+                                    onTap: () => onTap(i),
+                                  ),
+                                );
+                              }),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
           ),
         ),
       ),
@@ -120,12 +178,14 @@ class _NavCell extends StatefulWidget {
     required this.item,
     required this.selected,
     required this.isDark,
+    required this.showLabel,
     required this.onTap,
   });
 
   final PulsNavItem item;
   final bool selected;
   final bool isDark;
+  final bool showLabel;
   final VoidCallback onTap;
 
   @override
@@ -134,75 +194,106 @@ class _NavCell extends StatefulWidget {
 
 class _NavCellState extends State<_NavCell> {
   bool _hovered = false;
-  double _scale = 1.0;
+  bool _focused = false;
+  bool _pressed = false;
 
   @override
   Widget build(BuildContext context) {
     final selected = widget.selected;
     final isDark = widget.isDark;
-    final colorDuration =
-        context.motionDuration(const Duration(milliseconds: 220));
+    final reduceMotion = context.reduceMotion;
+    final colorDuration = reduceMotion ? Duration.zero : PulsDurations.hover;
 
     final restIcon = isDark ? PulsColors.dark600 : PulsColors.gray500;
-    final restLabel = isDark ? PulsColors.dark400 : PulsColors.gray400;
+    final restLabel = isDark ? PulsColors.dark600 : PulsColors.gray500;
     final hoverTint = isDark ? PulsColors.brandPinkDark : PulsColors.brandPink;
+    const selectedInk = PulsColors.dark50;
 
     final iconColor =
-        selected ? Colors.white : (_hovered ? hoverTint : restIcon);
+        selected ? selectedInk : (_hovered ? hoverTint : restIcon);
     final labelColor =
-        selected ? Colors.white : (_hovered ? hoverTint : restLabel);
+        selected ? selectedInk : (_hovered ? hoverTint : restLabel);
 
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: Semantics(
-        // Announce the tab as a button with its label + selected state, so
-        // screen-reader users get the same context sighted users get from
-        // the gradient pill (which is purely visual — without this, the
-        // icon-only cell on wide screens would be announced as a bare icon
-        // with no label, leaving the user unable to navigate by tab).
-        button: true,
-        selected: selected,
-        label: widget.item.label,
-        hint: selected
-            ? 'Currently on ${widget.item.label} tab'
-            : 'Switch to ${widget.item.label} tab',
-        excludeSemantics: true,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTapDown: (_) => setState(() => _scale = 0.92),
-          onTapUp: (_) => setState(() => _scale = 1.0),
-          onTapCancel: () => setState(() => _scale = 1.0),
-          onTap: widget.onTap,
-          child: AnimatedScale(
-            scale: _scale,
-            duration: const Duration(milliseconds: 100),
-            curve: Curves.easeOutCubic,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                AnimatedScale(
-                  scale: selected ? 1.12 : 1.0,
-                  duration: colorDuration,
-                  curve: Curves.easeOutBack,
-                  child: Picon(
-                    widget.item.icon,
-                    size: 20,
-                    color: iconColor,
-                  ),
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: widget.item.label,
+      onTap: widget.onTap,
+      hint: selected
+          ? 'Currently on ${widget.item.label} tab'
+          : 'Switch to ${widget.item.label} tab',
+      child: Tooltip(
+        message: widget.item.label,
+        excludeFromSemantics: true,
+        preferBelow: false,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(20),
+            onTap: widget.onTap,
+            onHover: (hovered) => setState(() => _hovered = hovered),
+            onFocusChange: (focused) => setState(() => _focused = focused),
+            onHighlightChanged: (pressed) => setState(() => _pressed = pressed),
+            hoverColor: Colors.transparent,
+            focusColor: Colors.transparent,
+            highlightColor: Colors.transparent,
+            splashFactory: NoSplash.splashFactory,
+            excludeFromSemantics: true,
+            child: AnimatedContainer(
+              duration: colorDuration,
+              margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 7),
+              decoration: BoxDecoration(
+                color: _hovered && !selected
+                    ? hoverTint.withValues(alpha: 0.07)
+                    : Colors.transparent,
+                borderRadius: BorderRadius.circular(20),
+              ),
+              foregroundDecoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: _focused
+                      ? (selected ? selectedInk : hoverTint)
+                      : Colors.transparent,
+                  width: 2,
                 ),
-                const SizedBox(height: 2),
-                AnimatedDefaultTextStyle(
-                  duration: colorDuration,
-                  style: TextStyle(
-                    fontSize: 9,
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
-                    color: labelColor,
-                  ),
-                  child: Text(widget.item.label),
+              ),
+              child: AnimatedScale(
+                scale: _pressed && !reduceMotion ? 0.98 : 1.0,
+                duration: reduceMotion ? Duration.zero : PulsDurations.press,
+                curve: PulsCurves.easeOutMagical,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    AnimatedScale(
+                      scale: selected && !reduceMotion ? 1.04 : 1.0,
+                      duration: colorDuration,
+                      curve: PulsCurves.easeOutMagical,
+                      child: Picon(
+                        widget.item.icon,
+                        size: widget.showLabel ? 20 : 24,
+                        color: iconColor,
+                      ),
+                    ),
+                    if (widget.showLabel) ...[
+                      const SizedBox(height: 4),
+                      AnimatedDefaultTextStyle(
+                        duration: colorDuration,
+                        style: TextStyle(
+                          fontFamily: PulsColors.fontSans,
+                          fontSize: PulsBottomNav._labelSize,
+                          height: 1.2,
+                          fontWeight:
+                              selected ? FontWeight.w700 : FontWeight.w500,
+                          color: labelColor,
+                        ),
+                        child: ExcludeSemantics(
+                          child: Text(widget.item.label, maxLines: 1),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
         ),

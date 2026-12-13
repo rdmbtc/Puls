@@ -130,7 +130,7 @@ void main() {
     await tester.pumpWidget(_host(const PulsShell()));
     await tester.pump(const Duration(milliseconds: 300));
     final signalsNav = find.descendant(
-        of: find.byType(PulsBottomNav), matching: find.text('Signals'));
+        of: find.byType(PulsBottomNav), matching: find.byTooltip('Signals'));
     await tester.tap(signalsNav);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));

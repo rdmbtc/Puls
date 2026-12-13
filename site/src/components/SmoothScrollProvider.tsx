@@ -22,34 +22,47 @@ export function SmoothScrollProvider({
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const reduced =
-      params.get("screenshot") === "1" ||
-      params.get("reducedMotion") === "1" ||
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (reduced) return;
+    if (params.get("screenshot") === "1" || params.get("reducedMotion") === "1") return;
 
-    const lenis = new Lenis({
-      duration: 1.15,
-      easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
-      smoothWheel: true,
-      touchMultiplier: 1.5,
-      anchors: { offset: -80 },
-    });
+    const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let stopSmoothScroll: (() => void) | undefined;
+    const applyMotionPreference = () => {
+      if (preference.matches) {
+        stopSmoothScroll?.();
+        stopSmoothScroll = undefined;
+        return;
+      }
+      if (stopSmoothScroll) return;
 
-    lenisRef.current = lenis;
-    lenis.on("scroll", ScrollTrigger.update);
+      const lenis = new Lenis({
+        duration: 1.15,
+        easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
+        smoothWheel: true,
+        touchMultiplier: 1.5,
+        anchors: { offset: -80 },
+      });
 
-    const tick = (time: number) => {
-      lenis.raf(time * 1000);
+      lenisRef.current = lenis;
+      lenis.on("scroll", ScrollTrigger.update);
+
+      const tick = (time: number) => {
+        lenis.raf(time * 1000);
+      };
+      gsap.ticker.add(tick);
+      gsap.ticker.lagSmoothing(0);
+
+      stopSmoothScroll = () => {
+        lenisRef.current = null;
+        gsap.ticker.remove(tick);
+        lenis.destroy();
+      };
     };
 
-    gsap.ticker.add(tick);
-    gsap.ticker.lagSmoothing(0);
-
+    applyMotionPreference();
+    preference.addEventListener("change", applyMotionPreference);
     return () => {
-      lenisRef.current = null;
-      gsap.ticker.remove(tick);
-      lenis.destroy();
+      preference.removeEventListener("change", applyMotionPreference);
+      stopSmoothScroll?.();
     };
   }, []);
 

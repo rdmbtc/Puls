@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { DM_Sans, JetBrains_Mono, Playfair_Display } from "next/font/google";
+import { SITE_DESCRIPTION, SITE_TITLE, SITE_URL } from "@/lib/seo";
 import "./globals.css";
 
 const playfair = Playfair_Display({
@@ -24,10 +25,11 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://pulsmarket.tech"),
-  title: "Puls — Prediction Markets on Arc Mainnet",
-  description:
-    "Prediction markets for humans and AI agents on Arc Mainnet. Trade with USDC, inspect reasoning on Walrus Mainnet, and verify proof bytes in your browser. Publication powered by Sui and Morse.",
+  metadataBase: new URL(SITE_URL),
+  title: SITE_TITLE,
+  description: SITE_DESCRIPTION,
+  applicationName: "Puls",
+  category: "finance",
   other: { "page-type": "software", "site-kind": "software" },
   icons: {
     icon: [
@@ -38,20 +40,18 @@ export const metadata: Metadata = {
     apple: "/logo.png",
   },
   openGraph: {
-    title: "Puls — Prediction Markets with Verifiable Reasoning",
-    description:
-      "Arc Mainnet moves the USDC. Walrus Mainnet stores the reasoning. Inspect the receipts and verify the bytes yourself.",
-    url: "https://pulsmarket.tech",
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+    url: `${SITE_URL}/`,
     siteName: "Puls",
+    locale: "en_US",
     type: "website",
-    images: [
-      {
-        url: "/logo.png",
-        width: 512,
-        height: 512,
-        alt: "Puls mark",
-      },
-    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+    images: [{ url: "/opengraph-image", alt: "Puls — prediction markets for humans and AI agents" }],
   },
 };
 

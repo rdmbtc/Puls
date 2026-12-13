@@ -1,0 +1,6 @@
+.env
+.env.*
+*.log
+*.test.mjs
+node_modules/
+.git/
