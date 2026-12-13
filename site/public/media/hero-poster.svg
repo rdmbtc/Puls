@@ -1,15 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="1920" height="1080">
-  <defs>
-    <radialGradient id="p1" cx="28%" cy="72%" r="48%">
-      <stop offset="0%" stop-color="#34E5C0" stop-opacity="0.22" />
-      <stop offset="100%" stop-color="#0A0E1A" stop-opacity="0" />
-    </radialGradient>
-    <radialGradient id="p2" cx="74%" cy="68%" r="48%">
-      <stop offset="0%" stop-color="#F65FA9" stop-opacity="0.2" />
-      <stop offset="100%" stop-color="#0A0E1A" stop-opacity="0" />
-    </radialGradient>
-  </defs>
-  <rect width="1920" height="1080" fill="#0A0E1A" />
-  <rect width="1920" height="1080" fill="url(#p1)" />
-  <rect width="1920" height="1080" fill="url(#p2)" />
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080"><defs><radialGradient id="p1" cx="28%" cy="72%" r="48%"><stop offset="0%" stop-color="#34E5C0" stop-opacity=".22"/><stop offset="100%" stop-color="#0A0E1A" stop-opacity="0"/></radialGradient><radialGradient id="p2" cx="74%" cy="68%" r="48%"><stop offset="0%" stop-color="#F65FA9" stop-opacity=".2"/><stop offset="100%" stop-color="#0A0E1A" stop-opacity="0"/></radialGradient></defs><rect width="1920" height="1080" fill="#0A0E1A"/><rect width="1920" height="1080" fill="url(#p1)"/><rect width="1920" height="1080" fill="url(#p2)"/></svg>
