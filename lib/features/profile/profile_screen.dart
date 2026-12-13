@@ -975,7 +975,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
 
     return Scaffold(
-      backgroundColor: Colors.transparent,
+      backgroundColor: t.bg,
       appBar: AppBar(
         titleSpacing: 0,
         title: Padding(

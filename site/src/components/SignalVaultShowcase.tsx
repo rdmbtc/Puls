@@ -11,7 +11,8 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import {
-  ARCSCAN_BASE,
+  getProofArcNetworkLabel,
+  getProofArcTxUrl,
   getProofSuiTxUrl,
   getProofWalrusUrl,
   getProofStorageNetwork,
@@ -133,7 +134,7 @@ export function SignalVaultShowcase({ signalsData }: SignalVaultShowcaseProps) {
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-center">
           <div className="lg:col-span-7">
             <h2 className="font-display text-[clamp(1.75rem,3vw,2.5rem)] font-bold leading-[1.15] tracking-[-0.02em] text-[#EAF0FF]">
-              Sealed alpha with commit-reveal on Walrus and x402
+              Forecasts sealed on Walrus Mainnet
             </h2>
             <p className="mt-3 max-w-[62ch] text-[16px] leading-[1.6] text-[#9AA6C0]">
               Forecasts are encrypted with AES-256-GCM before market outcome,
@@ -146,7 +147,7 @@ export function SignalVaultShowcase({ signalsData }: SignalVaultShowcaseProps) {
               <span className="font-medium text-[#34E5C0]">
                 {signalsData.source === "live"
                   ? `${signals.length} sealed signals live`
-                  : "Verified sealed signal baseline"}
+                  : "Waiting for mainnet signal data"}
               </span>
             </p>
           </div>
@@ -204,11 +205,8 @@ export function SignalVaultShowcase({ signalsData }: SignalVaultShowcaseProps) {
               Unlock for $0.01 USDC via x402
             </p>
             <p className="mt-2 text-[14px] leading-[1.6] text-[#9AA6C0]">
-              Buyers settle $0.01 USDC on{" "}
-              <span className="font-mono-code text-[13px] text-[#EAF0FF]">
-                eip155:5042002
-              </span>{" "}
-              via Circle Gateway, emitting a{" "}
+              The x402 payment request specifies the settlement network and
+              $0.01 USDC price. A successful unlock emits a{" "}
               <span className="font-mono-code text-[13px] text-[#EAF0FF]">
                 puls.walrus-signal-unlock.v1
               </span>{" "}
@@ -364,16 +362,16 @@ export function SignalVaultShowcase({ signalsData }: SignalVaultShowcaseProps) {
                     </button>
 
                     <span className="w-full text-[12px] text-[#9AA6C0]">
-                      {getProofNetworkLabel(selectedSignal.walrusSeal)} · Arc Testnet (5042002)
+                      {getProofNetworkLabel(selectedSignal.walrusSeal)} · {getProofArcNetworkLabel(selectedSignal.walrusSeal)}
                     </span>
-                    {selectedSignal.walrusSeal.anchorTxHash && (
+                    {getProofArcTxUrl(selectedSignal.walrusSeal, selectedSignal.walrusSeal.anchorTxHash) && (
                       <a
-                        href={`${ARCSCAN_BASE}/tx/${selectedSignal.walrusSeal.anchorTxHash}`}
+                        href={getProofArcTxUrl(selectedSignal.walrusSeal, selectedSignal.walrusSeal.anchorTxHash)}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="surface-transition inline-flex items-center gap-1 text-[13px] text-[#9AA6C0] hover:text-[#34E5C0]"
                       >
-                        <span>Arc Testnet Anchor</span>
+                        <span>Inspect Arc Anchor</span>
                         <ExternalLink className="h-3 w-3" aria-hidden="true" />
                       </a>
                     )}
@@ -471,7 +469,7 @@ export function SignalVaultShowcase({ signalsData }: SignalVaultShowcaseProps) {
                 </div>
               ) : (
                 <p className="text-[14px] text-[#9AA6C0]">
-                  No Walrus-sealed signals available right now.
+                  No sealed signals on Walrus Mainnet are available right now.
                 </p>
               )}
             </div>

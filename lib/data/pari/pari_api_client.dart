@@ -3,6 +3,7 @@ import 'package:http/http.dart' as http;
 import '../../core/config.dart' show backendUrl;
 import 'pari_config.dart';
 import 'pari_models.dart';
+import 'pari_rpc_reader.dart';
 export 'pari_config.dart';
 export 'pari_models.dart';
 
@@ -14,27 +15,79 @@ class PariApiClient {
   final http.Client _client;
   final String _baseUrl;
   final PariConfig config;
+  bool _useRpc = false;
+  bool _deploymentVerified = false;
+
+  bool _deploymentMismatch(Map<String, dynamic> reply) {
+    final factory = reply['factory'];
+    final chain = reply['chainId'];
+    return (factory != null &&
+            factory.toString().toLowerCase() != config.trustedFactory) ||
+        (chain != null && chain.toString() != config.chainId.toString());
+  }
+
+  Future<Map<String, dynamic>> _rpcFallback(
+      String path, Map<String, String>? query) {
+    _useRpc = true;
+    return PariRpcReader(_client, config).get(path, query ?? {});
+  }
 
   Future<Map<String, dynamic>> _get(String path,
       [Map<String, String>? query]) async {
-    final uri =
-        Uri.parse('$_baseUrl/api/pari/$path').replace(queryParameters: query);
-    final response = await _client.get(uri, headers: {
-      'Accept': 'application/json'
-    }).timeout(const Duration(seconds: 20));
+    if (_useRpc ||
+        (!config.isTestnet &&
+            !_deploymentVerified &&
+            path != 'status' &&
+            path != 'factory')) {
+      return PariRpcReader(_client, config).get(path, query ?? {});
+    }
+    final uri = Uri.parse('$_baseUrl/api/pari/$path').replace(queryParameters: {
+      ...?query,
+      'chainId': '${config.chainId}',
+      'factory': config.trustedFactory,
+    });
+    late http.Response response;
+    try {
+      response = await _client.get(uri, headers: {
+        'Accept': 'application/json'
+      }).timeout(const Duration(seconds: 20));
+    } catch (_) {
+      return _rpcFallback(path, query);
+    }
     if (response.statusCode != 200) {
-      throw Exception('Pari API unavailable (${response.statusCode}).');
+      return _rpcFallback(path, query);
     }
     final decoded = jsonDecode(response.body);
     if (decoded is! Map<String, dynamic> || decoded['ok'] != true) {
       throw const FormatException('Invalid pari API response.');
     }
+    final nested = decoded['market'];
+    final items = decoded['items'];
+    if (_deploymentMismatch(decoded) ||
+        (nested is Map<String, dynamic> && _deploymentMismatch(nested)) ||
+        (items is List &&
+            items.whereType<Map<String, dynamic>>().any(_deploymentMismatch))) {
+      return _rpcFallback(path, query);
+    }
     return decoded;
   }
 
   Future<PariSession> session() async {
+    _deploymentVerified = false;
     final replies = await Future.wait([_get('status'), _get('factory')]);
-    return PariSession.fromApi(replies[0], replies[1], config);
+    if (replies.any((reply) =>
+        reply['factory']?.toString().toLowerCase() != config.trustedFactory ||
+        (reply['chainId'] != null &&
+            '${reply['chainId']}' != '${config.chainId}'))) {
+      _useRpc = true;
+      final factory = await PariRpcReader(_client, config).factory();
+      return PariSession.fromApi(factory, factory, config);
+    }
+    final session = PariSession.fromApi(replies[0], replies[1], config);
+    // Both identity replies must carry the chain before trusting unlabelled
+    // Mainnet catalog responses. Older Testnet APIs may omit that field.
+    _deploymentVerified = replies.every((r) => r['chainId'] != null);
+    return session;
   }
 
   Future<PariMarketPage> listMarkets({int limit = 20, int offset = 0}) async {

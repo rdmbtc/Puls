@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../data/pari/pari_models.dart';
+import '../../../core/widgets/market_cover_image.dart';
 
 /// Locale-independent date copy for market deadlines, in the device time zone.
 String pariDeadlineLabel(DateTime date) {
@@ -90,6 +91,17 @@ class PariMarketOverview extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 24),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: MarketCoverImage(
+              url: market.imageUrl,
+              question: market.question,
+              category: market.category,
+              width: double.infinity,
+              height: compact ? 140 : 180,
+            ),
+          ),
+          const SizedBox(height: 20),
           Row(
             children: [
               Container(

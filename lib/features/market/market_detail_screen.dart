@@ -12,7 +12,7 @@ import '../../core/motion.dart';
 import '../../core/widgets/puls_loader.dart';
 import '../../core/widgets/state_views.dart';
 import '../../core/widgets/puls_emoji_text.dart';
-import '../../core/utils/image_util.dart';
+import '../../core/widgets/market_cover_image.dart';
 import '../../core/widgets/market_hero.dart';
 import '../../core/widgets/animated_count.dart';
 import '../../core/widgets/tactile.dart';
@@ -55,7 +55,8 @@ class LegacyMarketDetailScreen extends StatefulWidget {
   final String marketId;
 
   @override
-  State<LegacyMarketDetailScreen> createState() => _LegacyMarketDetailScreenState();
+  State<LegacyMarketDetailScreen> createState() =>
+      _LegacyMarketDetailScreenState();
 }
 
 class _LegacyMarketDetailScreenState extends State<LegacyMarketDetailScreen> {
@@ -137,7 +138,8 @@ class _LegacyMarketDetailScreenState extends State<LegacyMarketDetailScreen> {
       title: '${market.question} — Puls',
       ogTitle: '${market.question} — Puls',
       ogDescription: description,
-      ogImage: market.displayImageUrl.isNotEmpty ? market.displayImageUrl : null,
+      ogImage:
+          market.displayImageUrl.isNotEmpty ? market.displayImageUrl : null,
       ogUrl: 'https://pulsmarket.tech$routeName',
     ));
     // Replace (not push) so a refresh keeps the user on this market rather
@@ -186,19 +188,21 @@ class _LegacyMarketDetailScreenState extends State<LegacyMarketDetailScreen> {
       padding: const EdgeInsets.fromLTRB(20, 8, 20, kIsWeb ? 40 : 110),
       children: [
         // ── Hero image ──────────────────────────────────────────────────
-        if (market.displayImageUrl.isNotEmpty) ...[
-          MarketImageHero(
-            marketId: market.id,
-            radius: 16,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(16),
-              child:
-                  networkImage(market.displayImageUrl,
-                      height: 180, fit: BoxFit.cover),
+        MarketImageHero(
+          marketId: market.id,
+          radius: 16,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(16),
+            child: MarketCoverImage(
+              url: market.displayImageUrl,
+              question: market.question,
+              category: market.category,
+              width: double.infinity,
+              height: 180,
             ),
           ),
-          const SizedBox(height: 16),
-        ],
+        ),
+        const SizedBox(height: 16),
 
         // ── Category chip ────────────────────────────────────────────────
         Wrap(
@@ -681,8 +685,7 @@ class _ChartSectionState extends State<_ChartSection> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-              Icon(Icons.show_chart_rounded,
-                  color: t.textSubtle, size: 18),
+              Icon(Icons.show_chart_rounded, color: t.textSubtle, size: 18),
               const SizedBox(width: 8),
               Text('Loading price history',
                   style: TextStyle(color: t.textMuted, fontSize: 13)),

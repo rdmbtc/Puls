@@ -954,17 +954,27 @@
 
     // Walrus + Arc Proof Verification via browser WebCrypto (crypto.subtle.digest)
     window.verifyWalrusProofSha256 = async function(blobId, expectedSha256, backendUrl, walrusViewUrl) {
-      // Use the record's storage network; a historical blob may be testnet.
-      const walrusDirect = walrusViewUrl || `https://aggregator.walrus-testnet.walrus.space/v1/blobs/${encodeURIComponent(blobId)}`;
-      const proxyBase = (backendUrl || 'https://puls-api.mercenta.xyz').replace(/\/+$/, '');
-      const proxyUrl = `${proxyBase}/api/walrus/blob/${encodeURIComponent(blobId)}`;
+      // Keep a known storage network through CORS fallback. Unknown records
+      // use the proxy, which can resolve both networks without relabeling them.
+      let storageNetwork = null;
+      let walrusDirect = null;
+      try {
+        const recordUrl = new URL(walrusViewUrl || '', window.location.origin);
+        const match = /^aggregator\.walrus-(mainnet|testnet)\.walrus\.space$/.exec(recordUrl.hostname);
+        if (recordUrl.protocol === 'https:' && match &&
+            recordUrl.pathname === `/v1/blobs/${encodeURIComponent(blobId)}`) {
+          storageNetwork = match[1];
+          walrusDirect = recordUrl.href;
+        }
+      } catch (_) {}
+      const proxyUrl = `/api/walrus/blob/${encodeURIComponent(blobId)}${storageNetwork ? `?network=${storageNetwork}` : ''}`;
 
       let res = null;
-      let sourceUrl = walrusDirect;
-      let usedProxyFallback = false;
+      let sourceUrl = walrusDirect || proxyUrl;
+      let usedProxyFallback = !walrusDirect;
 
       try {
-        res = await fetch(walrusDirect);
+        res = await fetch(sourceUrl);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
       } catch (_) {
         sourceUrl = proxyUrl;
@@ -1017,6 +1027,7 @@
     };
   </script>
 
+  <script src="browser_wallet.js"></script>
   <script src="pari_wallet.js"></script>
   <script src="legacy_wallet.js"></script>
   <script src="flutter_bootstrap.js" async></script>

@@ -4,10 +4,21 @@
   const LEGACY_FACTORY = '0x92c2fd35c0f1a501993be8e0fdae7caa34a8b80b';
   const HISTORICAL_PARI_FACTORY = '0x6de2a2af6a3523fe09348e400e6524b9bd94b7ec';
   const API = 'https://puls-api.mercenta.xyz/api/pari/';
+  const DEPLOYMENTS = { 5042002: '0xa7d3cdf467d1593206458a3cec725a3368312bee', 5042: '0x0a8deb889ba2d2b371db96b8b2ba6aed1c50ac5d' };
   class PariError extends Error {}
   const FACTORY_ABI = [
     'function bet(uint256 marketId, bool side, uint256 amount)',
     'function claim(uint256 marketId) returns (uint256)',
+    'function usdc() view returns (address)',
+    'function feeBps() view returns (uint16)',
+    'function MAX_FEE() view returns (uint256)',
+    'function marketCount() view returns (uint256)',
+    'function getMarket(uint256 marketId) view returns (tuple(string question,uint64 deadline,uint16 feeBps,bool resolved,bool outcome,bool claimsClosed,uint256 poolYes,uint256 poolNo,uint256 totalClaimed,uint256 eligibleClaims,uint256 processedClaims,uint256 feeAmount,bool feeClaimed))',
+    'function multiplierBps(uint256 marketId,bool side) view returns (uint256)',
+    'function previewClaim(uint256 marketId,address user) view returns (uint256)',
+    'function stakesYes(uint256 marketId,address user) view returns (uint256)',
+    'function stakesNo(uint256 marketId,address user) view returns (uint256)',
+    'function claimed(uint256 marketId,address user) view returns (bool)',
   ];
   const TOKEN_ABI = [
     'function allowance(address owner,address spender) view returns (uint256)',
@@ -30,15 +41,52 @@
     }
     return c;
   }
-  async function api(path) {
-    const response = await fetch(API + path, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(20000) });
+  async function api(path, c) {
+    const response = await fetch(API + path + (path.includes('?') ? '&' : '?') + 'chainId=' + c.chainId + '&factory=' + c.trustedFactory, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(20000) });
     if (!response.ok) throw new PariError('Pari API unavailable.');
     const data = await response.json();
     if (data.ok !== true) throw new PariError('Invalid pari API response.');
     return data;
   }
+  async function rpcRead(c, read) {
+    if (c.trustedFactory.toLowerCase() !== DEPLOYMENTS[c.chainId]) throw new PariError('Untrusted pari-mutuel deployment.');
+    const provider = new ethers.JsonRpcProvider(c.chainId === 5042002 ? 'https://rpc.testnet.arc.io' : 'https://rpc.mainnet.arc.io');
+    try {
+      if (Number((await provider.getNetwork()).chainId) !== c.chainId || await provider.getCode(c.factory) === '0x') throw new PariError('Factory network unavailable.');
+      const contract = new ethers.Contract(c.factory, FACTORY_ABI, provider);
+      if ((await contract.usdc()).toLowerCase() !== USDC) throw new PariError('Factory collateral does not match Arc USDC.');
+      return await read(contract);
+    } finally { provider.destroy(); }
+  }
+  async function onChainFactory(c) {
+    return rpcRead(c, async factory => {
+      const [fee, max, count] = await Promise.all([factory.feeBps(), factory.MAX_FEE(), factory.marketCount()]);
+      if (Number(max) !== 500 || fee > 500n) throw new PariError('Pari factory unavailable.');
+      return { marketCount: count.toString() };
+    });
+  }
+  async function readMarket(c, marketId) {
+    if (c.rpcReads) return rpcRead(c, async factory => {
+      const [m, yes, no] = await Promise.all([factory.getMarket(marketId), factory.multiplierBps(marketId, true), factory.multiplierBps(marketId, false)]);
+      return { id: marketId, resolved: m.resolved, oneSided: m.poolYes === 0n || m.poolNo === 0n,
+        deadline: Number(m.deadline), multiplierYesBps: yes.toString(), multiplierNoBps: no.toString() };
+    });
+    return (await api('markets/' + marketId, c)).market;
+  }
   async function validateApi(c, marketId) {
-    const [status, factory] = await Promise.all([api('status'), api('factory')]);
+    let status, factory;
+    try {
+      [status, factory] = await Promise.all([api('status', c), api('factory', c)]);
+      // Existing backend deployment can serve Testnet only. Never use its
+      // numeric IDs for Mainnet; fall back to the pinned on-chain factory.
+      if (c.chainId === 5042 && [status, factory].some(data => data.factory?.toLowerCase() !== c.trustedFactory.toLowerCase() || Number(data.chainId ?? 5042) !== c.chainId)) throw new PariError('Read selected factory on chain.');
+    } catch (error) {
+      if (c.chainId !== 5042) throw error;
+      c.rpcReads = true;
+      factory = await onChainFactory(c);
+      if (marketId != null && uint256(marketId) >= uint256(String(factory.marketCount))) throw new PariError('Market does not belong to this factory.');
+      return;
+    }
     for (const data of [status, factory]) {
       if (data.mode !== 'pari-mutuel' || typeof data.factory !== 'string' ||
           data.factory.toLowerCase() !== c.trustedFactory.toLowerCase() ||
@@ -48,8 +96,8 @@
         factory.feeBps < 0 || factory.feeBps > 500) throw new PariError('Pari factory unavailable.');
     if (marketId != null && uint256(marketId) >= uint256(String(factory.marketCount))) throw new PariError('Market does not belong to this factory.');
   }
-  async function betMarket(marketId) {
-    const reply = await api('markets/' + marketId), market = reply.market;
+  async function betMarket(c, marketId) {
+    const market = await readMarket(c, marketId);
     if (!market || uint256(String(market.id)) !== uint256(marketId) ||
         typeof market.resolved !== 'boolean' || typeof market.oneSided !== 'boolean' ||
         !Number.isSafeInteger(market.deadline) || market.deadline <= 0) {
@@ -91,7 +139,7 @@
     const [whole, fraction = ''] = value.split('.');
     return whole + '.' + fraction.padEnd(2, '0').slice(0, 2);
   }
-  async function confirmBetMarket(marketId, side, current, expectedMultiplier) {
+  async function confirmBetMarket(c, marketId, side, current, expectedMultiplier) {
     let accepted = expectedMultiplier ?? apiMultiplier(current, side);
     if (accepted != null && !/^\d+(\.\d+)?$/.test(accepted)) {
       throw new PariError('Invalid multiplier confirmation. Refresh the market.');
@@ -110,11 +158,15 @@
       // Approval can take minutes. Ask again if the quote falls further while
       // the confirmation is open, and check the deadline on the new snapshot.
       accepted = latest;
-      current = await betMarket(marketId);
+      current = await betMarket(c, marketId);
     }
   }
-  async function claimPreview(marketId, address) {
-    const preview = await api('preview/' + marketId + '?user=' + encodeURIComponent(address));
+  async function claimPreview(c, marketId, address) {
+    const preview = c.rpcReads ? await rpcRead(c, async factory => {
+      const [amount, claimed, market] = await Promise.all([factory.previewClaim(marketId, address), factory.claimed(marketId, address), factory.getMarket(marketId)]);
+      return { marketId, user: address, previewClaimMicro: amount.toString(), claimed,
+        canClaim: market.resolved && !market.claimsClosed && !claimed && amount > 0n };
+    }) : await api('preview/' + marketId + '?user=' + encodeURIComponent(address), c);
     if (uint256(String(preview.marketId)) !== uint256(marketId) ||
         typeof preview.user !== 'string' || preview.user.toLowerCase() !== address.toLowerCase()) {
       throw new PariError('Claim preview identity changed. Refresh before claiming.');
@@ -245,7 +297,7 @@
       const c = identity(configJson), id = uint256(marketId), amount = uint256(amountUnits);
       if (typeof side !== 'boolean' || amount === 0n) throw new PariError('Enter a positive USDC stake.');
       await validateApi(c, marketId);
-      const initial = await confirmBetMarket(marketId, side, await betMarket(marketId), c.expectedMultiplier);
+      const initial = await confirmBetMarket(c, marketId, side, await betMarket(c, marketId), c.expectedMultiplier);
       const { provider, signer, address } = await signerFor(c);
       const existing = savedPending(c, marketId, address);
       if (existing) return JSON.stringify(existing);
@@ -263,7 +315,7 @@
       // Revalidate public identity after approval; it may take minutes.
       await validateApi(c, marketId);
       const betFees = await fees(provider);
-      const latest = await confirmBetMarket(marketId, side, await betMarket(marketId), initial.acceptedMultiplier);
+      const latest = await confirmBetMarket(c, marketId, side, await betMarket(c, marketId), initial.acceptedMultiplier);
       await ensureChain(c, address);
       const factory = new ethers.Contract(c.factory, FACTORY_ABI, signer);
       ensureDeadline(latest.market);
@@ -281,7 +333,7 @@
       const token = new ethers.Contract(USDC, TOKEN_ABI, signer);
       if (await token.isBlacklisted(address) || await token.isBlacklisted(c.factory)) throw new PariError('Wallet or factory is blocked for USDC transfers.');
       const claimFees = await fees(provider);
-      await claimPreview(marketId, address);
+      await claimPreview(c, marketId, address);
       await ensureChain(c, address);
       const factory = new ethers.Contract(c.factory, FACTORY_ABI, signer);
       const tx = await factory.claim(id, claimFees);

@@ -3,7 +3,8 @@
 import { MotionConfig, motion } from "motion/react";
 import {
   ARCSCAN_BASE,
-  DEPLOYED_CONTRACTS,
+  ARC_MAINNET_CHAIN_ID,
+  MAINNET_DEPLOYED_CONTRACTS,
   type ProofFeedResult,
   type PulsStats,
 } from "@/lib/puls-data";
@@ -22,13 +23,13 @@ export function TractionAndProofs({
   const agentSharePct =
     totalActorTrades > 0
       ? Math.round((stats.agentTrades / totalActorTrades) * 100)
-      : 97;
+      : 0;
 
-  const liveProofTotal = stats.totalProofs ?? proofFeed.totalProofs;
+  const liveProofTotal = proofFeed.proofs.length;
 
   const metrics = [
     {
-      label: "Trades settled on Arc",
+      label: "Protocol trades",
       value: stats.totalTrades.toLocaleString("en-US"),
       sub: `$${stats.totalVolumeUsdc.toLocaleString("en-US", {
         maximumFractionDigits: 2,
@@ -47,9 +48,9 @@ export function TractionAndProofs({
       sub: `${stats.marketsResolved.toLocaleString("en-US")} resolved on-chain`,
     },
     {
-      label: "Walrus proofs anchored",
+      label: "Recent mainnet proofs",
       value: liveProofTotal.toLocaleString("en-US"),
-      sub: `Morse ${proofFeed.publicationSlug} · Arc registry`,
+      sub: `Walrus Mainnet · ${proofFeed.publicationSlug}`,
     },
   ];
 
@@ -62,12 +63,12 @@ export function TractionAndProofs({
         <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
           <div>
             <h2 className="font-display text-[clamp(1.75rem,3vw,2.5rem)] font-bold leading-[1.15] tracking-[-0.02em] text-[#EAF0FF]">
-              Production traction on Arc Testnet
+              Real activity. Inspectable receipts.
             </h2>
             <p className="mt-3 max-w-[60ch] text-[16px] leading-[1.6] text-[#9AA6C0]">
-              Every trade, x402 nanopayment, and agent proof is settled on Arc
-              Testnet and kept separate between autonomous agents and human
-              traders.
+              Protocol totals include historical activity. The proof feed selects
+              Walrus Mainnet records; each receipt shows its own publication and
+              anchor networks.
             </p>
           </div>
           <p className="text-[14px] text-[#9AA6C0]">
@@ -75,7 +76,7 @@ export function TractionAndProofs({
             <span className="font-medium text-[#34E5C0]">
               {stats.source === "live"
                 ? "Live from puls-api.mercenta.xyz"
-                : "Verified Dec 10 baseline"}
+                : "Historical snapshot · API unavailable"}
             </span>
           </p>
         </div>
@@ -168,21 +169,21 @@ export function TractionAndProofs({
         {/* Interactive Arc + Walrus + Morse Proof Verifier & 1-Click Demo */}
         <ProofVerifierPanel initialFeed={proofFeed} />
 
-        {/* Deployed Arc Testnet Contracts */}
+        {/* Verified mainnet deployments only; historical anchors retain their networks. */}
         <div className="mt-8 overflow-hidden rounded-2xl border border-[#222B40] bg-[#121829]">
           <div className="flex flex-col justify-between gap-2 border-b border-[#222B40] px-6 py-4 sm:flex-row sm:items-center">
             <p className="text-[15px] font-semibold text-[#EAF0FF]">
-              Deployed contracts on Arc Testnet
+              Market factory on Arc Mainnet
             </p>
             <p className="font-mono-code text-[13px] text-[#9AA6C0]">
-              Chain ID 5042002 · USDC gas
+              Chain ID {ARC_MAINNET_CHAIN_ID} · USDC gas
             </p>
           </div>
-          <div className="grid grid-cols-1 gap-px bg-[#222B40] sm:grid-cols-2 lg:grid-cols-3">
-            {DEPLOYED_CONTRACTS.map((contract) => (
+          <div className="grid grid-cols-1 gap-px bg-[#222B40]">
+            {MAINNET_DEPLOYED_CONTRACTS.map((contract) => (
               <a
                 key={contract.name}
-                href={`${ARCSCAN_BASE}/address/${contract.address}`}
+                href={contract.explorerUrl ?? `${ARCSCAN_BASE}/address/${contract.address}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="surface-transition flex flex-col justify-between bg-[#121829] p-5 hover:bg-[#1B2236]"

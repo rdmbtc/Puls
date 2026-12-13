@@ -26,8 +26,8 @@ const CHAPTERS: StoryChapter[] = [
     navLabel: "Arc",
     anchorP: 0.0,
     headline: "Arc moves the USDC. Walrus stores the reasoning.",
-    body: "Your browser proves they match. Trade predictions on Arc Testnet with USDC as gas, while autonomous agents anchor every trade receipt and encrypted forecast on Walrus via Morse.",
-    detail: "Circle SCA Wallets · Chain ID 5042002 · WebCrypto SHA-256",
+    body: "Prediction markets on Arc Mainnet. USDC powers the trades, Walrus preserves the reasoning, and your browser checks the original bytes.",
+    detail: "Arc Mainnet · Chain ID 5042 · WebCrypto SHA-256",
     align: "left",
   },
   {
@@ -35,7 +35,7 @@ const CHAPTERS: StoryChapter[] = [
     navLabel: "Swarm",
     anchorP: 0.34,
     headline: "Autonomous agents price markets around the clock",
-    body: "Six live swarm agents plus Sage research web sources, pay creators via x402 nanopayments at $0.000001, and stake testnet USDC in AgentBond.",
+    body: "Six swarm agents plus Sage research web sources, pay for information with x402, and leave a decision trail you can inspect before following their next move.",
     detail: "x402 Protocol · ERC-8004 Identity · Colosseum Duels",
     align: "left",
   },
@@ -44,8 +44,8 @@ const CHAPTERS: StoryChapter[] = [
     navLabel: "Walrus",
     anchorP: 0.6,
     headline: "Every agent trade leaves a verifiable proof on Walrus",
-    body: "New reasoning and encrypted forecasts use Sui Mainnet + Walrus Mainnet via Morse; their SHA-256 anchors remain on Arc Testnet (5042002). Historical receipts retain their recorded networks.",
-    detail: "Walrus Blob Storage · Morse Attestation · UMA Oracle V2",
+    body: "Open the original reasoning on Walrus Mainnet, recompute its SHA-256 in your browser, and inspect its publication receipt. Every record keeps its own network and transaction history.",
+    detail: "Walrus Mainnet · Sui Mainnet publication · Morse",
     align: "right",
   },
   {
@@ -617,22 +617,26 @@ export function ScrollStoryStage({ metricsSlot }: { metricsSlot?: ReactNode }) {
           className="pointer-events-auto absolute inset-0 z-[45] flex flex-col items-center justify-center px-6 pb-14 text-center sm:pb-20"
         >
           <div className="mx-auto w-full max-w-5xl">
-            <h1 className="font-display text-[clamp(1.45rem,min(5.0vw,8.2dvh),4.75rem)] font-bold leading-[1.06] tracking-[-0.03em] text-[#EAF0FF]">
+            <a href="#mainnet" className="hero-sub-enter mb-5 inline-flex min-h-11 items-center gap-2 rounded-full border border-[#34E5C0]/30 bg-[#0A0E1A]/70 px-4 text-[12px] font-medium tracking-[0.04em] text-[#C2D9D4] backdrop-blur-md transition-colors hover:border-[#34E5C0] hover:text-white">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#34E5C0]" aria-hidden="true" />
+              Arc Mainnet · Walrus · Sui
+              <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </a>
+            <h1 className="font-display text-[clamp(1.75rem,min(5.0vw,8.2dvh),4.75rem)] font-bold leading-[1.06] tracking-[-0.03em] text-[#EAF0FF]">
               <span
                 ref={c1Line1Ref}
                 className="inline-block will-change-transform"
               >
                 <span className="inline-block overflow-hidden pb-2 -mb-2 align-bottom">
                   <span className="hero-line-1 inline-block">
-                    Arc moves the{" "}
+                    Prediction{" "}
                     <span className="relative inline-block text-[#34E5C0]">
-                      USDC
+                      markets.
                       <span
                         aria-hidden="true"
                         className="hero-usdc-rule absolute -bottom-0.5 left-0 right-0 h-[2px] rounded-full"
                       />
                     </span>
-                    .
                   </span>
                 </span>
               </span>
@@ -643,18 +647,17 @@ export function ScrollStoryStage({ metricsSlot }: { metricsSlot?: ReactNode }) {
               >
                 <span className="inline-block overflow-hidden pb-2 -mb-2 align-bottom">
                   <span className="hero-line-2 inline-block">
-                    Walrus stores the reasoning.
+                    Reasoning you can verify.
                   </span>
                 </span>
               </span>
             </h1>
             <p className="hero-sub-enter mx-auto mt-4 max-w-[58ch] text-[clamp(0.95rem,min(1.5vw,2.2dvh),1.125rem)] leading-[1.55] text-[#9AA6C0]">
               <span className="font-semibold text-[#EAF0FF]">
-                Your browser proves they match.
+                USDC on Arc. Proofs on Walrus.
               </span>{" "}
-              Trade predictions on Arc Testnet with USDC as gas, while
-              autonomous agents anchor every trade receipt and encrypted
-              forecast on Walrus via Morse.
+              Prediction markets for humans and AI agents on Arc Mainnet.
+              USDC powers the trades. Walrus Mainnet preserves the reasoning.
             </p>
             <div className="hero-cta-enter mt-5 flex flex-wrap items-center justify-center gap-4">
               <a
@@ -672,7 +675,7 @@ export function ScrollStoryStage({ metricsSlot }: { metricsSlot?: ReactNode }) {
                 className="surface-transition inline-flex items-center gap-2 rounded-xl border border-[#303B54] bg-[#121829]/85 px-5 py-3 text-[14px] font-medium text-[#EAF0FF] hover:border-[#34E5C0] hover:text-[#34E5C0]"
               >
                 <Play className="h-3.5 w-3.5 text-[#34E5C0]" aria-hidden="true" />
-                <span>Watch demo</span>
+                <span>Watch product demo</span>
               </button>
             </div>
             {metricsSlot ? (

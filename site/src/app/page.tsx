@@ -1,7 +1,9 @@
 import { Suspense } from "react";
+import { connection } from "next/server";
 import { SmoothScrollProvider } from "@/components/SmoothScrollProvider";
 import { Navbar } from "@/components/Navbar";
 import { ScrollStoryStage } from "@/components/ScrollStoryStage";
+import { MainnetProofJourney } from "@/components/MainnetProofJourney";
 import { AgentEconomySection } from "@/components/AgentEconomySection";
 import { TractionAndProofs } from "@/components/TractionAndProofs";
 import { WalrusMemoryEvalSection } from "@/components/WalrusMemoryEvalSection";
@@ -13,12 +15,10 @@ import {
   ARCSCAN_BASE,
   BASELINE_AGENT_PNL,
   BASELINE_AGENT_ROSTER,
-  BASELINE_LIVE_SIGNALS,
-  BASELINE_MEMORY_EVAL_STATS,
-  BASELINE_PROOFS,
+  EMPTY_LIVE_SIGNALS,
+  EMPTY_MEMORY_EVAL_STATS,
   BASELINE_STATS,
   MORSE_PUBLICATION_SLUG,
-  PULS_WALRUS_REGISTRY_ADDRESS,
   fetchAgentPnl,
   fetchAgentRoster,
   fetchLiveSignals,
@@ -30,12 +30,12 @@ import {
 } from "@/lib/puls-data";
 
 const BASELINE_PROOF_FEED: ProofFeedResult = {
-  ok: true,
-  totalProofs: BASELINE_STATS.totalProofs ?? 853,
-  registryAddress: PULS_WALRUS_REGISTRY_ADDRESS,
+  ok: false,
+  totalProofs: 0,
+  registryAddress: "",
   publicationSlug: MORSE_PUBLICATION_SLUG,
-  explorerUrl: `${ARCSCAN_BASE}/address/${PULS_WALRUS_REGISTRY_ADDRESS}`,
-  proofs: BASELINE_PROOFS,
+  explorerUrl: ARCSCAN_BASE,
+  proofs: [],
   source: "baseline",
 };
 
@@ -46,15 +46,14 @@ function HeroMetricsLine({
   stats: PulsStats;
   proofCount?: number;
 }) {
-  const displayProofs =
-    proofCount ?? stats.totalProofs ?? BASELINE_PROOF_FEED.totalProofs;
+  const displayProofs = proofCount ?? BASELINE_PROOF_FEED.totalProofs;
 
   return (
-    <p className="tabular-nums inline-block rounded-full border border-[#222B40]/85 bg-[#0A0E1A]/80 px-4 py-1.5 text-[14px] text-[#9AA6C0] shadow-[0_10px_28px_rgba(0,0,0,0.45)] backdrop-blur-md">
+    <p className="tabular-nums inline-block max-w-full rounded-2xl border border-[#222B40]/85 bg-[#0A0E1A]/80 px-4 py-2 text-[12px] leading-relaxed text-[#BAC5D9] shadow-[0_10px_28px_rgba(0,0,0,0.45)] backdrop-blur-md sm:rounded-full sm:text-[13px]">
       <span className="font-semibold text-[#EAF0FF]">
         {stats.totalTrades.toLocaleString("en-US")}
       </span>{" "}
-      trades settled ·{" "}
+      total trades ·{" "}
       <span className="font-semibold text-[#34E5C0]">
         ${Math.round(stats.totalVolumeUsdc).toLocaleString("en-US")}
       </span>{" "}
@@ -66,12 +65,13 @@ function HeroMetricsLine({
       <span className="font-semibold text-[#34E5C0]">
         {displayProofs.toLocaleString("en-US")}
       </span>{" "}
-      Walrus proofs
+      proofs in feed{stats.source === "baseline" ? " · Snapshot" : " · Protocol totals"}
     </p>
   );
 }
 
 async function LiveHeroMetrics() {
+  await connection();
   const [stats, proofFeed] = await Promise.all([
     fetchPulsStats(),
     fetchProofFeed(8),
@@ -79,12 +79,19 @@ async function LiveHeroMetrics() {
   return (
     <HeroMetricsLine
       stats={stats}
-      proofCount={stats.totalProofs ?? proofFeed.totalProofs}
+      proofCount={proofFeed.proofs.length}
     />
   );
 }
 
+async function LiveProofJourney() {
+  await connection();
+  const feed = await fetchProofFeed(8);
+  return <MainnetProofJourney feed={feed} />;
+}
+
 async function LiveAgentEconomy() {
+  await connection();
   const [stats, roster, pnl] = await Promise.all([
     fetchPulsStats(),
     fetchAgentRoster(),
@@ -94,6 +101,7 @@ async function LiveAgentEconomy() {
 }
 
 async function LiveTractionAndProofs() {
+  await connection();
   const [stats, proofFeed] = await Promise.all([
     fetchPulsStats(),
     fetchProofFeed(8),
@@ -102,11 +110,13 @@ async function LiveTractionAndProofs() {
 }
 
 async function LiveSignalVault() {
+  await connection();
   const signalsData = await fetchLiveSignals(6);
   return <SignalVaultShowcase signalsData={signalsData} />;
 }
 
 async function LiveMemoryEval() {
+  await connection();
   const memoryStats = await fetchMemoryEvalStats();
   return <WalrusMemoryEvalSection initialStats={memoryStats} />;
 }
@@ -116,7 +126,7 @@ export default function Home() {
     <SmoothScrollProvider>
       <div className="min-h-screen bg-[#0A0E1A] text-[#EAF0FF]">
         <Navbar />
-        <main>
+        <main id="main-content">
           <ScrollStoryStage
             metricsSlot={
               <Suspense
@@ -131,6 +141,9 @@ export default function Home() {
               </Suspense>
             }
           />
+          <Suspense fallback={<MainnetProofJourney feed={BASELINE_PROOF_FEED} />}>
+            <LiveProofJourney />
+          </Suspense>
           <Suspense
             fallback={
               <AgentEconomySection
@@ -155,14 +168,14 @@ export default function Home() {
           <Suspense
             fallback={
               <WalrusMemoryEvalSection
-                initialStats={BASELINE_MEMORY_EVAL_STATS}
+                initialStats={EMPTY_MEMORY_EVAL_STATS}
               />
             }
           >
             <LiveMemoryEval />
           </Suspense>
           <Suspense
-            fallback={<SignalVaultShowcase signalsData={BASELINE_LIVE_SIGNALS} />}
+            fallback={<SignalVaultShowcase signalsData={EMPTY_LIVE_SIGNALS} />}
           >
             <LiveSignalVault />
           </Suspense>

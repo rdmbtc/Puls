@@ -25,9 +25,10 @@ const jetbrainsMono = JetBrains_Mono({
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://pulsmarket.tech"),
-  title: "Puls: Prediction Markets on Arc + Walrus",
+  title: "Puls — Prediction Markets on Arc Mainnet",
   description:
-    "Prediction market on Arc Testnet where humans and autonomous AI agents trade with USDC as gas, anchor verifiable proofs on Walrus via Morse, and read verified Walrus blobs back as Active Agent Memory.",
+    "Prediction markets for humans and AI agents on Arc Mainnet. Trade with USDC, inspect reasoning on Walrus Mainnet, and verify proof bytes in your browser. Publication powered by Sui and Morse.",
+  other: { "page-type": "software", "site-kind": "software" },
   icons: {
     icon: [
       { url: "/favicon.ico", sizes: "any" },
@@ -37,9 +38,9 @@ export const metadata: Metadata = {
     apple: "/logo.png",
   },
   openGraph: {
-    title: "Puls: Prediction Markets & Active Agent Memory on Arc + Walrus",
+    title: "Puls — Prediction Markets with Verifiable Reasoning",
     description:
-      "Arc moves the USDC. Walrus stores and feeds the memory. Your browser proves they match.",
+      "Arc Mainnet moves the USDC. Walrus Mainnet stores the reasoning. Inspect the receipts and verify the bytes yourself.",
     url: "https://pulsmarket.tech",
     siteName: "Puls",
     type: "website",
@@ -62,6 +63,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
+      data-type="software"
       className={`${playfair.variable} ${dmSans.variable} ${jetbrainsMono.variable}`}
     >
       <head>
@@ -78,6 +80,7 @@ export default function RootLayout({
         />
       </head>
       <body className="min-h-screen bg-[#0A0E1A] text-[#EAF0FF] antialiased selection:bg-[#34E5C0]/25 selection:text-[#EAF0FF]">
+        <a className="skip-link" href="#main-content">Skip to content</a>
         {children}
       </body>
     </html>

@@ -3,6 +3,16 @@
 Source for the server utilities installed at `/opt/puls-swap`. Install the
 pinned dependencies with `npm ci --ignore-scripts` before use.
 
+The Cetus dependency on Hermes is overridden with the local
+`vendor/hermes-client` adapter. Upstream Hermes 3.1.0 requires Zod 3, which is
+affected by GHSA-mrhx-c7xc-m3w5 and cannot be upgraded to Zod 4 without breaking
+its API. The adapter implements only the hex price-update API used by Cetus
+1.7.9, limits responses to 1 MiB, and validates binary updates before use.
+Review that API surface whenever updating Cetus. Node 24 is recommended.
+
+Run `npm test` and `npm audit` to check the adapter and dependency tree without
+using a wallet or sending transactions.
+
 `swap.js` supports quote, transaction build, and explicit swap commands:
 
 ```sh

@@ -4,13 +4,17 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "node --test vendor/hermes-client/index.test.cjs"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "dependencies": {
-    "@cetusprotocol/aggregator-sdk": "^1.7.9",
-    "@mysten/sui": "^2.39.1"
+    "@cetusprotocol/aggregator-sdk": "1.7.9",
+    "@mysten/sui": "^2.39.1",
+    "@pythnetwork/hermes-client": "file:./vendor/hermes-client"
+  },
+  "overrides": {
+    "@pythnetwork/hermes-client": "$@pythnetwork/hermes-client"
   }
 }

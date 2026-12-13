@@ -13,6 +13,8 @@ import '../../core/widgets/puls_backdrop.dart';
 import '../../core/widgets/puls_footer.dart';
 import '../../core/widgets/deferred_tab_builder.dart';
 import '../../core/widgets/puls_page_route.dart';
+import '../../core/widgets/arc_network_selector.dart';
+import '../../core/network/arc_network.dart';
 import '../feed/feed_screen.dart' deferred as feed;
 import '../discover/discover_screen.dart' deferred as discover;
 import '../home/home_screen.dart' deferred as home;
@@ -290,9 +292,36 @@ class _TopNav extends StatelessWidget {
       builder: (context, c) {
         // Five distinct destinations leave enough room to keep labels visible
         // on standard laptop widths, where the old seven-item bar hid them.
-        final showLabels = c.maxWidth >= 840;
+        final showLabels = c.maxWidth >= 1280;
         // Compact: collapse brand text + wallet detail on small laptops.
-        final compact = c.maxWidth < 780;
+        final compact = c.maxWidth < 1280;
+
+        if (c.maxWidth < 900) {
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Row(children: [
+                _Brand(t: t, compact: true),
+                const Spacer(),
+                const ArcNetworkSelector(),
+                const SizedBox(width: 8),
+                _RightControls(
+                    t: t,
+                    isDark: isDark,
+                    compact: true,
+                    onToggleTheme: onToggleTheme),
+              ]),
+              const SizedBox(height: 8),
+              _Island(
+                  index: index,
+                  items: items,
+                  t: t,
+                  isDark: isDark,
+                  showLabels: c.maxWidth >= 780,
+                  onTap: onTap),
+            ]),
+          );
+        }
 
         // Row layout (brand · island · controls) constrained to maxWidth 1280
         // so navigation aligns with centered content on wide displays.
@@ -301,30 +330,37 @@ class _TopNav extends StatelessWidget {
             constraints: const BoxConstraints(maxWidth: 1280),
             child: Padding(
               padding: const EdgeInsets.fromLTRB(20, 14, 20, 8),
-              child: SizedBox(
-                height: 52,
-                child: Row(
-                  children: [
-                    _Brand(t: t, compact: compact),
-                    const Spacer(),
-                    _Island(
-                      index: index,
-                      items: items,
-                      t: t,
-                      isDark: isDark,
-                      showLabels: showLabels,
-                      onTap: onTap,
-                    ),
-                    const Spacer(),
-                    _RightControls(
-                      t: t,
-                      isDark: isDark,
-                      compact: compact,
-                      onToggleTheme: onToggleTheme,
-                    ),
-                  ],
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                SizedBox(
+                  height: 52,
+                  child: Row(
+                    children: [
+                      _Brand(t: t, compact: compact),
+                      const Spacer(),
+                      _Island(
+                        index: index,
+                        items: items,
+                        t: t,
+                        isDark: isDark,
+                        showLabels: showLabels,
+                        onTap: onTap,
+                      ),
+                      const Spacer(),
+                      _RightControls(
+                        t: t,
+                        isDark: isDark,
+                        compact: compact,
+                        onToggleTheme: onToggleTheme,
+                      ),
+                    ],
+                  ),
                 ),
-              ),
+                const Align(
+                    alignment: Alignment.centerRight,
+                    child: Padding(
+                        padding: EdgeInsets.only(top: 6),
+                        child: ArcNetworkSelector())),
+              ]),
             ),
           ),
         );
@@ -574,18 +610,23 @@ class _WalletChip extends StatelessWidget {
   final bool compact;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+      listenable: ArcNetworkController.instance,
+      builder: (context, _) => _build(context));
+
+  Widget _build(BuildContext context) {
     final wallet = WalletServiceScope.of(context);
     final ws = wallet.state;
     if (ws.walletAddress == null || ws.walletAddress!.isEmpty) {
-      // Not connected → show a quiet network badge instead.
+      // Not connected в†’ show a quiet network badge instead.
       return _NetworkBadge(t: t);
     }
 
-    final addr = ws.walletAddress!;
-    final shortAddress = addr.length > 10
-        ? '${addr.substring(0, 6)}…${addr.substring(addr.length - 4)}'
-        : addr;
+    final network = ArcNetworkController.instance;
+    final showBalance = ws.canDisplayBalanceOn(network.chainId);
+    final label = ws.isExternalWallet
+        ? (network.isTestnet ? 'Testnet' : 'Mainnet')
+        : (compact ? 'Testnet' : 'Google В· Testnet');
     final usdc =
         double.tryParse(ws.usdcBalance)?.toStringAsFixed(2) ?? ws.usdcBalance;
 
@@ -603,12 +644,14 @@ class _WalletChip extends StatelessWidget {
           Container(
             width: 7,
             height: 7,
-            decoration: BoxDecoration(color: t.yes, shape: BoxShape.circle),
+            decoration: BoxDecoration(
+                color: showBalance ? t.yes : t.textSubtle,
+                shape: BoxShape.circle),
           ),
           const SizedBox(width: 8),
-          if (!compact) ...[
+          if (!compact || ws.isExternalWallet || !showBalance) ...[
             Text(
-              shortAddress,
+              label,
               style: TextStyle(
                 color: t.text,
                 fontSize: 12.5,
@@ -620,15 +663,26 @@ class _WalletChip extends StatelessWidget {
             Container(width: 1, height: 14, color: t.border),
             const SizedBox(width: 8),
           ],
-          Text(
-            '\$$usdc',
-            style: TextStyle(
-              color: t.yes,
-              fontSize: 12.5,
-              fontWeight: FontWeight.w700,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
+          Tooltip(
+              message: ws.isExternalWallet
+                  ? (showBalance
+                      ? '${network.networkLabel} В· ${ws.walletAddress}'
+                      : ws.error ??
+                          'Connect your wallet to ${network.networkLabel} to verify its balance.')
+                  : 'Google wallet В· Arc Testnet. Select Testnet to view test USDC.',
+              child: Text(
+                showBalance
+                    ? '\$$usdc'
+                    : ws.isExternalWallet
+                        ? (ws.isLoading ? 'ConnectingвЂ¦' : 'Reconnect')
+                        : 'wallet',
+                style: TextStyle(
+                  color: showBalance ? t.yes : t.textMuted,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              )),
           const SizedBox(width: 6),
           _IconBtn(
             icon: Icons.logout_rounded,
@@ -647,7 +701,11 @@ class _NetworkBadge extends StatelessWidget {
   final PulsThemeColors t;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+      listenable: ArcNetworkController.instance,
+      builder: (context, _) => _build(context));
+
+  Widget _build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
@@ -665,7 +723,7 @@ class _NetworkBadge extends StatelessWidget {
           ),
           const SizedBox(width: 8),
           Text(
-            'Arc',
+            ArcNetworkController.instance.networkLabel,
             style: TextStyle(
               color: t.textMuted,
               fontSize: 12.5,

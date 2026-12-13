@@ -1,4 +1,8 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:puls/core/services/walrus_proof_service.dart';
 import 'package:puls/data/models/creator_signal.dart';
 
@@ -17,12 +21,114 @@ void main() {
       'walrusNetwork': 'mainnet',
     });
     expect(record.networkLabel,
-        'Arc Testnet · Sui Mainnet + Walrus Mainnet');
+        'Arc anchor pending · Sui Mainnet + Walrus Mainnet');
     expect(
         proof({'suiscanTxUrl': 'https://suiscan.xyz/testnet/tx/digest'})
             .suiNetworkLabel,
         'Sui Testnet');
     expect(proof({}).networkLabel, contains('network unspecified'));
+  });
+
+  test('Arc anchor chain is independent from the Walrus storage network', () {
+    final mainnet = proof({
+      'anchorTxHash': '0xanchor',
+      'arcChainId': 5042,
+      'walrusNetwork': 'testnet',
+    });
+    expect(mainnet.arcscanTxUrl, 'https://arcscan.app/tx/0xanchor');
+    expect(mainnet.networkLabel, startsWith('Arc Mainnet'));
+    expect(mainnet.storageNetwork, 'testnet');
+
+    final testnet = proof({
+      'anchorTxHash': '0xanchor',
+      'arc_network': 'testnet',
+      'walrusNetwork': 'mainnet',
+    });
+    expect(testnet.arcscanTxUrl, 'https://testnet.arcscan.app/tx/0xanchor');
+    expect(testnet.networkLabel, startsWith('Arc Testnet'));
+    expect(testnet.storageNetwork, 'mainnet');
+    expect(proof({'anchorTxHash': '0xanchor'}).arcscanTxUrl, isNull);
+    expect(proof({}).walrusAggregatorUrl, '/api/walrus/blob/blob');
+  });
+
+  test('recent Morse entries resolve the Sui chain from transaction evidence',
+      () async {
+    final mainnetDigest = List.filled(43, 'A').join();
+    final testnetDigest = List.filled(43, 'B').join();
+    final requests = <Uri>[];
+    final client = MockClient((request) async {
+      requests.add(request.url);
+      if (request.url.path == '/api/proofs/recent') {
+        return http.Response(
+            jsonEncode({
+              'totalProofs': 2,
+              'explorerUrl': 'https://testnet.arcscan.app/address/registry',
+              'proofs': [
+                {
+                  'walrusBlobId': 'first',
+                  'morseEntryId': '1',
+                  'suiTxDigest': mainnetDigest,
+                  'walrusNetwork': 'testnet',
+                  'anchorTxHash': '0xanchor'
+                },
+                {
+                  'walrusBlobId': 'second',
+                  'morseEntryId': '2',
+                  'suiTxDigest': testnetDigest,
+                  'walrusNetwork': 'mainnet'
+                },
+              ],
+            }),
+            200);
+      }
+      final mainnet = request.url.host == 'graphql.mainnet.sui.io';
+      return http.Response(
+          jsonEncode({
+            'data': {
+              't0': mainnet ? {'digest': mainnetDigest} : null,
+              't1': mainnet ? null : {'digest': testnetDigest},
+            }
+          }),
+          200);
+    });
+    final data = await WalrusProofService.fetchRecentProofs(client: client);
+    final proofs = data['proofs'] as List<WalrusProofRecord>;
+    expect(requests.length, 3);
+    expect(proofs[0].suiscanTxUrl,
+        'https://suiscan.xyz/mainnet/tx/$mainnetDigest');
+    expect(proofs[0].storageNetwork, 'testnet');
+    expect(proofs[0].arcNetworkLabel, 'Arc Testnet');
+    expect(proofs[1].suiscanTxUrl,
+        'https://suiscan.xyz/testnet/tx/$testnetDigest');
+    expect(proofs[1].storageNetwork, 'mainnet');
+    expect(proofs[1].hasArcAnchor, isFalse);
+    client.close();
+  });
+
+  test('unavailable Sui lookups do not fabricate Morse mainnet explorer links',
+      () async {
+    final client = MockClient((request) async {
+      if (request.url.path == '/api/proofs/recent') {
+        return http.Response(
+            jsonEncode({
+              'proofs': [
+                {
+                  'walrusBlobId': 'unknown',
+                  'morseEntryId': '8',
+                  'suiTxDigest': List.filled(43, 'C').join(),
+                  'walrusNetwork': 'mainnet'
+                },
+              ]
+            }),
+            200);
+      }
+      return http.Response('unavailable', 503);
+    });
+    final data = await WalrusProofService.fetchRecentProofs(client: client);
+    final proof = (data['proofs'] as List<WalrusProofRecord>).single;
+    expect(proof.suiscanTxUrl, isNull);
+    expect(proof.storageNetwork, 'mainnet');
+    client.close();
   });
 
   test('sealed signal retains explicit Sui and Walrus network metadata', () {

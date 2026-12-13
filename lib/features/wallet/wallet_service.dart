@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/config.dart' show backendUrl;
+import '../../core/network/arc_network.dart';
 import '../../core/utils/analytics.dart';
 import '../../core/utils/kv_store.dart';
 import '../../core/utils/web_url.dart';
@@ -26,6 +27,7 @@ class WalletState {
     this.isLoading = false,
     this.error,
     this.isExternalWallet = false,
+    this.balanceChainId,
   });
 
   final String? userId;
@@ -35,6 +37,15 @@ class WalletState {
   final bool isLoading;
   final String? error;
   final bool isExternalWallet;
+  /// External balances are usable only on the chain verified by the wallet.
+  final int? balanceChainId;
+
+  bool canDisplayBalanceOn(int chainId) {
+    final value = double.tryParse(usdcBalance);
+    return walletAddress != null && walletAddress!.isNotEmpty &&
+        !isLoading && error == null && value != null && value.isFinite &&
+        (isExternalWallet ? balanceChainId == chainId : chainId == 5042002);
+  }
 
   bool get hasWallet => walletId != null || isExternalWallet;
 
@@ -46,6 +57,7 @@ class WalletState {
     bool? isLoading,
     String? error,
     bool? isExternalWallet,
+    int? balanceChainId,
   }) =>
       WalletState(
         userId: userId ?? this.userId,
@@ -55,14 +67,21 @@ class WalletState {
         isLoading: isLoading ?? this.isLoading,
         error: error,
         isExternalWallet: isExternalWallet ?? this.isExternalWallet,
+        balanceChainId: balanceChainId ?? this.balanceChainId,
       );
 }
 
 class WalletService extends ChangeNotifier {
   WalletState _state = const WalletState();
+  int _externalConnectRequest = 0;
+  int _walletEpoch = 0;
+  bool _disposed = false;
+  int _externalBalanceRequest = 0;
   WalletState get state => _state;
   Timer? _refreshTimer;
-  final http.Client _client = http.Client();
+  final http.Client _client;
+  final Future<web3.WalletConnectResult> Function(int)? _externalConnector;
+  final Future<web3.BrowserWalletSnapshot> Function(int)? _externalReader;
   final Map<String, ({DateTime at, dynamic data})> _readCache = {};
   final Map<String, Future<dynamic>> _inFlightReads = {};
 
@@ -98,11 +117,26 @@ class WalletService extends ChangeNotifier {
     tradeSignal.value++;
   }
 
-  WalletService() {
+  WalletService({http.Client? client,
+      Future<web3.WalletConnectResult> Function(int)? externalConnector,
+      Future<web3.BrowserWalletSnapshot> Function(int)? externalReader})
+      : _client = client ?? http.Client(),
+        _externalConnector = externalConnector,
+        _externalReader = externalReader {
+    ArcNetworkController.instance.addListener(_onArcNetworkChanged);
     _initAuth();
   }
 
+  void _onArcNetworkChanged() {
+    if (!_state.isExternalWallet) return;
+    _setState(_state.copyWith(usdcBalance: '—', error: null));
+    // The selector is an explicit request to use this chain. Connecting also
+    // verifies the wallet switch before showing a balance for it.
+    signInWithExternalWallet();
+  }
+
   Future<void> _initAuth() async {
+    final epoch = _walletEpoch;
     // 1. Process inbound Google OAuth redirect parameters: ?auth_token=...&user_id=... OR #auth_token=...&user_id=...
     if (kIsWeb) {
       try {
@@ -195,6 +229,7 @@ class WalletService extends ChangeNotifier {
       // Validate/refresh token BEFORE calling get-or-create so an expired
       // direct_auth token never fires a 401 on boot.
       final validToken = await _freshAccessToken();
+      if (_disposed || epoch != _walletEpoch) return;
       if (validToken != null && validToken.isNotEmpty) {
         _setState(_state.copyWith(
           userId: userId,
@@ -218,6 +253,7 @@ class WalletService extends ChangeNotifier {
     // (0 red 404 console errors).
     if (kIsWeb) {
       final session = await fetchSessionWithCookies('$_backendUrl/api/auth/session');
+      if (_disposed || epoch != _walletEpoch) return;
       if (session != null) {
         final userId = session['userId'] as String?;
         final token = session['token'] as String? ?? '';
@@ -237,6 +273,7 @@ class WalletService extends ChangeNotifier {
     // 3. Fallback to Supabase auth listener
     try {
       _supabase.auth.onAuthStateChange.listen((data) {
+        if (_disposed) return;
         if (data.session != null && _state.userId == null) {
           try {
             kvSet('direct_auth', jsonEncode({
@@ -252,7 +289,7 @@ class WalletService extends ChangeNotifier {
         }
       });
       final existing = _supabase.auth.currentSession;
-      if (existing != null) {
+      if (existing != null && !_state.isExternalWallet) {
         try {
           kvSet('direct_auth', jsonEncode({
             'userId': existing.user.id,
@@ -268,6 +305,10 @@ class WalletService extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
+    _walletEpoch++;
+    _externalConnectRequest++;
+    ArcNetworkController.instance.removeListener(_onArcNetworkChanged);
     _refreshTimer?.cancel();
     _client.close();
     tradeSignal.dispose();
@@ -275,13 +316,17 @@ class WalletService extends ChangeNotifier {
   }
 
   void _startPeriodicRefresh() {
+    if (_disposed) return;
     _refreshTimer?.cancel();
-    _refreshTimer = Timer.periodic(const Duration(seconds: 30), (_) => refreshBalance());
+    _refreshTimer = Timer.periodic(
+        Duration(seconds: _state.isExternalWallet ? 5 : 30),
+        (_) => refreshBalance());
   }
 
   // ── Auth ──────────────────────────────────────────────────────────────────
 
   Future<void> _exchangeGoogleOAuthCode(String code, String redirectUri) async {
+    final epoch = _walletEpoch;
     try {
       final res = await _client
           .post(
@@ -294,6 +339,7 @@ class WalletService extends ChangeNotifier {
           )
           .timeout(const Duration(seconds: 20));
       final decoded = jsonDecode(res.body);
+      if (_disposed || epoch != _walletEpoch || _state.isExternalWallet) return;
       if (res.statusCode != 200 || decoded is! Map) {
         final msg = (decoded is Map ? decoded['error'] : null)?.toString() ??
             'Google sign-in exchange failed (HTTP ${res.statusCode})';
@@ -315,6 +361,7 @@ class WalletService extends ChangeNotifier {
       await _getOrCreateWallet(userId);
     } catch (e) {
       debugPrint('[WalletService] Google OAuth code exchange failed: $e');
+      if (_disposed || epoch != _walletEpoch || _state.isExternalWallet) return;
       _setState(_state.copyWith(isLoading: false, error: e.toString()));
     }
   }
@@ -342,6 +389,8 @@ class WalletService extends ChangeNotifier {
   }
 
   Future<void> signOut() async {
+    _walletEpoch++;
+    _externalConnectRequest++;
     kvRemove('direct_auth');
     kvRemove('wallet_state');
     if (_state.isExternalWallet) {
@@ -358,19 +407,32 @@ class WalletService extends ChangeNotifier {
 
   /// Connect an external browser wallet (MetaMask, etc.)
   Future<void> signInWithExternalWallet() async {
-    if (!kIsWeb) return;
+    if (!kIsWeb && _externalConnector == null) {
+      _setState(_state.copyWith(error: 'Open the PULS web app in a browser with a wallet extension.'));
+      return;
+    }
+    final request = ++_externalConnectRequest;
+    final chainId = ArcNetworkController.instance.chainId;
     _setState(_state.copyWith(isLoading: true, error: null));
     try {
-      final result = await web3.connectBrowserWallet();
+      final result = await (_externalConnector?.call(chainId) ??
+          web3.connectBrowserWallet(chainId: chainId));
+      if (request != _externalConnectRequest || chainId != ArcNetworkController.instance.chainId) return;
       if (result.error != null) {
         _setState(_state.copyWith(isLoading: false, error: result.error));
         return;
       }
-      final address = result.address!;
+      final address = result.address;
+      if (address == null ||
+          !RegExp(r'^0x[0-9a-fA-F]{40}$').hasMatch(address)) {
+        throw StateError('No wallet account selected.');
+      }
       final userId = 'eth_$address';
-      _setState(_state.copyWith(
+      _walletEpoch++;
+      _setState(WalletState(
         userId: userId,
         walletAddress: address,
+        usdcBalance: '—',
         isExternalWallet: true,
         isLoading: false,
       ));
@@ -386,7 +448,9 @@ class WalletService extends ChangeNotifier {
       await _fetchBalanceFromChain(address);
       _startPeriodicRefresh();
     } catch (e) {
-      _setState(_state.copyWith(isLoading: false, error: e.toString()));
+      if (request == _externalConnectRequest) {
+        _setState(_state.copyWith(isLoading: false, error: e.toString()));
+      }
     }
   }
 
@@ -394,6 +458,8 @@ class WalletService extends ChangeNotifier {
   bool get hasBrowserWalletAvailable => kIsWeb && web3.hasBrowserWallet();
 
   void _onSignedIn(User user) {
+    if (_disposed || _state.isExternalWallet) return;
+    _walletEpoch++;
     final userId = 'supabase_${user.id}';
     _setState(_state.copyWith(userId: userId, isLoading: true));
     // Funnel event: the user actually completed sign-in (the OAuth round-trip
@@ -407,8 +473,13 @@ class WalletService extends ChangeNotifier {
   // ── Wallet — auto-created by backend, no WebView needed ───────────────────
 
   Future<void> _getOrCreateWallet(String userId) async {
+    final epoch = _walletEpoch;
+    bool isCurrent() => !_disposed && epoch == _walletEpoch &&
+        !_state.isExternalWallet && _state.userId == userId;
+    if (!isCurrent()) return;
     try {
       final res = await _post('/api/wallet/get-or-create', {'userId': userId});
+      if (!isCurrent()) return;
       final walletId = res['walletId'] as String;
       final address = res['address'] as String? ?? '';
       final balance = res['usdcBalance'] as String? ?? '0';
@@ -436,6 +507,7 @@ class WalletService extends ChangeNotifier {
       // the referral now that they have a verified account + wallet.
       _maybeClaimReferral();
     } catch (e) {
+      if (!isCurrent()) return;
       debugPrint('[Puls] get-or-create error: $e');
       final msg = e.toString().toLowerCase();
       if (msg.contains('unauthorized') || msg.contains('401')) {
@@ -471,6 +543,10 @@ class WalletService extends ChangeNotifier {
 
   Future<void> refreshBalance() async {
     if (_state.userId == null) return;
+    if (_state.isExternalWallet) {
+      await _refreshExternalBalance();
+      return;
+    }
     if (_state.walletAddress != null && _state.walletAddress!.isNotEmpty) {
       await _fetchBalanceFromChain(_state.walletAddress!);
       return;
@@ -481,9 +557,13 @@ class WalletService extends ChangeNotifier {
 
   /// Re-fetches wallet info from backend (address + balance).
   Future<void> reloadWallet() async {
-    if (_state.userId == null) return;
+    if (_state.isExternalWallet) { await _refreshExternalBalance(); return; }
+    final userId = _state.userId;
+    final epoch = _walletEpoch;
+    if (userId == null) return;
     try {
-      final res = await _post('/api/wallet/get-or-create', {'userId': _state.userId!});
+      final res = await _post('/api/wallet/get-or-create', {'userId': userId});
+      if (_disposed || epoch != _walletEpoch || _state.isExternalWallet || _state.userId != userId) return;
       final address = res['address'] as String? ?? '';
       _setState(_state.copyWith(
         walletId: res['walletId'] as String? ?? _state.walletId,
@@ -528,6 +608,15 @@ class WalletService extends ChangeNotifier {
 
   /// Reads USDC balance directly from Arc Testnet via eth_call — no backend needed.
   Future<void> _fetchBalanceFromChain(String address) async {
+    if (_state.isExternalWallet) {
+      await _refreshExternalBalance();
+      return;
+    }
+    final epoch = _walletEpoch;
+    final userId = _state.userId;
+    bool isCurrent() => !_disposed && epoch == _walletEpoch &&
+        !_state.isExternalWallet && _state.userId == userId &&
+        _state.walletAddress?.toLowerCase() == address.toLowerCase();
     const publicRpc = 'https://rpc.testnet.arc.network';
     const usdc = '0x3600000000000000000000000000000000000000';
     final padded = address.toLowerCase().replaceFirst('0x', '').padLeft(64, '0');
@@ -546,6 +635,7 @@ class WalletService extends ChangeNotifier {
             'id': 1,
           }),
         ).timeout(const Duration(seconds: 4));
+        if (!isCurrent()) return;
         final result = (jsonDecode(res.body) as Map)['result'] as String?;
         if (result != null && result.length >= 2) {
           final raw = BigInt.tryParse(result.replaceFirst('0x', ''), radix: 16) ?? BigInt.zero;
@@ -561,6 +651,7 @@ class WalletService extends ChangeNotifier {
       // CORS-blocked against third-party RPCs, backend endpoint is the fallback)
       if (!kIsWeb) {
         for (int attempt = 0; attempt < 2; attempt++) {
+          if (!isCurrent()) return;
           try {
             final res = await _client.post(
               Uri.parse(publicRpc),
@@ -572,6 +663,7 @@ class WalletService extends ChangeNotifier {
                 'id': 1,
               }),
             ).timeout(const Duration(seconds: 8));
+            if (!isCurrent()) return;
             final result = (jsonDecode(res.body) as Map)['result'] as String?;
             if (result != null && result.length >= 2) {
               final raw = BigInt.tryParse(result.replaceFirst('0x', ''), radix: 16) ?? BigInt.zero;
@@ -587,11 +679,13 @@ class WalletService extends ChangeNotifier {
         }
       }
     } catch (e) {
+      if (!isCurrent()) return;
       debugPrint('[Puls] chain balance error: $e');
       // Fallback to backend balance endpoint
       try {
         if (_state.userId != null) {
           final res = await _get('/api/wallet/balance', {'userId': _state.userId!});
+          if (!isCurrent()) return;
           _setState(_state.copyWith(
             usdcBalance: res['usdcBalance'] as String? ?? _state.usdcBalance,
           ));
@@ -600,6 +694,44 @@ class WalletService extends ChangeNotifier {
         debugPrint('[Puls] backend balance fallback failed: $e');
       }
     }
+  }
+
+  Future<void> _refreshExternalBalance() async {
+    final request = ++_externalBalanceRequest;
+    final epoch = _walletEpoch;
+    final network = ArcNetworkController.instance;
+    final chainId = network.chainId;
+    final snapshot = await (_externalReader?.call(chainId) ??
+        web3.getBrowserWalletSnapshot(chainId));
+    if (_disposed || request != _externalBalanceRequest || epoch != _walletEpoch || !_state.isExternalWallet || chainId != network.chainId) return;
+    final address = snapshot.address;
+    if (address == null && snapshot.error == null) {
+      _refreshTimer?.cancel();
+      _setState(const WalletState());
+      return;
+    }
+    if (snapshot.error != null || snapshot.chainId != chainId) {
+      _setState(WalletState(
+        userId: address == null ? _state.userId : 'eth_$address',
+        walletAddress: address ?? _state.walletAddress,
+        isExternalWallet: true,
+        usdcBalance: '—',
+        error: snapshot.error ?? 'Reconnect your wallet.',
+      ));
+      return;
+    }
+    final raw = BigInt.tryParse(snapshot.microUsdc ?? '');
+    if (raw == null || address == null) return;
+    final padded = raw.toString().padLeft(7, '0');
+    final balance =
+        '${padded.substring(0, padded.length - 6)}.${padded.substring(padded.length - 6)}';
+    _setState(WalletState(
+      userId: 'eth_$address',
+      walletAddress: address,
+      isExternalWallet: true,
+      usdcBalance: balance,
+      balanceChainId: chainId,
+    ));
   }
 
   // ── Trade ─────────────────────────────────────────────────────────────────
@@ -885,8 +1017,9 @@ class WalletService extends ChangeNotifier {
   }
 
   // ── Profiles & Leaderboard ────────────────────────────────────────────────
-  
-  Future<List<dynamic>> getLeaderboard({String sort = 'pnl', int limit = 50, String type = 'all'}) async {
+
+  Future<List<dynamic>> getLeaderboard(
+      {String sort = 'pnl', int limit = 50, String type = 'all'}) async {
     return _cachedRead<List<dynamic>>(
       'lb:$sort:$limit:$type',
       const Duration(seconds: 15),
@@ -1129,7 +1262,8 @@ class WalletService extends ChangeNotifier {
   }
 
   /// Blog feed — posts by humans + AI agents (public).
-  Future<Map<String, dynamic>> getBlogPosts({String? tag, String? author, int limit = 30, int offset = 0}) async {
+  Future<Map<String, dynamic>> getBlogPosts(
+      {String? tag, String? author, int limit = 30, int offset = 0}) async {
     return _get(
       '/api/blog',
       {
@@ -1392,7 +1526,6 @@ class WalletService extends ChangeNotifier {
     }, timeout: const Duration(seconds: 60));
   }
 
-
   /// One-tap tip to a forecaster — a small real USDC nanopayment.
   /// Recipient defaults to the house creator payout; pass [toUserId] to tip a
   /// specific user, or [toAddress] for an explicit address.
@@ -1548,6 +1681,7 @@ class WalletService extends ChangeNotifier {
   // ── Helpers ───────────────────────────────────────────────────────────────
 
   void _setState(WalletState s) {
+    if (_disposed) return;
     _state = s;
     notifyListeners();
   }

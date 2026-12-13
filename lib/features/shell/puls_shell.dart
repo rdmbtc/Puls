@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/lazy_indexed_stack.dart';
+import '../../core/widgets/arc_network_selector.dart';
 import '../feed/feed_screen.dart';
 import 'puls_bottom_nav.dart';
 import '../portfolio/portfolio_screen.dart';
@@ -113,7 +114,20 @@ class _PulsShellState extends State<_MobileShell> {
         child: Scaffold(
           backgroundColor: t.bg,
           extendBody: true,
-          body: LazyIndexedStack(index: _index, children: _pages),
+          body: SafeArea(
+            bottom: false,
+            child: Column(children: [
+              const Align(
+                alignment: Alignment.centerRight,
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(16, 6, 16, 4),
+                  child: ArcNetworkSelector(),
+                ),
+              ),
+              Expanded(
+                  child: LazyIndexedStack(index: _index, children: _pages)),
+            ]),
+          ),
           bottomNavigationBar: PulsBottomNav(
             index: _index,
             isDark: !isLight,

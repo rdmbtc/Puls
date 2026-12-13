@@ -16,10 +16,12 @@ import {
   Sparkles,
 } from "lucide-react";
 import {
-  ARCSCAN_BASE,
-  BASELINE_MEMORY_EVAL_STATS,
+  EMPTY_MEMORY_EVAL_STATS,
   PULS_API_BASE,
-  PULS_WALRUS_REGISTRY_ADDRESS,
+  getProofArcNetworkLabel,
+  getProofArcTxUrl,
+  getProofArcVerificationContext,
+  mapMemoryEvalRecord,
   getProofSuiTxUrl,
   getProofWalrusUrl,
   getProofStorageNetwork,
@@ -93,7 +95,7 @@ async function fetchLiveMemoryStatsClient(
 
     try {
       const res = await fetch(
-        `${PULS_API_BASE}/api/walrus/memory-eval/stats`,
+        `${PULS_API_BASE}/api/walrus/memory-eval/stats?network=mainnet`,
         {
           cache: "no-store",
           signal: attemptController.signal,
@@ -106,7 +108,8 @@ async function fetchLiveMemoryStatsClient(
         }
         return null;
       }
-      return (await res.json()) as Partial<MemoryEvalStatsResult>;
+      const data = (await res.json()) as Partial<MemoryEvalStatsResult>;
+      return { ...data, latestAbEval: mapMemoryEvalRecord(data.latestAbEval ?? null) };
     } catch {
       if (attempt === 0 && !outerSignal?.aborted) {
         await new Promise((r) => window.setTimeout(r, 1500));
@@ -125,12 +128,10 @@ export function WalrusMemoryEvalSection({
 }: WalrusMemoryEvalSectionProps) {
   const [stats, setStats] = useState<MemoryEvalStatsResult>(initialStats);
   const [selectedAgent, setSelectedAgent] = useState<string>(
-    initialStats.latestAbEval?.agentKey ||
-      BASELINE_MEMORY_EVAL_STATS.latestAbEval?.agentKey ||
-      "vega"
+    initialStats.latestAbEval?.agentKey || "vega"
   );
   const [activeEval, setActiveEval] = useState<MemoryAbEvalRecord | null>(
-    initialStats.latestAbEval ?? BASELINE_MEMORY_EVAL_STATS.latestAbEval
+    mapMemoryEvalRecord(initialStats.latestAbEval ?? null)
   );
   const [running, setRunning] = useState(false);
   const [runPhase, setRunPhase] = useState(0);
@@ -179,17 +180,17 @@ export function WalrusMemoryEvalSection({
       abRunsTracked: Math.max(
         fin(data.abRunsTracked, prev.abRunsTracked),
         prev.abRunsTracked,
-        BASELINE_MEMORY_EVAL_STATS.abRunsTracked
+        EMPTY_MEMORY_EVAL_STATS.abRunsTracked
       ),
       abDecisionShiftCount: Math.max(
         fin(data.abDecisionShiftCount, prev.abDecisionShiftCount),
         prev.abDecisionShiftCount,
-        BASELINE_MEMORY_EVAL_STATS.abDecisionShiftCount
+        EMPTY_MEMORY_EVAL_STATS.abDecisionShiftCount
       ),
       latestAbEval:
         data.latestAbEval ??
         prev.latestAbEval ??
-        BASELINE_MEMORY_EVAL_STATS.latestAbEval,
+        EMPTY_MEMORY_EVAL_STATS.latestAbEval,
       source: "live",
     }));
     if (data.latestAbEval) {
@@ -252,7 +253,11 @@ export function WalrusMemoryEvalSection({
         );
       }
       if (!mountedRef.current) return;
-      replaceActiveEval(data.eval);
+      const mainnetEval = mapMemoryEvalRecord(data.eval);
+      if (!mainnetEval) {
+        throw new Error("Evaluation completed; waiting for a Walrus Mainnet receipt. Refresh shortly.");
+      }
+      replaceActiveEval(mainnetEval);
       setRunPhase(4);
       void refreshStats();
     } catch (err) {
@@ -287,15 +292,19 @@ export function WalrusMemoryEvalSection({
       });
       const computedSha256 = await computeSha256Hex(fetched.bytes);
       const expectedSha256 = normalizeHexHash(proof.sha256Hash);
-      const onChain = await checkArcRegistryAnchored(
-        proof.marketId ?? "1",
-        computedSha256,
-        PULS_WALRUS_REGISTRY_ADDRESS
-      );
+      const arcContext = getProofArcVerificationContext(proof);
+      const onChain: ArcRegistryCheckResult = arcContext
+        ? await checkArcRegistryAnchored(
+            proof.marketId,
+            computedSha256,
+            arcContext.registryAddress,
+            arcContext
+          )
+        : { status: "unavailable", anchored: null, rpcLatencyMs: 0, marketId: proof.marketId ?? "", error: "Anchor network or registry not recorded" };
       const hashOk = computedSha256 === expectedSha256;
-      const transactionCheck = await checkArcTransactionConfirmed(
-        proof.anchor?.txHash, PULS_WALRUS_REGISTRY_ADDRESS
-      );
+      const transactionCheck: ArcTransactionCheckResult = arcContext
+        ? await checkArcTransactionConfirmed(proof.anchor?.txHash, arcContext.registryAddress, arcContext)
+        : { status: "unavailable", error: "Anchor network or registry not recorded" };
 
       if (!isCurrent()) return;
       setReceiptVerify({
@@ -378,32 +387,35 @@ export function WalrusMemoryEvalSection({
               STORED → DELIVERED → USED + NO-MEMORY RUN
             </div>
             <h2 className="font-display mt-4 text-[clamp(1.75rem,3vw,2.5rem)] font-bold leading-[1.15] tracking-[-0.02em] text-[#EAF0FF]">
-              Active agent memory on Walrus, not write-only logs
+              See how memory changes an agent decision
             </h2>
             <p className="mt-3 text-[16px] leading-[1.6] text-[#9AA6C0]">
-              Most systems write receipts to Walrus and never read them back. On
-              Puls, every swarm agent fetches relevant prior Walrus blobs from
-              the Aggregator, verifies{" "}
+              Compare the same market with and without prior agent reasoning.
+              Puls retrieves Walrus receipts, checks their{" "}
               <span className="font-mono-code text-[#EAF0FF]">SHA-256</span>{" "}
-              against{" "}
+              and recorded Arc anchor with{" "}
               <span className="font-mono-code text-[#34E5C0]">
                 PulsWalrusRegistry.isAnchored()
               </span>{" "}
-              on Arc before reasoning, cites which parent blobs shifted
-              conviction, and benchmarks every decision against a cold{" "}
-              <span className="text-[#EAF0FF]">No-Memory Run</span>.
+              before adding them to context. Inspect the cited parent blobs and
+              a new evaluation receipt on Walrus Mainnet.
             </p>
           </div>
           <div className="shrink-0 text-left lg:text-right">
             <p className="text-[13px] text-[#9AA6C0]">Memory Integrity Gate</p>
             <p className="font-mono-code mt-1 text-[14px] font-semibold text-[#34E5C0]">
-              {stats.verificationRatePct.toFixed(1)}% SHA-256 + Arc Verified
+              {stats.source === "live" ? `${stats.verificationRatePct.toFixed(1)}% verified by service` : "Waiting for live statistics"}
             </p>
             <p className="mt-0.5 text-[12px] text-[#6E7A96]">
               Unverified or tampered blobs are rejected before context injection
             </p>
           </div>
         </div>
+        <p className="mt-5 text-[12.5px] leading-relaxed text-[#828FA8]">
+          Service totals include historical runs. Receipt storage and anchor
+          networks are shown separately; browser verification checks the selected
+          receipt independently.
+        </p>
 
         {/* 4-column Stored -> Delivered -> Used -> Shift funnel */}
         <div className="mt-10 grid grid-cols-1 gap-px overflow-hidden rounded-2xl border border-[#222B40] bg-[#222B40] sm:grid-cols-2 lg:grid-cols-4">
@@ -455,7 +467,7 @@ export function WalrusMemoryEvalSection({
               </span>
             </p>
             <p className="mt-1 text-[13px] text-[#9AA6C0]">
-              Validated parent blob citations (0% hallucinated)
+              Parent blobs cited by agents in their reasoning
             </p>
           </div>
 
@@ -796,7 +808,6 @@ export function WalrusMemoryEvalSection({
                         </div>
                         <a
                           href={
-                            blob.walrusViewUrl ||
                             getProofWalrusUrl(blob)
                           }
                           target="_blank"
@@ -859,11 +870,10 @@ export function WalrusMemoryEvalSection({
                       </button>
 
                       <span className="w-full text-[12px] text-[#9AA6C0]">
-                        {getProofNetworkLabel(activeEval.evalProof)} · Arc Testnet (5042002)
+                        {getProofNetworkLabel(activeEval.evalProof)} · {getProofArcNetworkLabel(activeEval.evalProof)}
                       </span>
                       <a
                         href={
-                          activeEval.explorers?.walrusBlob ||
                           getProofWalrusUrl(activeEval.evalProof)
                         }
                         target="_blank"
@@ -874,14 +884,14 @@ export function WalrusMemoryEvalSection({
                         <ExternalLink className="h-3 w-3" />
                       </a>
 
-                      {activeEval.evalProof.anchor?.txHash && (
+                      {getProofArcTxUrl(activeEval.evalProof, activeEval.evalProof.anchor?.txHash) && (
                         <a
-                          href={`${ARCSCAN_BASE}/tx/${activeEval.evalProof.anchor.txHash}`}
+                          href={getProofArcTxUrl(activeEval.evalProof, activeEval.evalProof.anchor?.txHash)}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="inline-flex items-center gap-1 rounded-lg border border-[#222B40] px-2.5 py-1.5 text-[12px] text-[#9AA6C0] hover:border-[#34E5C0]/40 hover:text-[#EAF0FF]"
                         >
-                          Arc Testnet Anchor
+                          Inspect Arc Anchor
                           <ExternalLink className="h-3 w-3" />
                         </a>
                       )}
@@ -912,8 +922,8 @@ export function WalrusMemoryEvalSection({
                       {receiptVerify.matched
                         ? `HASH MATCH (${receiptVerify.byteLength} B) - ${
                             isArcProofConfirmed(receiptVerify.matched, receiptVerify.onChain, receiptVerify.transactionCheck)
-                              ? "Arc Testnet confirmed (receipt 0x1)"
-                              : "Arc Testnet not confirmed"
+                              ? `${getProofArcNetworkLabel(activeEval.evalProof)} confirmed (receipt 0x1)`
+                              : "Arc anchor not confirmed"
                           }`
                         : `MISMATCH · computed ${receiptVerify.computedSha256}`}
                     </div>

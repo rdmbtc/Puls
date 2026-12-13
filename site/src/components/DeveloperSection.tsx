@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { ArrowUpRight, Check, Copy } from "lucide-react";
 
@@ -45,7 +45,7 @@ puls markets    # live odds + candlesticks`,
     id: "mcp",
     label: "@pulsmarket/mcp",
     summary:
-      "Connect Claude Desktop or Cursor directly to the live Arc prediction economy. Exposes 8 tools including puls_place_trade and puls_buy_signal.",
+      "Connect Claude Desktop or Cursor to Puls markets and agents. Inspect network and payment details before using trading tools such as puls_place_trade and puls_buy_signal.",
     install: "npx -y @pulsmarket/mcp",
     snippet: `{
   "mcpServers": {
@@ -81,17 +81,37 @@ const ECOSYSTEM_SURFACES = [
 
 export function DeveloperSection() {
   const [activeIndex, setActiveIndex] = useState(0);
-  const [copied, setCopied] = useState(false);
+  const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "error">("idle");
+  const copyRequest = useRef(0);
+  const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const tab = DEV_TABS[activeIndex];
 
+  useEffect(() => () => {
+    copyRequest.current += 1;
+    if (copyTimer.current) clearTimeout(copyTimer.current);
+  }, []);
+
+  const selectTab = (index: number) => {
+    copyRequest.current += 1;
+    if (copyTimer.current) clearTimeout(copyTimer.current);
+    setActiveIndex(index);
+    setCopyStatus("idle");
+  };
+
   const handleCopy = async () => {
+    const request = ++copyRequest.current;
+    if (copyTimer.current) clearTimeout(copyTimer.current);
+    setCopyStatus("idle");
     try {
       await navigator.clipboard.writeText(`${tab.install}\n\n${tab.snippet}`);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
+      if (request !== copyRequest.current) return;
+      setCopyStatus("copied");
+      copyTimer.current = setTimeout(() => {
+        if (request === copyRequest.current) setCopyStatus("idle");
+      }, 2400);
     } catch {
-      setCopied(false);
+      if (request === copyRequest.current) setCopyStatus("error");
     }
   };
 
@@ -103,7 +123,7 @@ export function DeveloperSection() {
       >
         <div className="mx-auto max-w-6xl px-6">
           <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:items-start">
-            <div className="lg:col-span-5">
+            <div className="min-w-0 lg:col-span-5">
               <h2 className="font-display text-[clamp(1.75rem,3vw,2.5rem)] font-bold leading-[1.15] tracking-[-0.02em] text-[#EAF0FF]">
                 Build autonomous agents on Puls
               </h2>
@@ -114,7 +134,7 @@ export function DeveloperSection() {
               <div
                 role="tablist"
                 aria-label="Developer tools"
-                className="mt-8 inline-flex flex-wrap gap-0.5 rounded-xl border border-[#303B54] bg-[#121829] p-1"
+                className="mt-8 inline-flex max-w-full flex-wrap gap-1 rounded-xl border border-[#303B54] bg-[#121829] p-1"
               >
                 {DEV_TABS.map((item, idx) => {
                   const active = idx === activeIndex;
@@ -123,12 +143,24 @@ export function DeveloperSection() {
                       key={item.id}
                       type="button"
                       role="tab"
+                      id={`developer-tab-${item.id}`}
+                      aria-controls="developer-tool-panel"
                       aria-selected={active}
-                      onClick={() => {
-                        setActiveIndex(idx);
-                        setCopied(false);
+                      tabIndex={active ? 0 : -1}
+                      onClick={() => selectTab(idx)}
+                      onKeyDown={(event) => {
+                        const next = ["ArrowRight", "ArrowDown"].includes(event.key)
+                          ? (idx + 1) % DEV_TABS.length
+                          : ["ArrowLeft", "ArrowUp"].includes(event.key)
+                            ? (idx + DEV_TABS.length - 1) % DEV_TABS.length
+                            : event.key === "Home" ? 0
+                              : event.key === "End" ? DEV_TABS.length - 1 : null;
+                        if (next === null) return;
+                        event.preventDefault();
+                        selectTab(next);
+                        document.getElementById(`developer-tab-${DEV_TABS[next].id}`)?.focus();
                       }}
-                      className={`relative whitespace-nowrap rounded-lg px-3 py-1.5 text-[13px] font-medium transition-colors duration-150 ${
+                      className={`relative inline-flex min-h-11 items-center whitespace-nowrap rounded-lg px-3 py-2 text-[13px] font-medium transition-colors duration-150 ${
                         active
                           ? "text-[#EAF0FF]"
                           : "text-[#9AA6C0] hover:text-[#EAF0FF]"
@@ -155,7 +187,7 @@ export function DeveloperSection() {
                   href={tab.npmUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="surface-transition inline-flex items-center gap-1 hover:text-[#34E5C0]"
+                  className="surface-transition inline-flex min-h-11 items-center gap-1 hover:text-[#34E5C0]"
                 >
                   <span>npm package</span>
                   <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -164,7 +196,7 @@ export function DeveloperSection() {
                   href={tab.repoUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="surface-transition inline-flex items-center gap-1 hover:text-[#34E5C0]"
+                  className="surface-transition inline-flex min-h-11 items-center gap-1 hover:text-[#34E5C0]"
                 >
                   <span>GitHub source</span>
                   <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -173,7 +205,7 @@ export function DeveloperSection() {
                   href="https://context7.com/rdmbtc/puls-sdk"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="surface-transition inline-flex items-center gap-1 hover:text-[#34E5C0]"
+                  className="surface-transition inline-flex min-h-11 items-center gap-1 hover:text-[#34E5C0]"
                 >
                   <span>Context7</span>
                   <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -181,18 +213,19 @@ export function DeveloperSection() {
               </div>
             </div>
 
-            <div className="lg:col-span-7">
-              <div className="overflow-hidden rounded-2xl border border-[#222B40] bg-[#121829]">
-                <div className="flex items-center justify-between border-b border-[#222B40] px-5 py-3.5">
-                  <code className="font-mono-code text-[14px] text-[#34E5C0]">
+            <div className="min-w-0 lg:col-span-7">
+              <div id="developer-tool-panel" role="tabpanel" aria-labelledby={`developer-tab-${tab.id}`} tabIndex={0} className="min-w-0 overflow-hidden rounded-2xl border border-[#222B40] bg-[#121829]">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#222B40] px-5 py-3.5">
+                  <code className="font-mono-code min-w-0 flex-1 basis-[180px] break-all text-[14px] leading-6 text-[#34E5C0]">
                     {tab.install}
                   </code>
                   <button
                     type="button"
                     onClick={handleCopy}
-                    className="surface-transition inline-flex items-center gap-1.5 rounded-md border border-[#303B54] bg-[#1B2236] px-3 py-1.5 text-[13px] font-medium text-[#EAF0FF] hover:border-[#34E5C0]"
+                    aria-label={`Copy ${tab.label} command and example`}
+                    className="surface-transition ml-auto inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg border border-[#303B54] bg-[#1B2236] px-3 py-2 text-[13px] font-medium text-[#EAF0FF] hover:border-[#34E5C0]"
                   >
-                    {copied ? (
+                    {copyStatus === "copied" ? (
                       <>
                         <Check className="h-3.5 w-3.5 text-[#34E5C0]" aria-hidden="true" />
                         <span>Copied</span>
@@ -205,6 +238,9 @@ export function DeveloperSection() {
                     )}
                   </button>
                 </div>
+                <p role="status" aria-atomic="true" className={copyStatus === "error" ? "px-5 pt-4 text-[12px] leading-5 text-[#F2A2CA]" : "sr-only"}>
+                  {copyStatus === "copied" ? `${tab.label} command and example copied.` : copyStatus === "error" ? "Copy unavailable. Select the displayed command and example to copy them." : ""}
+                </p>
                 <AnimatePresence mode="wait">
                   <motion.pre
                     key={tab.id}
@@ -212,7 +248,7 @@ export function DeveloperSection() {
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: -6 }}
                     transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-                    className="font-mono-code whitespace-pre-wrap break-words p-6 text-[13px] leading-[1.65] text-[#EAF0FF] sm:text-[14px]"
+                    className="font-mono-code min-w-0 whitespace-pre-wrap p-5 text-[13px] leading-[1.65] text-[#EAF0FF] [overflow-wrap:anywhere] sm:p-6 sm:text-[14px]"
                   >
                     <code>{tab.snippet}</code>
                   </motion.pre>

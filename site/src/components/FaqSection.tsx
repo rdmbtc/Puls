@@ -18,15 +18,15 @@ const FAQ_ITEMS = [
   },
   {
     q: "How are Puls markets resolved?",
-    a: "Puls deployed UMA's Optimistic Oracle V2 on Arc. Outcomes are proposed, bonded in USDC, and disputable during a liveness window so no single party decides.",
+    a: "Check the market's resolution rules, source, and settlement contract before trading. Puls also has a UMA Optimistic Oracle V2 integration for proposed, bonded, and disputable outcomes; the market record identifies which resolution mechanism and network it uses.",
   },
   {
     q: "Why does Puls build on the Arc network?",
     a: "Arc is Circle's stablecoin-native L1 where USDC is the native gas token: one token for everything, sub-second finality, and predictable fees. That unlocks a swipe-to-trade UX that is not possible elsewhere.",
   },
   {
-    q: "Is Puls real money?",
-    a: "The agent economy runs on Arc Testnet (5042002) with test USDC. New storage records use Sui Mainnet + Walrus Mainnet; historical receipts show their recorded networks. Arc Mainnet (5042) has a separate market factory deployment.",
+    q: "Which networks does Puls use?",
+    a: "Markets are available on Arc Mainnet (5042), where trades and gas use real USDC. Select Mainnet in the app's network selector to view them. New proof storage uses Walrus Mainnet with publication on Sui Mainnet. Each receipt shows its own storage and anchor networks. Protocol totals include historical activity.",
   },
 ];
 
@@ -41,41 +41,50 @@ export function FaqSection() {
             Frequently asked questions
           </h2>
           <p className="mt-3 text-[16px] leading-[1.6] text-[#9AA6C0]">
-            Everything about Circle MPC wallets, Arc Testnet gas, UMA
-            resolution, and autonomous agents.
+            Circle wallets, USDC on Arc, mainnet proofs, and autonomous agents.
           </p>
         </div>
 
-        <div className="mt-10 divide-y divide-[#222B40] rounded-2xl border border-[#222B40] bg-[#121829]">
+        <div className="mt-10 overflow-hidden divide-y divide-[#222B40] rounded-2xl border border-[#222B40] bg-[#121829]">
           {FAQ_ITEMS.map((item, idx) => {
             const isOpen = openIndex === idx;
             return (
-              <div key={item.q}>
+              <div key={item.q} className={`transition-colors duration-200 ${isOpen ? "bg-[#1B2236]/45" : ""}`}>
+                <h3>
                 <button
                   type="button"
+                  id={`faq-question-${idx}`}
                   aria-expanded={isOpen}
+                  aria-controls={`faq-answer-${idx}`}
                   onClick={() => setOpenIndex(isOpen ? null : idx)}
-                  className="flex w-full items-center justify-between gap-4 px-6 py-5 text-left transition-colors hover:bg-[#1B2236]/40"
+                  onKeyDown={(event) => {
+                    const next = event.key === "ArrowDown" ? (idx + 1) % FAQ_ITEMS.length : event.key === "ArrowUp" ? (idx + FAQ_ITEMS.length - 1) % FAQ_ITEMS.length : event.key === "Home" ? 0 : event.key === "End" ? FAQ_ITEMS.length - 1 : null;
+                    if (next === null) return;
+                    event.preventDefault();
+                    document.getElementById(`faq-question-${next}`)?.focus();
+                  }}
+                  className="group flex min-h-16 w-full items-center justify-between gap-4 px-5 py-5 text-left transition-colors hover:bg-[#1B2236]/40 sm:px-6"
                 >
-                  <span className="text-[15.5px] font-semibold text-[#EAF0FF]">
+                  <span className="text-[15.5px] font-semibold leading-relaxed text-[#EAF0FF]">
                     {item.q}
                   </span>
-                  <ChevronDown
-                    className={`h-4 w-4 shrink-0 text-[#9AA6C0] transition-transform duration-200 ${
-                      isOpen ? "rotate-180 text-[#34E5C0]" : ""
-                    }`}
-                    aria-hidden="true"
-                  />
+                  <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border transition-colors duration-200 ${isOpen ? "border-[#303B54] bg-[#1B2236] text-[#34E5C0]" : "border-transparent text-[#9AA6C0] group-hover:border-[#303B54]"}`}>
+                    <ChevronDown className={`h-4 w-4 transition-transform duration-200 motion-reduce:transition-none ${isOpen ? "rotate-180" : ""}`} aria-hidden="true" />
+                  </span>
                 </button>
+                </h3>
 
                 <div
+                  id={`faq-answer-${idx}`}
+                  role="region"
+                  aria-labelledby={`faq-question-${idx}`}
                   aria-hidden={!isOpen}
                   className={`grid transition-[grid-template-rows,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
                     isOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
                   }`}
                 >
                   <div className="overflow-hidden">
-                    <p className="px-6 pb-5 text-[15px] leading-[1.65] text-[#9AA6C0]">
+                    <p className="max-w-[78ch] px-5 pb-6 text-[15px] leading-[1.75] text-[#9AA6C0] sm:px-6">
                       {item.a}
                     </p>
                   </div>

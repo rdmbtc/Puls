@@ -29,7 +29,8 @@ void main() {
       expect(PulsColors.pulsePink, const Color(0xFFF65FA9));
     });
 
-    test('pulsCardDecoration in dark mode is matte without neon glow shadows', () {
+    test('pulsCardDecoration in dark mode is matte without neon glow shadows',
+        () {
       final puls = PulsTheme.dark().extension<PulsThemeColors>()!;
       final deco = pulsCardDecoration(puls, isDark: true, raised: true);
       expect(deco.color, const Color(0xFF121829));
@@ -92,6 +93,7 @@ void main() {
         walrusBlobId: 'walrus_blob_1234567890abcdef',
         proofType: 1,
         anchorTxHash: '0xanchortx1234567890abcdef',
+        arcChainId: 5042002,
       );
 
       await tester.pumpWidget(

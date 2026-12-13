@@ -78,7 +78,7 @@ class WalrusProofBadge extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    'Arc Testnet Tx',
+                    '${proof.arcNetworkLabel} Tx',
                     style: TextStyle(
                       color: t.brand,
                       fontSize: 10,
@@ -312,8 +312,7 @@ class _ArcWalrusProofSectionState extends State<ArcWalrusProofSection> {
               ),
               const Spacer(),
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
                   color: proof != null ? t.yesBg : t.surfaceRaised,
                   borderRadius: BorderRadius.circular(6),
@@ -362,10 +361,8 @@ class _ArcWalrusProofSectionState extends State<ArcWalrusProofSection> {
               const SizedBox(height: 8),
               _ProofLinkRow(
                 label: 'Arcscan Tx',
-                value: _shortId(
-                    proof.anchorTxHash ?? proof.betTxHash ?? '',
-                    head: 10,
-                    tail: 8),
+                value: _shortId(proof.anchorTxHash ?? proof.betTxHash ?? '',
+                    head: 10, tail: 8),
                 url: proof.arcscanTxUrl,
                 t: t,
               ),
@@ -601,7 +598,8 @@ class _WalrusVerifyDialogState extends State<_WalrusVerifyDialog> {
                             const SizedBox(height: 12),
                             Text(
                               'Downloading raw Walrus blob & computing SHA-256 via WebCrypto…',
-                              style: TextStyle(color: t.textMuted, fontSize: 12),
+                              style:
+                                  TextStyle(color: t.textMuted, fontSize: 12),
                             ),
                           ],
                         ),
@@ -655,7 +653,7 @@ class _WalrusVerifyDialogState extends State<_WalrusVerifyDialog> {
                                 Expanded(
                                   child: Text(
                                     res.matched
-                                        ? 'HASH MATCH · Arc Testnet confirmation not checked'
+                                        ? 'HASH MATCH · Arc confirmation not checked'
                                         : 'SHA-256 MISMATCH — PROOF TAMPERED',
                                     style: TextStyle(
                                       color: statusColor,

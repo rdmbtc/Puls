@@ -187,21 +187,33 @@ void main() {
 
   test('public list excludes smoke records with deployment-bound ID zero',
       () async {
-    final mock = MockClient((request) async => http.Response(jsonEncode({
-          'ok': true,
-          'total': 3,
-          'items': [
-            market(),
-            market()..['id'] = 1,
-            market()
-              ..['id'] = 2
-              ..['question'] = 'internal smoke test only',
-          ],
-        }), 200));
     Future<List<String>> ids(PariConfig config) async {
+      final mock = MockClient((request) async => http.Response(
+          jsonEncode(request.url.path.endsWith('/status')
+              ? (status()
+                ..['chainId'] = config.chainId
+                ..['factory'] = config.trustedFactory)
+              : request.url.path.endsWith('/factory')
+                  ? (factory()
+                    ..['chainId'] = config.chainId
+                    ..['factory'] = config.trustedFactory)
+                  : {
+                      'ok': true,
+                      'total': 3,
+                      'items': [
+                        market(),
+                        market()..['id'] = 1,
+                        market()
+                          ..['id'] = 2
+                          ..['question'] = 'internal smoke test only',
+                      ],
+                    }),
+          200));
       final client = PariApiClient(client: mock, config: config);
+      await client.session();
       final page = await client.listMarkets();
       expect(page.total, 3); // API offsets still include internal entries.
+      client.dispose();
       return page.items.map((market) => market.id).toList();
     }
 
@@ -215,6 +227,5 @@ void main() {
             chainId: 5042,
             factoryAddress: '0x1111111111111111111111111111111111111111')),
         ['0', '1']);
-    mock.close();
   });
 }

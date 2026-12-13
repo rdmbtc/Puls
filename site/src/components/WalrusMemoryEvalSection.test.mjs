@@ -31,10 +31,19 @@ function harness() {
   const stats = deferred();
   const run = deferred();
   const blob = deferred();
+  const arcChecks = [];
   const initialStats = data.BASELINE_MEMORY_EVAL_STATS;
-  const evaluation = (id, timestamp) => ({
+  const evaluation = (id, timestamp, network = "mainnet") => ({
     ...initialStats.latestAbEval, timestamp,
-    evalProof: { ...initialStats.latestAbEval.evalProof, walrusBlobId: id, sha256Hash: "hash" },
+    evalProof: {
+      marketId: "1", walrusBlobId: id, sha256Hash: "hash",
+      walrusNetwork: network, suiNetwork: "mainnet",
+      walrusViewUrl: `${network === "mainnet" ? data.WALRUS_AGGREGATOR_BASE : data.WALRUS_TESTNET_AGGREGATOR_BASE}/${id}`,
+      arcChainId: 5042002, arcNetwork: "testnet",
+      registryAddress: "0x50cbe4a7803797fec7e6a3542f38de2ed5bb81f6",
+      anchor: { txHash: `0x${"a".repeat(64)}` },
+    },
+    explorers: null,
   });
   const dependencies = {
     react: {
@@ -64,8 +73,14 @@ function harness() {
       fetchWalrusBlobBytes: () => blob.promise,
       computeSha256Hex: async () => "hash",
       normalizeHexHash: (hash) => hash,
-      checkArcRegistryAnchored: async () => ({ status: "anchored", anchored: true }),
-      checkArcTransactionConfirmed: async () => ({ status: "confirmed", receiptStatus: "0x1" }),
+      checkArcRegistryAnchored: async (...args) => {
+        arcChecks.push({ kind: "registry", args });
+        return { status: "anchored", anchored: true };
+      },
+      checkArcTransactionConfirmed: async (...args) => {
+        arcChecks.push({ kind: "receipt", args });
+        return { status: "confirmed", receiptStatus: "0x1" };
+      },
       isArcProofConfirmed: (matched, registry, transaction) => matched === true && registry?.anchored === true && transaction?.receiptStatus === "0x1",
       shortMiddle: (value) => value,
     },
@@ -74,7 +89,7 @@ function harness() {
   globalThis.window = { setTimeout: () => 1, clearTimeout() {}, setInterval: () => 1, clearInterval() {} };
   globalThis.fetch = (url) => url.endsWith("/run") ? run.promise : stats.promise;
   return {
-    stats, run, blob, evaluation,
+    stats, run, blob, evaluation, arcChecks,
     render() {
       cursor = 0;
       const tree = WalrusMemoryEvalSection({ initialStats: { ...initialStats, latestAbEval: evaluation("oldblob", 1) } });
@@ -115,7 +130,7 @@ test("a stats refresh cannot display an old receipt confirmation under the new b
   await oldVerification;
   const final = text(app.render());
   assert.match(final, /Blob: newblob/);
-  assert.doesNotMatch(final, /HASH MATCH|Arc Testnet confirmed/);
+  assert.doesNotMatch(final, /HASH MATCH|confirmed \(receipt/);
 });
 
 test("starting a new run invalidates in-flight confirmation before replacing its receipt", async () => {
@@ -129,5 +144,27 @@ test("starting a new run invalidates in-flight confirmation before replacing its
   await oldVerification;
   const final = text(app.render());
   assert.match(final, /Blob: newblob/);
-  assert.doesNotMatch(final, /HASH MATCH|Arc Testnet confirmed/);
+  assert.doesNotMatch(final, /HASH MATCH|confirmed \(receipt/);
+});
+
+test("a Walrus Mainnet receipt is checked on its recorded Arc network", async () => {
+  const app = harness();
+  const verification = button(app.render(), "Verify Eval Receipt").props.onClick();
+  app.blob.resolve({ bytes: new ArrayBuffer(1), byteLength: 1 });
+  await verification;
+  assert.equal(app.arcChecks.length, 2);
+  assert.equal(app.arcChecks[0].args[3].chainId, 5042002);
+  assert.equal(app.arcChecks[1].args[2].chainId, 5042002);
+  assert.match(text(app.render()), /Arc Testnet \(5042002\) confirmed/);
+  assert.doesNotMatch(text(app.render()), /Arc Mainnet \(5042\) confirmed/);
+});
+
+test("a client refresh does not replace the mainnet receipt with a historical testnet blob", async () => {
+  const app = harness();
+  app.render();
+  app.stats.resolve(Response.json({ latestAbEval: app.evaluation("historical", 2, "testnet") }));
+  await new Promise(setImmediate);
+  const final = text(app.render());
+  assert.match(final, /Blob: oldblob/);
+  assert.doesNotMatch(final, /Blob: historical/);
 });

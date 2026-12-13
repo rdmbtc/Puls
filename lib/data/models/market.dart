@@ -1,4 +1,3 @@
-import 'package:puls/core/config.dart';
 enum MarketSide { yes, no }
 
 class Market {
@@ -72,13 +71,7 @@ class Market {
   final double pulsVolume;
   final int commentsCount;
 
-  /// Artwork must describe the market it accompanies. The Polymarket feed has
-  /// shipped Minions artwork for the Angry Birds Movie 3 market; until that
-  /// source mapping is corrected, use Puls's category fallback for this item.
-  String get displayImageUrl {
-    if (question.toLowerCase().contains('angry birds movie 3')) return '';
-    return imageUrl;
-  }
+  String get displayImageUrl => imageUrl;
 
   bool get trendIsPositive => trend >= 0;
 
@@ -112,7 +105,7 @@ class Market {
         history: history,
         comments: comments,
         news: news,
-        imageUrl: proxifyImageUrl(imageUrl),
+        imageUrl: imageUrl,
         volume24hr: volume24hr,
         lastTradePrice: lastTradePrice,
         bestBid: bestBid,

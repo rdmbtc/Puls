@@ -4,9 +4,12 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../../core/network/arc_network.dart';
+import '../../../core/widgets/arc_network_selector.dart';
 import '../../../core/utils/kv_store.dart';
 import '../../../data/pari/pari_api_client.dart';
 import '../../wallet/pari_wallet_bridge.dart' as wallet;
+import '../../../core/widgets/market_cover_image.dart';
 import '../../wallet/web3_wallet_bridge.dart' as browser_wallet;
 import 'pari_market_widgets.dart';
 
@@ -133,7 +136,8 @@ class PariMarketsScreen extends StatefulWidget {
 }
 
 class _PariMarketsScreenState extends State<PariMarketsScreen> {
-  late final PariApiClient _api = widget.api ?? PariApiClient();
+  late PariApiClient _api;
+  int _networkRevision = 0;
   final _searchController = TextEditingController();
   PariSession? _session;
   List<PariMarket> _markets = [];
@@ -152,6 +156,11 @@ class _PariMarketsScreenState extends State<PariMarketsScreen> {
   @override
   void initState() {
     super.initState();
+    _api = widget.api ??
+        PariApiClient(config: ArcNetworkController.instance.config);
+    if (widget.api == null) {
+      ArcNetworkController.instance.addListener(_onNetworkChanged);
+    }
     _query = widget.initialMarketQuestion ?? '';
     _searchController.text = _query;
     _address = browser_wallet.getBrowserWalletAddress();
@@ -161,26 +170,52 @@ class _PariMarketsScreenState extends State<PariMarketsScreen> {
     });
   }
 
+  void _onNetworkChanged() {
+    _networkRevision++;
+    _api.dispose();
+    _api = PariApiClient(config: ArcNetworkController.instance.config);
+    setState(() {
+      _session = null;
+      _markets = [];
+      _selected = null;
+      _intentMarketId = null;
+      _query = '';
+      _searchController.clear();
+      _initialIntentResolved = true;
+      _address = null;
+      _error = null;
+      _loading = true;
+      _connecting = false;
+      _lastDataAt = null;
+      _refreshing = false;
+    });
+    _load();
+  }
+
   Future<void> _load({bool silent = false}) async {
     if (_refreshing) return;
     _refreshing = true;
+    final revision = _networkRevision;
+    final api = _api;
     final selectionAtStart = _selected?.id;
     if (!silent && mounted) setState(() => _loading = true);
     Object? sessionFailure;
     Object? marketsFailure;
     try {
-      final values = await Future.wait<Object?>([
-        _tryLoad<PariSession>(_api.session, (error) => sessionFailure = error),
-        _tryLoad<PariMarketPage>(() => _api.listMarkets(limit: 100),
-            (error) => marketsFailure = error),
-      ]);
-      if (!mounted) return;
-      final session = values[0] as PariSession?;
-      final page = values[1] as PariMarketPage?;
-      final question = _normalizeQuestion(widget.initialMarketQuestion ?? '');
+      final session = await _tryLoad<PariSession>(
+          api.session, (error) => sessionFailure = error);
+      if (!mounted || revision != _networkRevision) return;
+      final page = await _tryLoad<PariMarketPage>(
+          () => api.listMarkets(limit: 100), (error) => marketsFailure = error);
+      if (!mounted || revision != _networkRevision) return;
+      final initialMarketId =
+          _networkRevision == 0 ? widget.initialMarketId : null;
+      final initialQuestion =
+          _networkRevision == 0 ? widget.initialMarketQuestion : null;
+      final question = _normalizeQuestion(initialQuestion ?? '');
       final seekingInitialQuestion =
-          !_initialIntentResolved && widget.initialMarketQuestion != null;
-      String? selectedId = _selected?.id ?? widget.initialMarketId;
+          !_initialIntentResolved && initialQuestion != null;
+      String? selectedId = _selected?.id ?? initialMarketId;
       if (seekingInitialQuestion && page != null) {
         selectedId = null;
         for (final item in page.items) {
@@ -191,8 +226,8 @@ class _PariMarketsScreenState extends State<PariMarketsScreen> {
           }
         }
       } else if (selectedId == null &&
-          widget.initialMarketId == null &&
-          widget.initialMarketQuestion == null &&
+          initialMarketId == null &&
+          initialQuestion == null &&
           page?.items.isNotEmpty == true) {
         selectedId = page!.items.first.id;
       }
@@ -207,10 +242,10 @@ class _PariMarketsScreenState extends State<PariMarketsScreen> {
       Object? detailFailure;
       if (selectedId != null && RegExp(r'^\d+$').hasMatch(selectedId)) {
         final fresh = await _tryLoad<PariMarket>(
-            () => _api.market(selectedId!), (error) => detailFailure = error);
+            () => api.market(selectedId!), (error) => detailFailure = error);
         selected = fresh ?? selected ?? _selected;
       }
-      if (!mounted) return;
+      if (!mounted || revision != _networkRevision) return;
       _initialIntentResolved = true;
       // A user may select another market while the network request is pending.
       if (_selected?.id != selectionAtStart) return;
@@ -226,7 +261,7 @@ class _PariMarketsScreenState extends State<PariMarketsScreen> {
             : sessionFailure != null
                 ? 'Connection unavailable. You can browse pools, but trading is temporarily unavailable.'
                 : page?.total != 0 &&
-                        widget.initialMarketId != null &&
+                        initialMarketId != null &&
                         selected == null
                     ? 'This market is unavailable. Choose another market.'
                     : page?.total != 0 &&
@@ -237,7 +272,7 @@ class _PariMarketsScreenState extends State<PariMarketsScreen> {
         _loading = false;
       });
     } catch (_) {
-      if (mounted) {
+      if (mounted && revision == _networkRevision) {
         setState(() {
           _error = _staleMessage;
           _loading = false;
@@ -245,8 +280,10 @@ class _PariMarketsScreenState extends State<PariMarketsScreen> {
         });
       }
     } finally {
-      _refreshing = false;
-      if (mounted && _loading) setState(() => _loading = false);
+      if (revision == _networkRevision) {
+        _refreshing = false;
+        if (mounted && _loading) setState(() => _loading = false);
+      }
     }
   }
 
@@ -282,6 +319,7 @@ class _PariMarketsScreenState extends State<PariMarketsScreen> {
       question.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
 
   Future<void> _select(PariMarket market) async {
+    final revision = _networkRevision;
     _searchController.clear();
     setState(() {
       _selected = market;
@@ -292,7 +330,9 @@ class _PariMarketsScreenState extends State<PariMarketsScreen> {
     });
     try {
       final fresh = await _api.market(market.id);
-      if (mounted && _selected?.id == market.id) {
+      if (mounted &&
+          revision == _networkRevision &&
+          _selected?.id == market.id) {
         setState(() {
           _selected = fresh;
           _lastDataAt = DateTime.now();
@@ -302,18 +342,21 @@ class _PariMarketsScreenState extends State<PariMarketsScreen> {
         });
       }
     } catch (_) {
-      if (mounted && _selected?.id == market.id) {
+      if (mounted &&
+          revision == _networkRevision &&
+          _selected?.id == market.id) {
         setState(() => _error = _staleMessage);
       }
     }
   }
 
   Future<void> _connect() async {
+    final revision = _networkRevision;
     final session = _session;
     if (session == null || _connecting) return;
     setState(() => _connecting = true);
     final result = await wallet.connectPariWallet(session);
-    if (!mounted) return;
+    if (!mounted || revision != _networkRevision) return;
     setState(() {
       _connecting = false;
       _address = result.address ??
@@ -327,7 +370,10 @@ class _PariMarketsScreenState extends State<PariMarketsScreen> {
   void dispose() {
     _poll?.cancel();
     _searchController.dispose();
-    if (widget.api == null) _api.dispose();
+    if (widget.api == null) {
+      ArcNetworkController.instance.removeListener(_onNetworkChanged);
+      _api.dispose();
+    }
     super.dispose();
   }
 
@@ -339,84 +385,109 @@ class _PariMarketsScreenState extends State<PariMarketsScreen> {
       body: SafeArea(
         child: LayoutBuilder(builder: (context, constraints) {
           final wide = constraints.maxWidth >= 1180;
-          final compact = constraints.maxWidth < 600;
+          final compact = constraints.maxWidth < 1000;
           final detail = _selected;
           return Column(children: [
             Container(
-              height: compact ? 72 : 80,
+              height: compact ? 122 : 80,
               padding: EdgeInsets.symmetric(horizontal: compact ? 16 : 32),
               decoration: BoxDecoration(
                   border: Border(bottom: BorderSide(color: t.border))),
-              child: Row(children: [
-                if (Navigator.of(context).canPop()) ...[
-                  IconButton(
-                      tooltip: 'Back',
-                      onPressed: () => Navigator.of(context).pop(),
-                      icon: const Icon(Icons.arrow_back_rounded, size: 20)),
-                  const SizedBox(width: 8),
-                ],
-                ClipRRect(
-                    borderRadius: BorderRadius.circular(9),
-                    child:
-                        Image.asset('assets/logo.png', width: 34, height: 34)),
-                const SizedBox(width: 10),
-                Text('PULS',
-                    style: TextStyle(
-                        fontFamily: 'Geist',
-                        color: t.text,
-                        fontSize: 21,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 1.2)),
-                if (!compact) ...[
-                  Container(
-                      height: 22,
-                      width: 1,
-                      margin: const EdgeInsets.symmetric(horizontal: 26),
-                      color: t.border),
-                  Text('Markets',
-                      style: TextStyle(
-                          color: t.text,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600)),
-                ],
-                const Spacer(),
-                if (!compact) ...[
-                  Container(
-                      width: 6,
-                      height: 6,
-                      decoration: BoxDecoration(
-                          color: _session == null ? t.textMuted : t.yes,
-                          shape: BoxShape.circle)),
-                  const SizedBox(width: 8),
-                  Text(_api.config.isTestnet ? 'Arc Testnet' : 'Arc Mainnet',
-                      style: TextStyle(color: t.textMuted, fontSize: 12)),
-                  const SizedBox(width: 24),
-                ],
-                OutlinedButton.icon(
-                  onPressed: _session == null || _connecting ? null : _connect,
-                  icon: Icon(Icons.account_balance_wallet_outlined,
-                      size: 16, color: t.brand),
-                  label: Text(_connecting
-                      ? 'Connecting…'
-                      : _address == null
-                          ? (compact ? 'Wallet' : 'Connect wallet')
-                          : _shortAddress(_address!)),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: t.text,
-                    minimumSize: const Size(0, 44),
-                    padding:
-                        EdgeInsets.symmetric(horizontal: compact ? 12 : 16),
-                    textStyle: const TextStyle(
-                        fontFamily: 'DM Sans',
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600),
-                    backgroundColor: t.surface,
-                    side: BorderSide(color: t.borderStrong),
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10)),
-                  ),
-                ),
-              ]),
+              child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Row(children: [
+                      if (Navigator.of(context).canPop()) ...[
+                        IconButton(
+                            tooltip: 'Back',
+                            onPressed: () => Navigator.of(context).pop(),
+                            icon:
+                                const Icon(Icons.arrow_back_rounded, size: 20)),
+                        const SizedBox(width: 8),
+                      ],
+                      ClipRRect(
+                          borderRadius: BorderRadius.circular(9),
+                          child: Image.asset('assets/logo.png',
+                              width: 34, height: 34)),
+                      if (constraints.maxWidth >= 380) ...[
+                        const SizedBox(width: 10),
+                        Text('PULS',
+                            style: TextStyle(
+                                fontFamily: 'Geist',
+                                color: t.text,
+                                fontSize: 21,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 1.2)),
+                      ],
+                      if (!compact) ...[
+                        Container(
+                            height: 22,
+                            width: 1,
+                            margin: const EdgeInsets.symmetric(horizontal: 26),
+                            color: t.border),
+                        Text('Markets',
+                            style: TextStyle(
+                                color: t.text,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600)),
+                      ],
+                      const Spacer(),
+                      if (!compact) ...[
+                        Container(
+                            width: 6,
+                            height: 6,
+                            decoration: BoxDecoration(
+                                color: _session == null ? t.textMuted : t.yes,
+                                shape: BoxShape.circle)),
+                        const SizedBox(width: 8),
+                        Text(
+                            _api.config.isTestnet
+                                ? 'Arc Testnet'
+                                : 'Arc Mainnet',
+                            style: TextStyle(color: t.textMuted, fontSize: 12)),
+                        const SizedBox(width: 12),
+                      ],
+                      if (widget.api == null && !compact) ...[
+                        const ArcNetworkSelector(),
+                        const SizedBox(width: 8),
+                      ],
+                      OutlinedButton.icon(
+                        onPressed:
+                            _session == null || _connecting ? null : _connect,
+                        icon: Icon(Icons.account_balance_wallet_outlined,
+                            size: 16, color: t.brand),
+                        label: Text(_connecting
+                            ? 'Connecting…'
+                            : _address == null
+                                ? (compact ? 'Wallet' : 'Connect wallet')
+                                : _shortAddress(_address!)),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: t.text,
+                          minimumSize: const Size(0, 44),
+                          padding: EdgeInsets.symmetric(
+                              horizontal: compact ? 12 : 16),
+                          textStyle: const TextStyle(
+                              fontFamily: 'DM Sans',
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600),
+                          backgroundColor: t.surface,
+                          side: BorderSide(color: t.borderStrong),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10)),
+                        ),
+                      ),
+                    ]),
+                    if (compact && widget.api == null) ...[
+                      const SizedBox(height: 6),
+                      Row(children: [
+                        Expanded(
+                            child: Text(_api.config.networkLabel,
+                                style: TextStyle(
+                                    color: t.textMuted, fontSize: 12))),
+                        const ArcNetworkSelector(),
+                      ]),
+                    ],
+                  ]),
             ),
             if (_error != null)
               Container(
@@ -505,10 +576,12 @@ class _PariMarketsScreenState extends State<PariMarketsScreen> {
                                                     size: 14,
                                                     color: t.textMuted),
                                                 const SizedBox(width: 8),
-                                                Text('Pari-mutuel markets',
-                                                    style: TextStyle(
-                                                        color: t.textMuted,
-                                                        fontSize: 11)),
+                                                Expanded(
+                                                    child: Text(
+                                                        'Pari-mutuel markets',
+                                                        style: TextStyle(
+                                                            color: t.textMuted,
+                                                            fontSize: 11))),
                                               ])),
                                         ]),
                                   ),
@@ -718,6 +791,17 @@ class _PariMarketsScreenState extends State<PariMarketsScreen> {
                               size: 13, color: t.brand)
                         ],
                       ]),
+                      const SizedBox(height: 12),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: MarketCoverImage(
+                          url: market.imageUrl,
+                          question: market.question,
+                          category: market.category,
+                          height: 84,
+                          width: double.infinity,
+                        ),
+                      ),
                       const SizedBox(height: 12),
                       Text(market.question,
                           style: TextStyle(
@@ -1685,6 +1769,17 @@ class _PariMarketPickerState extends State<_PariMarketPicker> {
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     children: [
+                                      ClipRRect(
+                                        borderRadius: BorderRadius.circular(8),
+                                        child: MarketCoverImage(
+                                          url: market.imageUrl,
+                                          question: market.question,
+                                          category: market.category,
+                                          width: double.infinity,
+                                          height: 96,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 12),
                                       Text(market.question,
                                           style: TextStyle(
                                               color: t.text,

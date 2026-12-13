@@ -5,7 +5,7 @@ import '../../core/widgets/puls_snack.dart';
 import '../../core/widgets/tactile.dart';
 import '../../core/widgets/puls_page_route.dart';
 import '../../core/widgets/glass_card.dart';
-import '../../core/widgets/fade_net_image.dart';
+import '../../core/widgets/market_cover_image.dart';
 
 import '../../app/puls_app_state.dart';
 import '../../core/theme/app_theme.dart';
@@ -454,7 +454,7 @@ class _LegacyDiscoverScreenState extends State<LegacyDiscoverScreen> {
     );
 
     return Scaffold(
-      backgroundColor: Colors.transparent,
+      backgroundColor: t.bg,
       body: SafeArea(
         bottom: false,
         child: kIsWeb ? WebLayout(child: scrollView) : scrollView,
@@ -716,19 +716,17 @@ class _MarketCardState extends State<_MarketCard> {
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      if (market.imageUrl.isNotEmpty) ...[
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(10),
-                          child: FadeNetImage(
-                            url: market.imageUrl,
-                            width: 44,
-                            height: 44,
-                            cacheHeight: 88,
-                            fit: BoxFit.cover,
-                          ),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: MarketCoverImage(
+                          url: market.displayImageUrl,
+                          question: market.question,
+                          category: market.category,
+                          width: 44,
+                          height: 44,
                         ),
-                        const SizedBox(width: 12),
-                      ],
+                      ),
+                      const SizedBox(width: 12),
                       Expanded(
                         child: Text(
                           market.question,
@@ -834,8 +832,8 @@ class _FeaturedLabel extends StatelessWidget {
       children: [
         const CachedGradientMask(
           gradient: PulsColors.pulseGradient,
-          child: Icon(Icons.auto_awesome_rounded,
-              size: 16, color: Colors.white),
+          child:
+              Icon(Icons.auto_awesome_rounded, size: 16, color: Colors.white),
         ),
         const SizedBox(width: 8),
         Text('FEATURED MARKET',
@@ -1009,19 +1007,17 @@ class _FeaturedMarketCardState extends State<_FeaturedMarketCard> {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (m.imageUrl.isNotEmpty) ...[
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(12),
-                        child: FadeNetImage(
-                          url: m.imageUrl,
-                          width: 52,
-                          height: 52,
-                          cacheHeight: 104,
-                          fit: BoxFit.cover,
-                        ),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: MarketCoverImage(
+                        url: m.displayImageUrl,
+                        question: m.question,
+                        category: m.category,
+                        width: 52,
+                        height: 52,
                       ),
-                      const SizedBox(width: 14),
-                    ],
+                    ),
+                    const SizedBox(width: 14),
                     Expanded(
                       child: Text(m.question,
                           maxLines: 3,

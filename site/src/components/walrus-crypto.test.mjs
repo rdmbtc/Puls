@@ -23,7 +23,7 @@ function mockRpc(receipt, options = {}) {
     const { method } = JSON.parse(request.body);
     if (options.throw) throw new Error("RPC offline");
     if (options.httpError) return new Response("offline", { status: 503 });
-    if (method === "eth_chainId") return Response.json({ result: options.chainId ?? `0x${(5042002).toString(16)}` });
+    if (method === "eth_chainId") return Response.json({ result: options.chainId ?? `0x${(5042).toString(16)}` });
     if (method === "eth_getTransactionReceipt") return Response.json(options.rpcError ? { error: { message: "upstream unavailable" } } : { result: receipt });
     throw new Error(`Unexpected RPC method ${method}`);
   };
@@ -65,8 +65,8 @@ test("reverted, pending, malformed, mismatched, and missing receipts never confi
   assert.equal((await checkArcTransactionConfirmed(null)).status, "unavailable");
 });
 
-test("network errors, RPC errors, and an Arc Mainnet proxy cannot confirm Testnet records", async () => {
-  for (const options of [{ throw: true }, { httpError: true }, { rpcError: true }, { chainId: `0x${(5042).toString(16)}` }]) {
+test("network errors, RPC errors, and an Arc Testnet proxy cannot confirm Mainnet records", async () => {
+  for (const options of [{ throw: true }, { httpError: true }, { rpcError: true }, { chainId: `0x${(5042002).toString(16)}` }]) {
     mockRpc(successReceipt, options);
     const result = await checkArcTransactionConfirmed(transactionHash);
     assert.equal(result.status, "unavailable");
@@ -82,7 +82,7 @@ test("registry lookup accepts only a valid ABI boolean and RPC errors stay unava
     [`0x${"0".repeat(63)}2`, "unavailable"],
     ["0x", "unavailable"],
   ]) {
-    globalThis.fetch = async () => Response.json({ result });
+    globalThis.fetch = async (_url, request) => Response.json({ result: JSON.parse(request.body).method === "eth_chainId" ? "0x13b2" : result });
     assert.equal((await checkArcRegistryAnchored("1", `0x${"c".repeat(64)}`)).status, expected);
   }
   globalThis.fetch = async () => Response.json({ error: { message: "offline" } });
@@ -96,4 +96,27 @@ test("tamper and restore keep local hash comparison independent of unavailable A
   assert.notEqual(await computeSha256Hex(tampered.tamperedBytes), expected);
   assert.equal(await computeSha256Hex(original), expected);
   assert.equal(isArcProofConfirmed(true, { status: "unavailable", anchored: null }, { status: "unavailable" }), false);
+});
+
+
+test("historical Arc checks require an explicit matching chain and endpoint", async () => {
+  const calls = [];
+  globalThis.fetch = async (url, request) => {
+    calls.push(url);
+    const { method } = JSON.parse(request.body);
+    return Response.json({ result: method === "eth_chainId" ? `0x${(5042002).toString(16)}` : successReceipt });
+  };
+  const result = await checkArcTransactionConfirmed(transactionHash, registryAddress, { chainId: 5042002, rpcUrl: "https://example.com/testnet" });
+  assert.equal(result.status, "confirmed");
+  assert.deepEqual(calls, ["https://example.com/testnet", "https://example.com/testnet"]);
+});
+
+test("registry lookup checks chain identity before querying the contract", async () => {
+  const methods = [];
+  globalThis.fetch = async (_url, request) => {
+    methods.push(JSON.parse(request.body).method);
+    return Response.json({ result: `0x${(5042002).toString(16)}` });
+  };
+  assert.equal((await checkArcRegistryAnchored("1", `0x${"c".repeat(64)}`)).status, "unavailable");
+  assert.deepEqual(methods, ["eth_chainId"]);
 });

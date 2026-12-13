@@ -26,6 +26,9 @@ import '../../core/widgets/skeleton.dart';
 import '../../core/widgets/gradient_text.dart';
 import '../../core/widgets/state_views.dart';
 import '../../core/utils/formatters.dart';
+import '../../core/network/arc_network.dart';
+import 'portfolio_connection_card.dart';
+import 'external_wallet_portfolio.dart';
 
 import '../../core/config.dart' show backendUrl;
 
@@ -49,7 +52,18 @@ class _PortfolioScreenState extends State<PortfolioScreen> {
   bool _initialized = false;
   bool _newestFirst = true;
   bool _claimingAll = false;
+  final _network = ArcNetworkController.instance;
   final http.Client _client = http.Client();
+
+  @override
+  void initState() {
+    super.initState();
+    _network.addListener(_onNetworkChanged);
+  }
+
+  void _onNetworkChanged() {
+    if (mounted) setState(() {});
+  }
 
   /// Positions that are resolved, won, and not yet claimed.
   int get _claimableCount => _positions.where((p) {
@@ -226,6 +240,7 @@ class _PortfolioScreenState extends State<PortfolioScreen> {
 
   @override
   void dispose() {
+    _network.removeListener(_onNetworkChanged);
     _pendingPoll?.cancel();
     _signal?.removeListener(_onTradeSignal);
     _client.close();
@@ -235,6 +250,16 @@ class _PortfolioScreenState extends State<PortfolioScreen> {
   Future<void> _load({bool silent = false}) async {
     final wallet = WalletServiceScope.of(context);
     final ws = wallet.state;
+    if (ws.isExternalWallet) {
+      setState(() {
+        _positions = [];
+        _limitOrders = [];
+        _totalSpent = '0.00';
+        _loading = false;
+        _error = null;
+      });
+      return;
+    }
     if (ws.userId == null) {
       setState(() {
         _positions = [];
@@ -268,14 +293,14 @@ class _PortfolioScreenState extends State<PortfolioScreen> {
         debugPrint('Failed to load limit orders: $e');
         return <dynamic>[];
       });
-      final results = await Future.wait<dynamic>([portfolioFuture, ordersFuture]);
+      final results =
+          await Future.wait<dynamic>([portfolioFuture, ordersFuture]);
       final res = results[0] as http.Response;
       final data = jsonDecode(res.body) as Map<String, dynamic>;
       if (res.statusCode != 200) throw Exception(data['error']);
       final positions =
           (data['positions'] as List).cast<Map<String, dynamic>>();
-      final limitOrders =
-          (results[1] as List).cast<Map<String, dynamic>>();
+      final limitOrders = (results[1] as List).cast<Map<String, dynamic>>();
 
       if (!mounted) return;
       setState(() {
@@ -441,18 +466,39 @@ class _PortfolioScreenState extends State<PortfolioScreen> {
 
     Widget body;
     if (ws.userId == null) {
-      body = Padding(
+      body = SingleChildScrollView(
         padding: const EdgeInsets.all(24),
-        child: PulsEmptyState(
-          illustrationAsset: 'assets/onboarding/slide_agents.jpg',
-          title: 'Sign in to see your portfolio',
-          message:
-              'One tap creates a Circle MPC wallet on Arc Network automatically.',
-          actionLabel: 'Connect with Google',
-          actionIcon: Icons.login_rounded,
-          onAction: () => WalletServiceScope.of(context).signInWithGoogle(),
-        ),
+        child: Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 520),
+                child: PortfolioConnectionCard(
+                  networkLabel: _network.networkLabel,
+                  loading: ws.isLoading,
+                  error: ws.error,
+                  onConnectWallet: walletService.signInWithExternalWallet,
+                  onGoogle: walletService.signInWithGoogle,
+                ))),
       );
+    } else if (ws.isExternalWallet) {
+      body = ExternalWalletPortfolio(
+        key: ValueKey('${_network.chainId}_${ws.walletAddress}'),
+        wallet: walletService,
+      );
+    } else if (!_network.isTestnet) {
+      body = ListView(padding: const EdgeInsets.all(24), children: [
+        PortfolioConnectionCard(
+          networkLabel: _network.networkLabel,
+          loading: ws.isLoading,
+          error: ws.error,
+          onConnectWallet: walletService.signInWithExternalWallet,
+          onGoogle: walletService.signInWithGoogle,
+        ),
+        const SizedBox(height: 16),
+        Text(
+            'Your Google wallet and its positions use Arc Testnet. Connect a wallet for Arc Mainnet, or switch to Testnet to view your Google portfolio.',
+            style: TextStyle(color: t.textMuted, height: 1.6)),
+      ]);
     } else if (_loading) {
       body = const PortfolioSkeleton();
     } else if (_error != null) {

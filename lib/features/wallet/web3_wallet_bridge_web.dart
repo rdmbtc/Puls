@@ -3,7 +3,10 @@ import 'dart:js_interop';
 import 'web3_wallet_bridge.dart';
 
 @JS('connectBrowserWallet')
-external JSPromise<JSString> _jsConnectBrowserWallet();
+external JSPromise<JSString> _jsConnectBrowserWallet(JSNumber chainId);
+
+@JS('getBrowserWalletSnapshot')
+external JSPromise<JSString> _jsBrowserWalletSnapshot(JSNumber chainId);
 
 @JS('disconnectBrowserWallet')
 external JSString _jsDisconnectBrowserWallet();
@@ -54,9 +57,11 @@ bool hasBrowserWallet() {
   }
 }
 
-Future<WalletConnectResult> connectBrowserWallet() async {
+Future<WalletConnectResult> connectBrowserWallet(
+    {int chainId = 5042002}) async {
   try {
-    final resultJson = (await _jsConnectBrowserWallet().toDart).toDart;
+    final resultJson =
+        (await _jsConnectBrowserWallet(chainId.toJS).toDart).toDart;
     if (resultJson.contains('"error"')) {
       final errMsg = _extractJsonValue(resultJson, 'error');
       return WalletConnectResult(error: errMsg);
@@ -65,6 +70,23 @@ Future<WalletConnectResult> connectBrowserWallet() async {
     return WalletConnectResult(address: address);
   } catch (e) {
     return WalletConnectResult(error: e.toString());
+  }
+}
+
+Future<BrowserWalletSnapshot> getBrowserWalletSnapshot(int chainId) async {
+  try {
+    final data =
+        jsonDecode((await _jsBrowserWalletSnapshot(chainId.toJS).toDart).toDart)
+            as Map<String, dynamic>;
+    return BrowserWalletSnapshot(
+      address: data['address'] as String?,
+      chainId: (data['chainId'] as num?)?.toInt(),
+      microUsdc: data['balance'] as String?,
+      error: data['error'] as String?,
+    );
+  } catch (_) {
+    return const BrowserWalletSnapshot(
+        error: 'Wallet unavailable. Reconnect to try again.');
   }
 }
 

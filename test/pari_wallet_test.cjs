@@ -70,7 +70,7 @@ function harness(options = {}) {
       } };
     }
     const identity = { ok: true, mode: 'pari-mutuel', factory: options.evilFactory ? user : factory };
-    if (url.endsWith('status')) return { ...identity, enabled: true };
+    if (url.split('?')[0].endsWith('status')) return { ...identity, enabled: true };
     if (url.includes('/markets/')) {
       const snapshot = options.markets?.[Math.min(marketReads++, options.markets.length - 1)] ?? {};
       return { ok: true, market: {
@@ -252,7 +252,7 @@ test('claim rechecks canClaim, claimed, amount and identity before paying gas', 
     const result = JSON.parse(await window.pulsPariClaim(config, '0'));
     assert.ok(result.error);
     assert.equal(calls.length, 0);
-    assert.ok(requests.some(url => url.endsWith('/preview/0?user=' + user)));
+    assert.ok(requests.some(url => url.includes('/preview/0?user=' + user + '&chainId=5042002&factory=' + factory)));
   }
 });
 
@@ -294,7 +294,7 @@ test('accepted post-approval quote sends with refreshed API odds and no client p
   const result = JSON.parse(await window.pulsPariBet(config, '0', false, '1000000'));
   assert.equal(result.error, undefined);
   assert.deepEqual(calls.map(call => call[0]), ['approve', 'confirm', 'bet']);
-  assert.equal(requests.filter(url => url.endsWith('/markets/0')).length, 3);
+  assert.equal(requests.filter(url => url.split('?')[0].endsWith('/markets/0')).length, 3);
 });
 
 test('the accepted UI multiplier remains the baseline across initial bridge refresh and approval', async () => {
@@ -334,7 +334,7 @@ test('accepting a one-sided refund rechecks the snapshot and submits once withou
   const result = JSON.parse(await window.pulsPariBet(config, '0', true, '1000000'));
   assert.equal(result.error, undefined);
   assert.deepEqual(calls.map(call => call[0]), ['approve', 'confirm', 'bet']);
-  assert.equal(requests.filter(url => url.endsWith('/markets/0')).length, 3);
+  assert.equal(requests.filter(url => url.split('?')[0].endsWith('/markets/0')).length, 3);
 });
 
 test('a one-sided confirmation that crosses the device deadline never sends a bet', async () => {

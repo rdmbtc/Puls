@@ -1,13 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:picons/picons.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/puls_emoji_text.dart';
 import '../../core/motion.dart';
 import '../../core/widgets/tactile.dart';
 import '../../core/widgets/side_button.dart';
-import '../../core/widgets/skeleton.dart';
+import '../../core/widgets/market_cover_image.dart';
 import '../../core/widgets/puls_sparkline.dart';
 import '../../core/widgets/walrus_proof_badge.dart';
 import '../../core/utils/formatters.dart';
@@ -15,7 +14,6 @@ import '../../core/utils/trade_math.dart';
 import '../../core/utils/haptics.dart';
 import '../../data/models/market.dart';
 import '../../data/polymarket/price_history_service.dart';
-import 'package:puls/core/config.dart';
 
 class PredictionFeedCard extends StatefulWidget {
   const PredictionFeedCard({
@@ -428,9 +426,8 @@ class _PredictionFeedCardState extends State<PredictionFeedCard>
                                 fontWeight: FontWeight.w800,
                                 letterSpacing: -0.3,
                               ),
-                      maxLines: MediaQuery.sizeOf(context).width < 600
-                          ? null
-                          : 2,
+                      maxLines:
+                          MediaQuery.sizeOf(context).width < 600 ? null : 2,
                       overflow: MediaQuery.sizeOf(context).width < 600
                           ? TextOverflow.visible
                           : TextOverflow.ellipsis,
@@ -464,36 +461,14 @@ class _PredictionFeedCardState extends State<PredictionFeedCard>
                         borderRadius: BorderRadius.circular(14),
                         border: Border.all(color: t.border),
                       ),
-                      child: market.displayImageUrl.isNotEmpty
-                          ? CachedNetworkImage(
-                              imageUrl: _proxied(market.displayImageUrl),
-                              height: MediaQuery.sizeOf(context).width < 600
-                                  ? 92
-                                  : 132,
-                              width: double.infinity,
-                              memCacheHeight:
-                                  MediaQuery.sizeOf(context).width < 600
-                                      ? 184
-                                      : 264,
-                              fit: BoxFit.cover,
-                              placeholder: (context, url) => Skeleton(
-                                  height:
-                                      MediaQuery.sizeOf(context).width < 600
-                                          ? 92
-                                          : 132,
-                                  radius: 0),
-                              errorWidget: (context, url, error) =>
-                                  _MarketArtworkFallback(
-                                category: market.category,
-                                question: market.question,
-                                t: t,
-                              ),
-                            )
-                          : _MarketArtworkFallback(
-                              category: market.category,
-                              question: market.question,
-                              t: t,
-                            ),
+                      child: MarketCoverImage(
+                        url: market.displayImageUrl,
+                        category: market.category,
+                        question: market.question,
+                        width: double.infinity,
+                        height:
+                            MediaQuery.sizeOf(context).width < 600 ? 92 : 132,
+                      ),
                     ),
                     const SizedBox(height: 10),
                     if (market.context.isNotEmpty) ...[
@@ -525,8 +500,10 @@ class _PredictionFeedCardState extends State<PredictionFeedCard>
                       height: 48,
                     ),
                     const SizedBox(height: 8),
-                    // Stats + details
-                    Row(
+                    // Values wrap before they collide with the details action.
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
                       children: [
                         _Stat(
                           icon: Picons.trendUp,
@@ -534,7 +511,6 @@ class _PredictionFeedCardState extends State<PredictionFeedCard>
                               '${market.trendIsPositive ? '+' : ''}${TradeMath.formatPercent(market.trend)}',
                           color: market.trendIsPositive ? t.yes : t.no,
                         ),
-                        const SizedBox(width: 8),
                         if (market.volume24hr > 0)
                           _Stat(
                             icon: Picons.chartBar,
@@ -548,14 +524,12 @@ class _PredictionFeedCardState extends State<PredictionFeedCard>
                             color: t.textMuted,
                           ),
                         if (market.spread > 0) ...[
-                          const SizedBox(width: 8),
                           _Stat(
                             icon: Picons.arrowsLeftRight,
                             label: 'Spread ${formatCents(market.spread)}',
                             color: t.textMuted,
                           ),
                         ],
-                        const SizedBox(width: 8),
                         Semantics(
                           button: true,
                           label: 'View details for ${market.question}',
@@ -667,50 +641,36 @@ class _OddsBar extends StatelessWidget {
     return Column(
       children: [
         Row(
-          crossAxisAlignment: CrossAxisAlignment.baseline,
-          textBaseline: TextBaseline.alphabetic,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              '$yesPct%',
-              style: TextStyle(
-                color: t.yes,
-                fontWeight: FontWeight.w800,
-                fontSize: 22,
-                letterSpacing: -0.6,
-                fontFeatures: PulsColors.tabularFigures,
+            for (final yes in [true, false])
+              Expanded(
+                child: Column(
+                  crossAxisAlignment:
+                      yes ? CrossAxisAlignment.start : CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      '${yes ? yesPct : noPct}%',
+                      style: TextStyle(
+                        color: yes ? t.yes : t.no,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 22,
+                        letterSpacing: -0.6,
+                        fontFeatures: PulsColors.tabularFigures,
+                      ),
+                    ),
+                    Text(
+                      '${yes ? 'YES' : 'NO'} · ${TradeMath.formatPrice(yes ? market.yesPrice : market.noPrice)}',
+                      style: TextStyle(
+                        color: t.textMuted,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 12,
+                        fontFeatures: PulsColors.tabularFigures,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(width: 6),
-            Text(
-              'YES · ${TradeMath.formatPrice(market.yesPrice)}',
-              style: TextStyle(
-                color: t.textMuted,
-                fontWeight: FontWeight.w600,
-                fontSize: 12,
-                fontFeatures: PulsColors.tabularFigures,
-              ),
-            ),
-            const Spacer(),
-            Text(
-              '${TradeMath.formatPrice(market.noPrice)} · NO',
-              style: TextStyle(
-                color: t.textMuted,
-                fontWeight: FontWeight.w600,
-                fontSize: 12,
-                fontFeatures: PulsColors.tabularFigures,
-              ),
-            ),
-            const SizedBox(width: 6),
-            Text(
-              '$noPct%',
-              style: TextStyle(
-                color: t.no,
-                fontWeight: FontWeight.w800,
-                fontSize: 22,
-                letterSpacing: -0.6,
-                fontFeatures: PulsColors.tabularFigures,
-              ),
-            ),
           ],
         ),
         const SizedBox(height: 8),
@@ -892,9 +852,8 @@ class _FeedCardFrame extends StatelessWidget {
     final swiping = progress > 0.08;
 
     // One accent at a time: swipe > focus > hover > featured > none.
-    final accent = swiping
-        ? swipeColor
-        : (focused ? t.brand : (hovered ? t.brand : null));
+    final accent =
+        swiping ? swipeColor : (focused ? t.brand : (hovered ? t.brand : null));
 
     final card = AnimatedContainer(
       duration: context.motionDuration(const Duration(milliseconds: 240)),
@@ -936,90 +895,5 @@ class _FeedCardFrame extends StatelessWidget {
   }
 }
 
-String _proxied(String url) {
-  if (url.isEmpty) return url;
-  return proxifyImageUrl(url);
-}
-
 String _resolutionDate(BuildContext context, DateTime deadline) =>
     MaterialLocalizations.of(context).formatMediumDate(deadline.toLocal());
-
-class _MarketArtworkFallback extends StatelessWidget {
-  const _MarketArtworkFallback({
-    required this.category,
-    required this.question,
-    required this.t,
-  });
-
-  final String category;
-  final String question;
-  final PulsThemeColors t;
-
-  @override
-  Widget build(BuildContext context) {
-    final low = '${category.toLowerCase()} ${question.toLowerCase()}';
-    IconData icon = Icons.show_chart_rounded;
-    if (low.contains('politic') ||
-        low.contains('election') ||
-        low.contains('trump') ||
-        low.contains('president')) {
-      icon = Icons.account_balance_rounded;
-    } else if (low.contains('crypto') ||
-        low.contains('btc') ||
-        low.contains('bitcoin') ||
-        low.contains('eth') ||
-        low.contains('sol')) {
-      icon = Icons.currency_bitcoin_rounded;
-    } else if (low.contains('sport') ||
-        low.contains('nfl') ||
-        low.contains('fc') ||
-        low.contains('league') ||
-        low.contains('match')) {
-      icon = Icons.sports_soccer_rounded;
-    } else if (low.contains('music') ||
-        low.contains('taylor') ||
-        low.contains('grammy') ||
-        low.contains('album')) {
-      icon = Icons.music_note_rounded;
-    } else if (low.contains('ai') || low.contains('tech')) {
-      icon = Icons.memory_rounded;
-    }
-    return Container(
-      color: t.surfaceRaised,
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Center(
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 38,
-              height: 38,
-              decoration: BoxDecoration(
-                color: t.brandSubtle,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: t.border),
-              ),
-              child: Icon(icon, size: 19, color: t.brand),
-            ),
-            const SizedBox(width: 10),
-            Flexible(
-              child: Text(
-                category.isNotEmpty ? category.toUpperCase() : 'MARKET',
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: t.textMuted,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 1.1,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-// Note: duplicate of proxiedMarketImage in feed_controls.dart kept here
-// to avoid circular deps — this file predates the controls module.

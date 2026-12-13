@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../../core/utils/formatters.dart';
+import '../../core/utils/market_image.dart';
 import '../../core/utils/prefetch_stub.dart'
     if (dart.library.js_interop) '../../core/utils/prefetch_web.dart';
 import '../models/market.dart';
@@ -127,6 +128,7 @@ class PolymarketRepository {
           'id': slug,
           'slug': slug,
           'question': j['question'] ?? slug,
+          'image': marketImageUrl(j),
           'contractAddress': j['contractAddress'],
           'yesPrice': j['yesPrice'],
           'noPrice': j['noPrice'],
@@ -241,7 +243,7 @@ class PolymarketRepository {
         history: const [],
         comments: const [],
         news: const [],
-        imageUrl: proxifyImageUrl(j['image'] as String? ?? ''),
+        imageUrl: marketImageUrl(j),
         volume24hr: (j['volume24hr'] as num?)?.toDouble() ?? 0,
         lastTradePrice: (j['lastTradePrice'] as num?)?.toDouble() ?? prices[0],
         bestBid: (j['bestBid'] as num?)?.toDouble() ?? 0,

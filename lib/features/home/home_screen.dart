@@ -7,7 +7,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/widgets/puls_emoji_text.dart';
 import '../../core/widgets/puls_page_route.dart';
 import '../../core/widgets/skeleton.dart';
-import '../../core/widgets/fade_net_image.dart';
+import '../../core/widgets/market_cover_image.dart';
 import '../../core/widgets/tactile.dart';
 import '../../core/widgets/side_button.dart';
 import '../../core/widgets/state_views.dart';
@@ -58,9 +58,9 @@ class _WebLegacyHomeScreen extends StatelessWidget {
     final size = MediaQuery.sizeOf(context);
 
     if (appState.feedStatus == FeedStatus.loading && appState.markets.isEmpty) {
-      return const Scaffold(
-        backgroundColor: Colors.transparent,
-        body: WebLayout(
+      return Scaffold(
+        backgroundColor: t.bg,
+        body: const WebLayout(
           child: Center(
             child: MarketCardSkeleton(),
           ),
@@ -69,9 +69,9 @@ class _WebLegacyHomeScreen extends StatelessWidget {
     }
 
     if (appState.markets.isEmpty) {
-      return const Scaffold(
-        backgroundColor: Colors.transparent,
-        body: WebLayout(
+      return Scaffold(
+        backgroundColor: t.bg,
+        body: const WebLayout(
           child: Center(
             child: PulsEmptyState(
               icon: Icons.trending_up_rounded,
@@ -208,7 +208,7 @@ class _WebLegacyHomeScreen extends StatelessWidget {
     );
 
     return Scaffold(
-      backgroundColor: Colors.transparent,
+      backgroundColor: t.bg,
       body: WebLayout(
         child: Column(
           children: [
@@ -335,6 +335,17 @@ class _FeaturedHeroBanner extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: MarketCoverImage(
+              url: market.displayImageUrl,
+              question: market.question,
+              category: market.category,
+              width: double.infinity,
+              height: 140,
+            ),
+          ),
+          const SizedBox(height: 16),
           Row(
             children: [
               Text(
@@ -469,8 +480,7 @@ class _WebTrendingCardState extends State<_WebTrendingCard> {
           decoration: BoxDecoration(
             color: _hovered ? t.surfaceRaised : t.surface,
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-                color: _hovered ? t.borderStrong : t.border),
+            border: Border.all(color: _hovered ? t.borderStrong : t.border),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -504,19 +514,17 @@ class _WebTrendingCardState extends State<_WebTrendingCard> {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (widget.market.imageUrl.isNotEmpty) ...[
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(10),
-                        child: FadeNetImage(
-                          url: widget.market.imageUrl,
-                          width: 40,
-                          height: 40,
-                          cacheHeight: 80,
-                          fit: BoxFit.cover,
-                        ),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(10),
+                      child: MarketCoverImage(
+                        url: widget.market.displayImageUrl,
+                        question: widget.market.question,
+                        category: widget.market.category,
+                        width: 40,
+                        height: 40,
                       ),
-                      const SizedBox(width: 10),
-                    ],
+                    ),
+                    const SizedBox(width: 10),
                     Expanded(
                       child: Text(
                         widget.market.question,
@@ -759,6 +767,17 @@ class _WebHotMarketCardState extends State<_WebHotMarketCard> {
                 ),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
+              ),
+              const SizedBox(height: 8),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: MarketCoverImage(
+                  url: widget.market.displayImageUrl,
+                  question: widget.market.question,
+                  category: widget.market.category,
+                  width: double.infinity,
+                  height: 72,
+                ),
               ),
               const SizedBox(height: 8),
               Row(

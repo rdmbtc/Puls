@@ -16,11 +16,13 @@ function deferred() {
   return { promise, resolve, reject };
 }
 
-function harness() {
+function harness(options = {}) {
   const hooks = [];
   let cursor = 0;
   let pendingRestore;
   let pendingFetch;
+  const arcCalls = [];
+  const effects = [];
   const anchored = { status: "anchored", anchored: true, rpcLatencyMs: 1 };
   const unavailable = { status: "unavailable", anchored: null, rpcLatencyMs: 1 };
   const proofs = ["a", "b"].map((id) => ({
@@ -42,7 +44,10 @@ function harness() {
         return hooks[index];
       },
       useCallback: (callback) => callback,
-      useEffect() {},
+      useEffect(callback) {
+        const index = cursor++;
+        if (!(index in hooks)) { hooks[index] = true; effects.push(callback); }
+      },
     },
     "react/jsx-runtime": { jsx, jsxs: jsx },
     "lucide-react": new Proxy({}, { get: (_target, name) => name }),
@@ -50,6 +55,9 @@ function harness() {
     "@/lib/puls-data": {
       cleanAgentDisplayName: (name) => name,
       getAgentAvatarSrc: () => undefined,
+      getProofArcNetworkLabel: () => "Arc Mainnet (5042)",
+      getProofArcTxUrl: () => undefined,
+      getProofArcVerificationContext: () => options.unknownNetwork ? undefined : ({ chainId: 5042, rpcUrl: "https://example.com", registryAddress: "registry" }),
       getProofNetworkLabel: () => "Sui Mainnet + Walrus Mainnet",
       getProofStorageNetwork: () => "mainnet",
       getProofSuiTxUrl: () => undefined,
@@ -66,7 +74,8 @@ function harness() {
       computeSha256Hex: async (bytes) => bytes.replace("blob-", "hash-"),
       decodeBlobPayload: (bytes) => ({ prettyJson: bytes, parsed: null }),
       tamperSingleByte: () => ({ tamperedBytes: "tampered", byteOffset: 0, originalChar: "a", tamperedChar: "b" }),
-      checkArcRegistryAnchored: async (marketId, hash) => {
+      checkArcRegistryAnchored: async (marketId, hash, registry, context) => {
+        arcCalls.push({ marketId, registry, context });
         if (pendingRestore && hash === "hash-a") return pendingRestore.promise;
         if (marketId === "b") return unavailable;
         return hash === "tampered" ? { status: "not_anchored", anchored: false } : anchored;
@@ -83,10 +92,13 @@ function harness() {
   }, compiledModule, compiledModule.exports);
   const render = () => {
     cursor = 0;
-    return compiledModule.exports.ProofVerifierPanel({ initialFeed: { proofs, totalProofs: 2, registryAddress: "registry" } });
+    globalThis.window = { location: { href: `https://example.com/?proof=${options.linkedBlob ?? "blob-a"}#proofs` }, addEventListener() {}, removeEventListener() {} };
+    const tree = compiledModule.exports.ProofVerifierPanel({ initialFeed: { proofs, totalProofs: 2, registryAddress: "registry" } });
+    while (effects.length) effects.shift()();
+    return tree;
   };
   return {
-    render,
+    render, arcCalls,
     holdRestore() { pendingRestore = deferred(); return pendingRestore; },
     holdFetch() { pendingFetch = deferred(); return pendingFetch; },
   };
@@ -148,4 +160,52 @@ test("a stale verification failure cannot clear the newer receipt result", async
   assert.match(final, /HASH MATCH/);
   assert.match(final, /hash-b/);
   assert.doesNotMatch(final, /old A fetch failed/);
+});
+
+
+test("verification passes the receipt chain to Arc checks", async () => {
+  const app = harness();
+  await verifyRow(app, 0);
+  assert.equal(app.arcCalls[0].context.chainId, 5042);
+  assert.equal(app.arcCalls[0].registry, "registry");
+});
+
+test("missing Arc network keeps a local hash match independent and unconfirmed", async () => {
+  const app = harness({ unknownNetwork: true });
+  await verifyRow(app, 0);
+  assert.match(text(app.render()), /HASH MATCH/);
+  assert.doesNotMatch(text(app.render()), /Arc confirmed/);
+  assert.equal(app.arcCalls.length, 0);
+});
+
+test("a shared receipt absent from the current feed is reported explicitly", () => {
+  const app = harness({ linkedBlob: "expired" });
+  app.render();
+  assert.match(text(app.render()), /shared receipt is no longer in the recent feed/);
+});
+
+test("completed stages remain separate while the Arc check is pending", async () => {
+  const app = harness();
+  const chain = app.holdRestore();
+  await verifyRow(app, 0);
+  const during = text(app.render());
+  assert.match(during, /6 bytes read/);
+  assert.match(during, /SHA-256 matches/);
+  assert.match(during, /Checking chain/);
+  assert.doesNotMatch(during, /Confirmed on chain|Arc confirmed/);
+  chain.resolve({ status: "anchored", anchored: true, rpcLatencyMs: 1 });
+  await new Promise(setImmediate);
+  assert.match(text(app.render()), /Confirmed on chain/);
+});
+
+test("selecting an unchecked receipt clears the visible success stages", async () => {
+  const app = harness();
+  await verifyRow(app, 0);
+  assert.match(text(app.render()), /Confirmed on chain/);
+  const otherRow = elements(app.render(), (node) => node.type === "tr")[2];
+  otherRow.props.onClick();
+  const selected = text(app.render());
+  assert.match(selected, /Ready to read/);
+  assert.match(selected, /Not checked/);
+  assert.doesNotMatch(selected, /Confirmed on chain|SHA-256 matches|6 bytes read/);
 });

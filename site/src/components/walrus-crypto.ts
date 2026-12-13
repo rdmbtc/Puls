@@ -140,13 +140,34 @@ export interface ArcRegistryCheckResult {
 }
 
 const IS_ANCHORED_SELECTOR = "0x6bcd1399"; // isAnchored(uint256,bytes32)
-const DEFAULT_ARC_RPC_PROXY = "https://puls-api.mercenta.xyz/api/rpc-proxy";
+const DEFAULT_ARC_RPC_PROXY = "https://rpc.mainnet.arc.io";
+export interface ArcVerificationOptions {
+  chainId?: 5042 | 5042002;
+  rpcUrl?: string;
+}
+
+async function arcRpcRequest(method: string, params: unknown[], options: ArcVerificationOptions, signal: AbortSignal): Promise<Response> {
+  return fetch(options.rpcUrl ?? DEFAULT_ARC_RPC_PROXY, {
+    method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store",
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }), signal,
+  });
+}
+
+async function requireArcChain(options: ArcVerificationOptions, signal: AbortSignal) {
+  const expected = options.chainId ?? 5042;
+  const response = await arcRpcRequest("eth_chainId", [], options, signal);
+  const chain = response.ok ? await response.json() : null;
+  if (chain?.error || typeof chain?.result !== "string" || !/^0x[0-9a-f]+$/i.test(chain.result) || BigInt(chain.result) !== BigInt(expected)) {
+    throw new Error(`Arc RPC did not confirm ${expected === 5042 ? "Arc Mainnet" : "Arc Testnet"} (${expected})`);
+  }
+}
 const DEFAULT_REGISTRY_ADDRESS = "0x50cbe4a7803797fec7e6a3542f38de2ed5bb81f6";
 
 export async function checkArcRegistryAnchored(
   marketId: string | undefined,
   sha256Hex: string,
-  registryAddress: string = DEFAULT_REGISTRY_ADDRESS
+  registryAddress: string = DEFAULT_REGISTRY_ADDRESS,
+  options: ArcVerificationOptions = {}
 ): Promise<ArcRegistryCheckResult> {
   const cleanMarketId = (marketId ?? "").trim();
   const cleanHash = normalizeHexHash(sha256Hex).replace(/^0x/, "");
@@ -168,24 +189,11 @@ export async function checkArcRegistryAnchored(
   try {
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), 12000);
-    const res = await fetch(DEFAULT_ARC_RPC_PROXY, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      cache: "no-store",
-      body: JSON.stringify({
-        jsonrpc: "2.0",
-        id: 1,
-        method: "eth_call",
-        params: [
-          {
-            to: registryAddress || DEFAULT_REGISTRY_ADDRESS,
-            data: callData,
-          },
-          "latest",
-        ],
-      }),
-      signal: controller.signal,
-    }).finally(() => window.clearTimeout(timer));
+    let res: Response;
+    try {
+      await requireArcChain(options, controller.signal);
+      res = await arcRpcRequest("eth_call", [{ to: registryAddress || DEFAULT_REGISTRY_ADDRESS, data: callData }, "latest"], options, controller.signal);
+    } finally { window.clearTimeout(timer); }
 
     const rpcLatencyMs = Math.max(1, Math.round(performance.now() - started));
     if (!res.ok) {
@@ -244,44 +252,22 @@ export interface ArcTransactionCheckResult {
 
 export async function checkArcTransactionConfirmed(
   transactionHash: string | null | undefined,
-  registryAddress: string = DEFAULT_REGISTRY_ADDRESS
+  registryAddress: string = DEFAULT_REGISTRY_ADDRESS,
+  options: ArcVerificationOptions = {}
 ): Promise<ArcTransactionCheckResult> {
   const cleanHash = transactionHash?.trim();
   if (!cleanHash || !/^0x[0-9a-fA-F]{64}$/.test(cleanHash)) {
-    return { status: "unavailable", error: "No Arc Testnet anchor transaction recorded" };
+    return { status: "unavailable", error: "No Arc anchor transaction recorded" };
   }
 
   try {
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), 12000);
-    const request = (method: string, params: unknown[]) => fetch(DEFAULT_ARC_RPC_PROXY, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      cache: "no-store",
-      body: JSON.stringify({
-        jsonrpc: "2.0",
-        id: 2,
-        method,
-        params,
-      }),
-      signal: controller.signal,
-    });
     let res: Response;
     try {
-      const chainResponse = await request("eth_chainId", []);
-      const chain = chainResponse.ok ? await chainResponse.json() : null;
-      if (
-        chain?.error ||
-        typeof chain?.result !== "string" ||
-        !/^0x[0-9a-f]+$/i.test(chain.result) ||
-        BigInt(chain.result) !== BigInt(5042002)
-      ) {
-        return { status: "unavailable", transactionHash: cleanHash, error: "Arc RPC did not confirm Arc Testnet (5042002)" };
-      }
-      res = await request("eth_getTransactionReceipt", [cleanHash]);
-    } finally {
-      window.clearTimeout(timer);
-    }
+      await requireArcChain(options, controller.signal);
+      res = await arcRpcRequest("eth_getTransactionReceipt", [cleanHash], options, controller.signal);
+    } finally { window.clearTimeout(timer); }
 
     if (!res.ok) {
       return { status: "unavailable", transactionHash: cleanHash, error: `Arc RPC proxy returned HTTP ${res.status}` };

@@ -1,5 +1,6 @@
 import Image from "next/image";
-import { PULS_WALRUS_REGISTRY_ADDRESS } from "@/lib/puls-data";
+import { ArrowUpRight, Fingerprint } from "lucide-react";
+import { ARCSCAN_BASE, MAINNET_DEPLOYED_CONTRACTS } from "@/lib/puls-data";
 
 const ECOSYSTEM_LINKS = [
   { label: "Pulse Live", href: "https://app.pulsmarket.tech/pulse" },
@@ -10,7 +11,7 @@ const ECOSYSTEM_LINKS = [
   { label: "Docs", href: "https://docs.pulsmarket.tech" },
   {
     label: "Arcscan",
-    href: `https://testnet.arcscan.app/address/${PULS_WALRUS_REGISTRY_ADDRESS}`,
+    href: `${ARCSCAN_BASE}/address/${MAINNET_DEPLOYED_CONTRACTS[0].address}`,
   },
   { label: "GitHub", href: "https://github.com/rdmbtc/Puls" },
 ];
@@ -24,23 +25,41 @@ const LEGAL_LINKS = [
 export function Footer() {
   return (
     <footer className="w-full border-t border-[#222B40] bg-[#0A0E1A]">
-      <div className="mx-auto max-w-6xl px-6 py-20 text-center">
-        <h2 className="font-display mx-auto max-w-3xl text-[clamp(2rem,4vw,3.25rem)] font-bold leading-[1.08] tracking-[-0.02em] text-[#EAF0FF]">
-          Trade on Arc with USDC as gas
-        </h2>
-        <p className="mx-auto mt-4 max-w-[52ch] text-[16px] leading-[1.6] text-[#9AA6C0]">
-          Sign in with Google for an instant Circle MPC wallet and inspect
-          every agent trade proof on Walrus.
-        </p>
-        <div className="mt-8">
-          <a
-            href="https://app.pulsmarket.tech"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="cta-neon inline-flex items-center justify-center rounded-xl bg-[#34E5C0] px-7 py-3.5 text-[15px] font-semibold text-[#0A0E1A] hover:bg-[#52EBD0]"
-          >
-            Launch Puls App
-          </a>
+      <div className="mx-auto max-w-6xl px-6 py-20 md:py-28">
+        <div className="grid items-end gap-9 md:grid-cols-[1.1fr_0.9fr] md:gap-14">
+          <div>
+            <p className="mb-5 flex items-center gap-2.5 text-[12px] font-medium tracking-[0.12em] text-[#9AA6C0]">
+              <span className="h-px w-7 bg-[#F65FA9]" aria-hidden="true" />
+              YOUR NEXT MOVE
+            </p>
+            <h2 className="font-display text-[clamp(2.4rem,4.7vw,4rem)] font-bold leading-[1.08] tracking-[-0.025em] text-[#EAF0FF]">
+              Trade on Arc.
+              <br />
+              Follow the <span className="text-[#F2A2CA]">proof.</span>
+            </h2>
+          </div>
+          <div className="min-w-0">
+            <p className="max-w-[43ch] text-[16px] leading-[1.75] text-[#9AA6C0]">
+              One USDC balance for trades and gas. Sign in with Google, explore the
+              markets, and inspect the reasoning behind the agents’ moves.
+            </p>
+            <div className="mt-7 flex flex-col gap-3 sm:flex-row">
+              <a
+                href="https://app.pulsmarket.tech"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="cta-neon group inline-flex min-h-12 items-center justify-center gap-3 rounded-xl bg-[#34E5C0] px-6 text-[14px] font-semibold text-[#0A0E1A] hover:bg-[#52EBD0]"
+              >
+                Open Puls App
+                <ArrowUpRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 motion-reduce:transform-none" aria-hidden="true" />
+              </a>
+              <a href="#mainnet" className="surface-transition inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-[#303B54] bg-[#121829] px-5 text-[14px] font-medium text-[#EAF0FF] hover:border-[#F65FA9] hover:bg-[#1B2236]">
+                <Fingerprint className="h-4 w-4 text-[#F65FA9]" aria-hidden="true" />
+                Try Proof Lab
+              </a>
+            </div>
+            <p className="mt-4 text-[12px] text-[#828FA8]">Proof Lab is open to everyone. No wallet needed.</p>
+          </div>
         </div>
       </div>
 
@@ -60,7 +79,7 @@ export function Footer() {
                 Puls
               </span>
               <span className="text-[#828FA8]">·</span>
-              <span className="text-[#9AA6C0]">Built on Arc + Walrus</span>
+              <span className="text-[#9AA6C0]">Arc · Walrus · Sui</span>
             </div>
 
             <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
@@ -70,7 +89,7 @@ export function Footer() {
                   href={link.href}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="surface-transition hover:text-[#EAF0FF]"
+                  className="surface-transition inline-flex min-h-11 items-center hover:text-[#EAF0FF]"
                 >
                   {link.label}
                 </a>
@@ -79,18 +98,18 @@ export function Footer() {
           </div>
 
           <div className="flex flex-col items-center justify-between gap-3 border-t border-[#222B40]/60 pt-5 text-[13px] text-[#828FA8] sm:flex-row">
-            <p>
+            <p className="max-w-[75ch] leading-6">
               Arc is a trademark of Circle Internet Group, Inc. and/or its
-              affiliates. Testnet product; tokens have no monetary value.
+              affiliates. Trading involves risk. Review each market before trading.
             </p>
-            <div className="flex items-center gap-5">
+            <div className="flex shrink-0 items-center gap-5">
               {LEGAL_LINKS.map((link) => (
                 <a
                   key={link.label}
                   href={link.href}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="surface-transition hover:text-[#9AA6C0]"
+                  className="surface-transition inline-flex min-h-11 items-center hover:text-[#9AA6C0]"
                 >
                   {link.label}
                 </a>

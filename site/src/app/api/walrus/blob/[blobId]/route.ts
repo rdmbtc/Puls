@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 
 const BLOB_ID_REGEX = /^[a-zA-Z0-9_-]{8,128}$/;
-const PULS_API_BLOB_BASE = "https://puls-api.mercenta.xyz/api/walrus/blob";
 const WALRUS_AGGREGATOR_BASES = {
   mainnet: "https://aggregator.walrus-mainnet.walrus.space/v1/blobs",
   testnet: "https://aggregator.walrus-testnet.walrus.space/v1/blobs",
@@ -89,33 +88,9 @@ export async function GET(
     return NextResponse.json({ error: "Invalid Walrus network" }, { status: 400, headers: CORS_HEADERS });
   }
 
-  // The backend can serve mixed history. Explicit network requests go straight
-  // to that network instead of silently reading a different chain.
-  if (network === null) {
-  try {
-    const primary = await fetchUpstreamBlob(
-      `${PULS_API_BLOB_BASE}/${encodedId}`,
-      6000
-    );
-    if (primary.ok && primary.body) {
-      return new NextResponse(primary.body, {
-        status: 200,
-        headers: {
-          ...CORS_HEADERS,
-          "Content-Type": primary.contentType,
-          "Content-Length": String(primary.body.byteLength),
-          "Cache-Control": "public, max-age=31536000, immutable",
-          "X-Walrus-Blob-Id": blobId,
-          "X-Walrus-Upstream": "puls-api",
-        },
-      });
-    }
-  } catch {
-    // Fall through to both aggregators for records without network metadata.
-  }
-  }
-
-  const networks = network ? [network] as const : ["mainnet", "testnet"] as const;
+  // Current requests default to Mainnet. Historical blobs require an explicit
+  // network; a missing Mainnet receipt must never fall through to Testnet.
+  const networks = [network ?? "mainnet"] as const;
   let lastStatus = 502;
   for (const selectedNetwork of networks) {
   try {

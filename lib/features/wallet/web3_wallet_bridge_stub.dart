@@ -4,10 +4,15 @@ bool hasBrowserWallet() {
   return false;
 }
 
-Future<WalletConnectResult> connectBrowserWallet() async {
+Future<WalletConnectResult> connectBrowserWallet(
+    {int chainId = 5042002}) async {
   return WalletConnectResult(
       error: 'External browser wallets are not supported on this platform.');
 }
+
+Future<BrowserWalletSnapshot> getBrowserWalletSnapshot(int chainId) async =>
+    const BrowserWalletSnapshot(
+        error: 'Open PULS in a browser with a wallet extension.');
 
 void disconnectBrowserWallet() {}
 

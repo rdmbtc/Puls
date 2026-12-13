@@ -13,8 +13,20 @@ class WalletConnectResult {
 bool hasBrowserWallet() => impl.hasBrowserWallet();
 
 /// Connect to browser wallet. Returns address on success, error on failure.
-Future<WalletConnectResult> connectBrowserWallet() =>
-    impl.connectBrowserWallet();
+Future<WalletConnectResult> connectBrowserWallet({int chainId = 5042002}) =>
+    impl.connectBrowserWallet(chainId: chainId);
+
+/// Read the authorised account and USDC balance on the requested Arc chain.
+/// Reading never opens a wallet prompt or silently changes chains.
+Future<BrowserWalletSnapshot> getBrowserWalletSnapshot(int chainId) =>
+    impl.getBrowserWalletSnapshot(chainId);
+
+class BrowserWalletSnapshot {
+  const BrowserWalletSnapshot(
+      {this.address, this.chainId, this.microUsdc, this.error});
+  final String? address, microUsdc, error;
+  final int? chainId;
+}
 
 /// Disconnect browser wallet.
 void disconnectBrowserWallet() => impl.disconnectBrowserWallet();

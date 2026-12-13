@@ -21,7 +21,9 @@ import '../../core/widgets/walrus_proof_badge.dart';
 /// Walrus blob, Sui Morse publication entry, Arc `PulsWalrusRegistry` anchor tx,
 /// and run live client-side SHA-256 verification (`Walrus == Arc`).
 class WalrusProofsFeed extends StatefulWidget {
-  const WalrusProofsFeed({super.key});
+  const WalrusProofsFeed({super.key, this.loadProofs});
+
+  final Future<Map<String, dynamic>> Function()? loadProofs;
 
   @override
   State<WalrusProofsFeed> createState() => _WalrusProofsFeedState();
@@ -32,6 +34,10 @@ class _WalrusProofsFeedState extends State<WalrusProofsFeed> {
   int _totalProofs = 0;
   String? _registryAddress;
   String? _explorerUrl;
+  int? _arcChainId;
+  String? _storageNetwork = 'mainnet';
+  bool _loadFailed = false;
+  bool _fetching = false;
   bool _loading = true;
   Timer? _refresh;
 
@@ -53,7 +59,11 @@ class _WalrusProofsFeedState extends State<WalrusProofsFeed> {
   }
 
   Future<void> _load() async {
-    final data = await WalrusProofService.fetchRecentProofs();
+    if (_fetching) return;
+    _fetching = true;
+    final data =
+        await (widget.loadProofs ?? WalrusProofService.fetchRecentProofs)();
+    _fetching = false;
     if (!mounted) return;
     final list = (data['proofs'] as List<WalrusProofRecord>?) ?? const [];
     setState(() {
@@ -62,7 +72,9 @@ class _WalrusProofsFeedState extends State<WalrusProofsFeed> {
         _totalProofs = (data['totalProofs'] as int?) ?? list.length;
         _registryAddress = data['registryAddress'] as String?;
         _explorerUrl = data['explorerUrl'] as String?;
+        _arcChainId = data['arcChainId'] as int?;
       }
+      _loadFailed = data.isEmpty;
       _loading = false;
     });
   }
@@ -77,6 +89,11 @@ class _WalrusProofsFeedState extends State<WalrusProofsFeed> {
   @override
   Widget build(BuildContext context) {
     final t = context.puls;
+    final visibleProofs = _proofs
+        .where((p) =>
+            _storageNetwork == null || p.storageNetwork == _storageNetwork)
+        .toList()
+      ..sort((a, b) => (b.timestamp ?? 0).compareTo(a.timestamp ?? 0));
     if (_loading) {
       return const PulsLoader();
     }
@@ -84,6 +101,7 @@ class _WalrusProofsFeedState extends State<WalrusProofsFeed> {
       color: t.brand,
       onRefresh: _load,
       child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(20),
         children: [
           _summaryCard(t),
@@ -94,20 +112,52 @@ class _WalrusProofsFeedState extends State<WalrusProofsFeed> {
           ] else
             const SizedBox(height: 6),
           Text(
-            'Anchored Walrus proofs',
+            'Walrus + Morse proofs',
             style: TextStyle(
                 color: t.text, fontWeight: FontWeight.w900, fontSize: 17),
           ),
           const SizedBox(height: 4),
           Text(
-            'New receipts use Sui Mainnet + Walrus Mainnet; historical records retain their original networks. Agent trades and SHA-256 anchors use Arc Testnet (5042002).',
+            'Inspect live Walrus blobs and Morse publication entries. Storage networks and Arc anchors are shown separately for every receipt.',
             style: TextStyle(color: t.textMuted, fontSize: 13),
           ),
           const SizedBox(height: 14),
-          if (_proofs.isEmpty)
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final option in const [
+                ('mainnet', 'Mainnet'),
+                ('testnet', 'Testnet history'),
+                (null, 'All'),
+              ])
+                ChoiceChip(
+                  label: Text(option.$2),
+                  selected: _storageNetwork == option.$1,
+                  selectedColor: t.brandSubtle,
+                  backgroundColor: t.surface,
+                  labelStyle: TextStyle(
+                    color: _storageNetwork == option.$1 ? t.brand : t.textMuted,
+                    fontWeight: FontWeight.w700,
+                  ),
+                  onSelected: (_) =>
+                      setState(() => _storageNetwork = option.$1),
+                ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          if (_loadFailed) ...[
+            Text(
+              _proofs.isEmpty
+                  ? 'Proofs could not be loaded. Pull down to retry.'
+                  : 'Refresh failed. Showing the last received proofs.',
+              style: TextStyle(color: t.textMuted, fontSize: 12),
+            ),
+            const SizedBox(height: 10),
+          ],
+          if (visibleProofs.isEmpty)
             _emptyCard(t)
           else
-            ..._proofs.map((p) => _proofCard(t, p)),
+            ...visibleProofs.map((p) => _proofCard(t, p)),
           const SizedBox(height: 8),
           _howItWorks(t),
         ],
@@ -145,7 +195,7 @@ class _WalrusProofsFeedState extends State<WalrusProofsFeed> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const AnimatedGradientText(
-                      'Walrus Storage Proofs',
+                      'Walrus + Morse Proofs',
                       textAlign: TextAlign.left,
                       style: TextStyle(
                         fontWeight: FontWeight.w900,
@@ -165,26 +215,26 @@ class _WalrusProofsFeedState extends State<WalrusProofsFeed> {
           ),
           const SizedBox(height: 12),
           Text(
-            'Sui + Walrus · mainnet',
+            '${_proofs.where((p) => p.storageNetwork == 'mainnet').length} recent Walrus Mainnet receipts',
             key: const ValueKey('proof-storage-network'),
             style: TextStyle(
                 color: t.yes, fontSize: 12, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 4),
           Text(
-            'Arc anchors · testnet',
+            'Morse entries on Sui · Arc anchors tracked separately',
             key: const ValueKey('proof-anchor-network'),
             style: TextStyle(color: t.textMuted, fontSize: 12),
           ),
           const SizedBox(height: 4),
           Text(
-            'History includes testnet records. Each record shows its storage network.',
+            'Mainnet storage is independent of the selected Arc trading network.',
             style: TextStyle(color: t.textMuted, fontSize: 12),
           ),
           const SizedBox(height: 18),
           Row(
             children: [
-              _stat(t, '$_totalProofs', 'anchored on Arc'),
+              _stat(t, '$_totalProofs', 'total receipts'),
               _statDivider(t),
               _stat(t, '${_proofs.length}', 'recent blobs'),
               _statDivider(t),
@@ -229,10 +279,17 @@ class _WalrusProofsFeedState extends State<WalrusProofsFeed> {
     final short = addr.length > 12
         ? '${addr.substring(0, 6)}…${addr.substring(addr.length - 4)}'
         : addr;
-    final url = _explorerUrl ?? 'https://testnet.arcscan.app/address/$addr';
+    final url = _explorerUrl;
+    final network = switch (_arcChainId) {
+      5042 => 'Arc Mainnet',
+      5042002 => 'Arc Testnet',
+      _ => 'Arc',
+    };
     return InkWell(
-      onTap: () =>
-          launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication),
+      onTap: url == null
+          ? null
+          : () =>
+              launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication),
       borderRadius: BorderRadius.circular(16),
       child: Container(
         padding: const EdgeInsets.all(15),
@@ -263,7 +320,7 @@ class _WalrusProofsFeedState extends State<WalrusProofsFeed> {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    'Arc Testnet contract $short · Inspect every anchored hash',
+                    '$network contract $short · Inspect recorded anchors',
                     style: TextStyle(color: t.textMuted, fontSize: 11.5),
                   ),
                 ],
@@ -274,7 +331,8 @@ class _WalrusProofsFeedState extends State<WalrusProofsFeed> {
               tooltip: 'Copy contract address',
               onPressed: () => _copy(addr, 'Registry address'),
             ),
-            Icon(Icons.open_in_new_rounded, size: 16, color: t.brand),
+            if (url != null)
+              Icon(Icons.open_in_new_rounded, size: 16, color: t.brand),
           ],
         ),
       ),
@@ -287,11 +345,13 @@ class _WalrusProofsFeedState extends State<WalrusProofsFeed> {
         (agentRaw.isNotEmpty
             ? agentRaw
             : (p.proofType == 2 ? 'Market Resolution' : 'Autonomous AI Agent'));
-    final marketLabel = p.marketId.isEmpty
-        ? 'Arc Market'
-        : (RegExp(r'^\d+$').hasMatch(p.marketId)
-            ? 'Market #${p.marketId}'
-            : p.marketId.replaceAll('-', ' '));
+    final marketLabel = p.question?.trim().isNotEmpty == true
+        ? p.question!
+        : p.marketId.isEmpty
+            ? 'Arc Market'
+            : (RegExp(r'^\d+$').hasMatch(p.marketId)
+                ? 'Market #${p.marketId}'
+                : p.marketId.replaceAll('-', ' '));
     final when = (p.timestamp != null && p.timestamp! > 0)
         ? timeAgoShort(
             DateTime.fromMillisecondsSinceEpoch(p.timestamp! * 1000,
@@ -343,7 +403,11 @@ class _WalrusProofsFeedState extends State<WalrusProofsFeed> {
                             borderRadius: BorderRadius.circular(5),
                           ),
                           child: Text(
-                            p.proofType == 2 ? 'RESOLUTION' : 'AI TRADE',
+                            p.proofType == 2
+                                ? 'RESOLUTION'
+                                : sideUpper == 'SEALED'
+                                    ? 'SEALED SIGNAL'
+                                    : 'AI TRADE',
                             style: TextStyle(
                               color: t.brand,
                               fontSize: 9,
@@ -407,6 +471,14 @@ class _WalrusProofsFeedState extends State<WalrusProofsFeed> {
             style: TextStyle(color: t.textMuted, fontSize: 11.5),
           ),
           const SizedBox(height: 6),
+          Text(
+            p.hasArcAnchor
+                ? 'Arc anchor recorded'
+                : 'Published on Walrus · Arc anchor pending',
+            style: TextStyle(
+                color: p.hasArcAnchor ? t.yes : t.textMuted, fontSize: 11.5),
+          ),
+          const SizedBox(height: 6),
           WalrusProofBadge(proof: p, compact: true),
         ],
       ),
@@ -426,13 +498,17 @@ class _WalrusProofsFeedState extends State<WalrusProofsFeed> {
           Icon(Icons.verified_user_outlined, size: 32, color: t.textMuted),
           const SizedBox(height: 10),
           Text(
-            'No anchored Walrus proofs yet',
+            _storageNetwork == 'testnet'
+                ? 'No Testnet proofs in the recent feed'
+                : _storageNetwork == 'mainnet'
+                    ? 'No Mainnet proofs in the recent feed'
+                    : 'No Walrus proofs yet',
             style: TextStyle(
                 color: t.text, fontWeight: FontWeight.w800, fontSize: 14),
           ),
           const SizedBox(height: 4),
           Text(
-            'Trigger an autonomous AI agent trade or pull down to refresh once new proofs seal on Walrus & Arc.',
+            'Pull down to refresh, or select All to inspect receipts from other storage networks.',
             textAlign: TextAlign.center,
             style: TextStyle(color: t.textMuted, fontSize: 12),
           ),
@@ -461,7 +537,7 @@ class _WalrusProofsFeedState extends State<WalrusProofsFeed> {
           Text(
             '1. Each AI trade receipt or sealed thesis JSON is uploaded to Walrus decentralized storage.\n'
             '2. The blob is indexed in Sui via Morse, producing an immutable entry ID.\n'
-            '3. Its SHA-256 digest is anchored on Arc Testnet inside PulsWalrusRegistry.\n'
+            '3. When an Arc anchor transaction is recorded, its network and transaction link appear on the receipt.\n'
             '4. Tap "Verify SHA-256" to compare the blob with the recorded hash in your browser. Hash match alone does not confirm an Arc transaction.',
             style: TextStyle(color: t.textMuted, fontSize: 12, height: 1.45),
           ),

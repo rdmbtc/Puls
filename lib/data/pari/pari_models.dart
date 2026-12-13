@@ -1,4 +1,5 @@
 import 'pari_config.dart';
+import '../../core/utils/market_image.dart';
 
 String pariMarketId(Object? value) {
   final text = value?.toString() ?? '';
@@ -138,6 +139,8 @@ class PariMarket {
   PariMarket.fromJson(Map<String, dynamic> json)
       : id = pariMarketId(json['id']),
         question = json['question'] as String,
+        imageUrl = marketImageUrl(json),
+        category = json['category'] is String ? json['category'] as String : '',
         deadlineUnix = _integer(json['deadline'], 'deadline'),
         resolved = _boolean(json['resolved'], 'resolved'),
         outcome = json['resolved'] == false && json['outcome'] == null
@@ -158,6 +161,8 @@ class PariMarket {
 
   final String id,
       question,
+      imageUrl,
+      category,
       poolYes,
       poolNo,
       poolTotal,

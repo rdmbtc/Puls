@@ -13,6 +13,7 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 import '../../app/puls_app.dart';
 import '../../app/puls_app_state.dart';
 import '../../core/config.dart' show backendUrl;
+import '../../core/network/arc_network.dart';
 import '../../core/utils/analytics.dart';
 import '../../core/widgets/puls_page_route.dart';
 import '../../core/theme/app_theme.dart';
@@ -61,8 +62,13 @@ class FeedScreen extends StatelessWidget {
   const FeedScreen({this.isDemoMode = false, super.key});
   final bool isDemoMode;
   @override
-  Widget build(BuildContext context) =>
-      LegacyFeedScreen(isDemoMode: isDemoMode);
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: ArcNetworkController.instance,
+        builder: (context, _) =>
+            !isDemoMode && !ArcNetworkController.instance.isTestnet
+                ? const PariMarketsScreen(key: ValueKey('mainnet-markets'))
+                : LegacyFeedScreen(isDemoMode: isDemoMode),
+      );
 }
 
 class LegacyFeedScreen extends StatelessWidget {
@@ -335,28 +341,33 @@ class _FeedHeader extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 10),
-          Expanded(child: Column(
+          Expanded(
+              child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text('Puls ',
-                      style: TextStyle(
-                        fontFamily: PulsColors.fontDisplay,
-                        color: t.text,
-                        fontSize: 19,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -0.3,
-                      )),
-                  const Flexible(child: AnimatedGradientText('Markets',
-                      style: TextStyle(
-                        fontFamily: PulsColors.fontDisplay,
-                        fontSize: 19,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -0.3,
-                      ))),
-                ],
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text('Puls ',
+                        style: TextStyle(
+                          fontFamily: PulsColors.fontDisplay,
+                          color: t.text,
+                          fontSize: 19,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.3,
+                        )),
+                    const AnimatedGradientText('Markets',
+                        style: TextStyle(
+                          fontFamily: PulsColors.fontDisplay,
+                          fontSize: 19,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.3,
+                        )),
+                  ],
+                ),
               ),
               Text('Swipe to choose your side',
                   maxLines: 1,
@@ -471,36 +482,37 @@ class _FeedHeader extends StatelessWidget {
                   color: t.textSubtle, size: 17),
             ),
           ),
-          Semantics(
-            label: 'Markets live',
-            child: Container(
-              padding: const EdgeInsets.fromLTRB(6, 5, 8, 5),
-              margin: const EdgeInsets.only(right: 6),
-              decoration: BoxDecoration(
-                color: t.yesBg,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  PulseDot(
-                      size: 6,
-                      color: t.yes,
-                      period: const Duration(milliseconds: 1400)),
-                  const SizedBox(width: 3),
-                  Text(
-                    'LIVE',
-                    style: TextStyle(
-                      color: t.yes,
-                      fontSize: 9,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.8,
+          if (!compact)
+            Semantics(
+              label: 'Markets live',
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(6, 5, 8, 5),
+                margin: const EdgeInsets.only(right: 6),
+                decoration: BoxDecoration(
+                  color: t.yesBg,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    PulseDot(
+                        size: 6,
+                        color: t.yes,
+                        period: const Duration(milliseconds: 1400)),
+                    const SizedBox(width: 3),
+                    Text(
+                      'LIVE',
+                      style: TextStyle(
+                        color: t.yes,
+                        fontSize: 9,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.8,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
-          ),
           if (!compact)
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -1282,134 +1294,134 @@ class _WebFeedBodyState extends State<_WebFeedBody> {
                 ),
               ),
 
-        // Center Column: Endless scroll feed
-        Expanded(
-          flex: 6,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 600),
-                    child: const RepaintBoundary(
-                      child: Padding(
-                        // A touch more top breathing-room so the teaser
-                        // doesn't butt directly against the ticker strip.
-                        padding: EdgeInsets.fromLTRB(0, 8, 0, 12),
-                        child: _AlphaFeedTeaser(),
+            // Center Column: Endless scroll feed
+            Expanded(
+              flex: 6,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 600),
+                        child: const RepaintBoundary(
+                          child: Padding(
+                            // A touch more top breathing-room so the teaser
+                            // doesn't butt directly against the ticker strip.
+                            padding: EdgeInsets.fromLTRB(0, 8, 0, 12),
+                            child: _AlphaFeedTeaser(),
+                          ),
+                        ),
                       ),
                     ),
-                  ),
-                ),
-                Expanded(
-                  child: FeedStream(
-                    appState: appState,
-                    allMarkets: filteredMarkets,
-                    // The left sidebar already owns categories on desktop —
-                    // repeating them as pills would be two controls for one job.
-                    categories: const [],
-                    padding: const EdgeInsets.fromLTRB(0, 8, 0, 40),
-                    maxWidth: 600,
-                    onOpenDetails: _openDetails,
-                    onFastBuy: _fastBuy,
-                    onTradePreview: (ctx, market, side) =>
-                        showTradePreviewSheet(
-                      context: ctx,
-                      market: market,
-                      side: side,
+                    Expanded(
+                      child: FeedStream(
+                        appState: appState,
+                        allMarkets: filteredMarkets,
+                        // The left sidebar already owns categories on desktop —
+                        // repeating them as pills would be two controls for one job.
+                        categories: const [],
+                        padding: const EdgeInsets.fromLTRB(0, 8, 0, 40),
+                        maxWidth: 600,
+                        onOpenDetails: _openDetails,
+                        onFastBuy: _fastBuy,
+                        onTradePreview: (ctx, market, side) =>
+                            showTradePreviewSheet(
+                          context: ctx,
+                          market: market,
+                          side: side,
+                        ),
+                      ),
                     ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-
-        // Right Column: Recent Betting Activity
-        if (showRightRail)
-          SizedBox(
-            width: 320,
-            child: Padding(
-              padding: const EdgeInsets.only(left: 10, right: 20),
-              child: Card(
-                color: t.surface,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  side: BorderSide(color: t.border),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          PulseDot(
-                              size: 6,
-                              color: _isWebSocketConnected
-                                  ? t.yes
-                                  : PulsColors.amber),
-                          const SizedBox(width: 4),
-                          Text(
-                            _isWebSocketConnected
-                                ? 'STREAMING LIVE'
-                                : 'LIVE FEED',
-                            style: TextStyle(
-                              color: t.textMuted,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 1.0,
-                            ),
-                          ),
-                          const Spacer(),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 7, vertical: 3),
-                            decoration: BoxDecoration(
-                              color: t.bg,
-                              borderRadius: BorderRadius.circular(100),
-                              border: Border.all(color: t.border),
-                            ),
-                            child: Text('${_activities.length}',
-                                style: TextStyle(
-                                    color: t.textMuted,
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.w800)),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-                      Expanded(
-                        child: _isLoadingActivities
-                            ? const _ActivitySkeleton()
-                            : AnimatedList(
-                                key: _listKey,
-                                initialItemCount: _activities.length,
-                                itemBuilder: (context, index, animation) {
-                                  if (index >= _activities.length) {
-                                    return const SizedBox.shrink();
-                                  }
-                                  final act = _activities[index];
-                                  final sideColor = act.isClaim
-                                      ? t.brand
-                                      : (act.isYes ? t.yes : t.no);
-                                  final sideText = act.sideLabel;
-                                  final isLast =
-                                      index == _activities.length - 1;
-                                  return _buildActivityItem(
-                                      act, sideColor, sideText, animation,
-                                      showDivider: !isLast);
-                                },
-                              ),
-                      ),
-                    ],
-                  ),
+                  ],
                 ),
               ),
             ),
-          ),
+
+            // Right Column: Recent Betting Activity
+            if (showRightRail)
+              SizedBox(
+                width: 320,
+                child: Padding(
+                  padding: const EdgeInsets.only(left: 10, right: 20),
+                  child: Card(
+                    color: t.surface,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      side: BorderSide(color: t.border),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              PulseDot(
+                                  size: 6,
+                                  color: _isWebSocketConnected
+                                      ? t.yes
+                                      : PulsColors.amber),
+                              const SizedBox(width: 4),
+                              Text(
+                                _isWebSocketConnected
+                                    ? 'STREAMING LIVE'
+                                    : 'LIVE FEED',
+                                style: TextStyle(
+                                  color: t.textMuted,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 1.0,
+                                ),
+                              ),
+                              const Spacer(),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 7, vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: t.bg,
+                                  borderRadius: BorderRadius.circular(100),
+                                  border: Border.all(color: t.border),
+                                ),
+                                child: Text('${_activities.length}',
+                                    style: TextStyle(
+                                        color: t.textMuted,
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w800)),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 16),
+                          Expanded(
+                            child: _isLoadingActivities
+                                ? const _ActivitySkeleton()
+                                : AnimatedList(
+                                    key: _listKey,
+                                    initialItemCount: _activities.length,
+                                    itemBuilder: (context, index, animation) {
+                                      if (index >= _activities.length) {
+                                        return const SizedBox.shrink();
+                                      }
+                                      final act = _activities[index];
+                                      final sideColor = act.isClaim
+                                          ? t.brand
+                                          : (act.isYes ? t.yes : t.no);
+                                      final sideText = act.sideLabel;
+                                      final isLast =
+                                          index == _activities.length - 1;
+                                      return _buildActivityItem(
+                                          act, sideColor, sideText, animation,
+                                          showDivider: !isLast);
+                                    },
+                                  ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
           ],
         );
       },

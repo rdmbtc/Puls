@@ -38,6 +38,7 @@ yarn-error.log*
 
 # typescript
 *.tsbuildinfo
+.taste-skill/
 next-env.d.ts
 
 .vercel

@@ -92,11 +92,42 @@
     0 12px 28px rgba(10, 14, 26, 0.55);
 }
 
+.cta-neon:active:not(:disabled) {
+  transform: translateY(1px);
+  box-shadow: 0 2px 8px rgba(10, 14, 26, 0.4);
+}
+
+.cta-neon:disabled {
+  transform: none;
+  box-shadow: none;
+}
+
 .surface-transition {
   transition:
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
     background-color 200ms cubic-bezier(0.22, 1, 0.36, 1),
     border-color 200ms cubic-bezier(0.22, 1, 0.36, 1),
     color 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+button.surface-transition:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.skip-link {
+  position: fixed;
+  z-index: 100;
+  top: 8px;
+  left: 16px;
+  padding: 12px 20px;
+  border-radius: 8px;
+  color: #08231c;
+  background: #34e5c0;
+  transform: translateY(-160%);
+}
+
+.skip-link:focus {
+  transform: translateY(0);
 }
 
 @keyframes heroLineReveal {

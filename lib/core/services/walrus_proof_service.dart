@@ -22,6 +22,8 @@ class WalrusProofRecord {
     this.suiNetwork,
     this.suiExplorerUrl,
     this.walrusNetwork,
+    this.arcChainId,
+    this.question,
     this.timestamp,
   });
 
@@ -40,7 +42,17 @@ class WalrusProofRecord {
   final String? suiNetwork;
   final String? suiExplorerUrl;
   final String? walrusNetwork;
+  final int? arcChainId;
+  final String? question;
   final int? timestamp;
+
+  bool get hasArcAnchor => anchorTxHash?.trim().isNotEmpty == true;
+
+  String get arcNetworkLabel => switch (arcChainId) {
+        5042 => 'Arc Mainnet',
+        5042002 => 'Arc Testnet',
+        _ => 'Arc · network unspecified',
+      };
 
   String get proofTypeLabel =>
       proofType == 2 ? 'MARKET_RESOLUTION' : 'AI_TRADE_RECEIPT';
@@ -48,7 +60,12 @@ class WalrusProofRecord {
   String? get arcscanTxUrl {
     final tx = anchorTxHash ?? betTxHash;
     if (tx == null || tx.isEmpty) return null;
-    return 'https://testnet.arcscan.app/tx/$tx';
+    final base = switch (arcChainId) {
+      5042 => 'https://arcscan.app',
+      5042002 => 'https://testnet.arcscan.app',
+      _ => null,
+    };
+    return base == null ? null : '$base/tx/$tx';
   }
 
   String? get suiscanTxUrl {
@@ -110,17 +127,46 @@ class WalrusProofRecord {
       };
 
   String get networkLabel =>
-      'Arc Testnet · $suiNetworkLabel + $walrusNetworkLabel';
+      '${hasArcAnchor ? arcNetworkLabel : "Arc anchor pending"} · $suiNetworkLabel + $walrusNetworkLabel';
 
   String get walrusAggregatorUrl {
     final view = walrusViewUrl;
     if (view != null && view.isNotEmpty) return view;
-    final network = storageNetwork ?? 'testnet';
+    final network = storageNetwork;
+    if (network == null) {
+      return '/api/walrus/blob/${Uri.encodeComponent(walrusBlobId)}';
+    }
     return 'https://aggregator.walrus-$network.walrus.space/v1/blobs/$walrusBlobId';
   }
 
+  WalrusProofRecord _withSuiNetwork(String network) => WalrusProofRecord(
+        marketId: marketId,
+        sha256Hash: sha256Hash,
+        morseEntryId: morseEntryId,
+        walrusBlobId: walrusBlobId,
+        proofType: proofType,
+        anchorTxHash: anchorTxHash,
+        betTxHash: betTxHash,
+        suiTxDigest: suiTxDigest,
+        agentId: agentId,
+        side: side,
+        amountUsdc: amountUsdc,
+        walrusViewUrl: walrusViewUrl,
+        suiNetwork: network,
+        suiExplorerUrl: suiExplorerUrl,
+        walrusNetwork: walrusNetwork,
+        arcChainId: arcChainId,
+        question: question,
+        timestamp: timestamp,
+      );
+
   factory WalrusProofRecord.fromJson(Map<String, dynamic> json,
-      {String marketId = ''}) {
+      {String marketId = '', int? defaultArcChainId}) {
+    final chainValue = json['arcChainId'] ??
+        json['arc_chain_id'] ??
+        json['chainId'] ??
+        json['chain_id'];
+    final network = _network(json['arcNetwork'] ?? json['arc_network']);
     return WalrusProofRecord(
       marketId: (json['marketId'] ?? json['market_id'] ?? marketId).toString(),
       sha256Hash: (json['sha256Hash'] ?? json['sha256_hash'] ?? '').toString(),
@@ -147,6 +193,14 @@ class WalrusProofRecord {
       suiExplorerUrl:
           (json['suiscanTxUrl'] ?? json['suiExplorerUrl'])?.toString(),
       walrusNetwork: _network(json['walrusNetwork'] ?? json['walrus_network']),
+      arcChainId: chainValue != null
+          ? int.tryParse(chainValue.toString())
+          : switch (network) {
+              'mainnet' => 5042,
+              'testnet' => 5042002,
+              _ => defaultArcChainId,
+            },
+      question: json['question']?.toString(),
       timestamp: int.tryParse((json['timestamp'] ?? '').toString()),
     );
   }
@@ -184,6 +238,79 @@ class WalrusVerifyResult {
 class WalrusProofService {
   static final Map<String, List<WalrusProofRecord>> _cache = {};
   static final Map<String, Future<List<WalrusProofRecord>>> _inflight = {};
+  static final Map<String, String> _suiNetworks = {};
+
+  /// Older API rows omit Sui metadata. Establish the publication chain from
+  /// the recorded transaction on Sui itself, never from a Walrus URL.
+  static Future<List<WalrusProofRecord>> _resolveSuiNetworks(
+    List<WalrusProofRecord> proofs,
+    http.Client client,
+  ) async {
+    final digests = proofs
+        .where((p) => p.suiscanTxUrl == null && p.suiNetwork == null)
+        .map((p) => p.suiTxDigest)
+        .whereType<String>()
+        .where((d) => RegExp(r'^[1-9A-HJ-NP-Za-km-z]{32,60}$').hasMatch(d))
+        .where((d) => !_suiNetworks.containsKey(d))
+        .toSet()
+        .take(40)
+        .toList();
+    if (digests.isNotEmpty) {
+      final query =
+          '{ ${List.generate(digests.length, (i) => 't$i: transaction(digest: "${digests[i]}") { digest }').join(' ')} }';
+      final results =
+          await Future.wait(['mainnet', 'testnet'].map((network) async {
+        try {
+          final response = await client
+              .post(
+                Uri.parse('https://graphql.$network.sui.io/graphql'),
+                headers: {'Content-Type': 'application/json'},
+                body: jsonEncode({'query': query}),
+              )
+              .timeout(const Duration(seconds: 4));
+          if (response.statusCode != 200) return <String, String>{};
+          final body = jsonDecode(response.body);
+          final data = body is Map ? body['data'] : null;
+          if (data is! Map) return <String, String>{};
+          return <String, String>{
+            for (var i = 0; i < digests.length; i++)
+              if (data['t$i'] is Map && data['t$i']['digest'] == digests[i])
+                digests[i]: network,
+          };
+        } catch (_) {
+          return <String, String>{};
+        }
+      }));
+      // A conflicting answer is left unspecified instead of guessing a chain.
+      for (final digest in digests) {
+        final networks =
+            results.map((r) => r[digest]).whereType<String>().toSet();
+        if (networks.length == 1) _suiNetworks[digest] = networks.single;
+      }
+    }
+    return proofs.map((proof) {
+      final network = _suiNetworks[proof.suiTxDigest];
+      return proof.suiNetwork == null &&
+              proof.suiscanTxUrl == null &&
+              network != null
+          ? proof._withSuiNetwork(network)
+          : proof;
+    }).toList();
+  }
+
+  /// A registry URL identifies the Arc chain independently of Walrus storage.
+  static int? _registryChainId(Map body) {
+    final explicit =
+        int.tryParse((body['arcChainId'] ?? body['chainId'] ?? '').toString());
+    if (explicit != null) return explicit;
+    final explorer = Uri.tryParse((body['explorerUrl'] ?? '').toString());
+    if (explorer?.scheme != 'https') return null;
+    return switch (explorer?.host) {
+      'testnet.arcscan.app' => 5042002,
+      'arcscan.app' => 5042,
+      _ => null,
+    };
+  }
 
   /// Fetch anchored Walrus proofs for a market from `/api/proofs/:marketId`.
   static Future<List<WalrusProofRecord>> fetchMarketProofs(
@@ -209,6 +336,8 @@ class WalrusProofService {
             .map((m) => WalrusProofRecord.fromJson(
                   Map<String, dynamic>.from(m),
                   marketId: marketId,
+                  defaultArcChainId:
+                      body is Map ? _registryChainId(body) : null,
                 ))
             .where((p) => p.walrusBlobId.isNotEmpty)
             .toList();
@@ -226,28 +355,38 @@ class WalrusProofService {
   }
 
   /// Fetch recent anchored Walrus proofs across all markets from `/api/proofs/recent`.
-  static Future<Map<String, dynamic>> fetchRecentProofs() async {
+  static Future<Map<String, dynamic>> fetchRecentProofs(
+      {http.Client? client}) async {
+    final requestClient = client ?? http.Client();
     try {
       final uri = Uri.parse('$backendUrl/api/proofs/recent');
-      final res = await http.get(uri).timeout(const Duration(seconds: 6));
+      final res =
+          await requestClient.get(uri).timeout(const Duration(seconds: 6));
       if (res.statusCode != 200) return const {};
       final body = jsonDecode(res.body);
       if (body is! Map) return const {};
       final rawList = (body['proofs'] as List?) ?? const [];
-      final proofs = rawList
+      final parsed = rawList
           .whereType<Map>()
-          .map((m) => WalrusProofRecord.fromJson(Map<String, dynamic>.from(m)))
+          .map((m) => WalrusProofRecord.fromJson(
+                Map<String, dynamic>.from(m),
+                defaultArcChainId: _registryChainId(body),
+              ))
           .where((p) => p.walrusBlobId.isNotEmpty)
           .toList();
+      final proofs = await _resolveSuiNetworks(parsed, requestClient);
       return {
         'totalProofs': int.tryParse((body['totalProofs'] ?? '0').toString()) ??
             proofs.length,
         'registryAddress': body['registryAddress']?.toString(),
         'explorerUrl': body['explorerUrl']?.toString(),
+        'arcChainId': _registryChainId(body),
         'proofs': proofs,
       };
     } catch (_) {
       return const {};
+    } finally {
+      if (client == null) requestClient.close();
     }
   }
 
