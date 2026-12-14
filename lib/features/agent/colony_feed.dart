@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/config.dart';
+import '../../core/services/testnet_agents.dart';
 import '../../core/services/walrus_proof_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/gradient_text.dart';
@@ -61,16 +62,18 @@ class _ColonyFeedState extends State<ColonyFeed> {
           .timeout(const Duration(seconds: 15));
       if (res.statusCode != 200) throw Exception('bad status');
       final body = jsonDecode(res.body) as Map<String, dynamic>;
-      final events = ((body['events'] as List?) ?? const [])
-          .map((e) => e as Map<String, dynamic>)
-          .toList();
       if (!mounted) return;
       setState(() {
-        _events = events;
+        _events = testnetAgentEvents(body, widget.agents);
         _loading = false;
       });
     } catch (_) {
-      if (mounted) setState(() => _loading = false);
+      if (mounted) {
+        setState(() {
+          _events = const [];
+          _loading = false;
+        });
+      }
     }
   }
 

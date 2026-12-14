@@ -78,7 +78,7 @@
     linear-gradient(0deg, #080d18b3, transparent 21%, transparent 84%, #080d1877);
 }
 
-.chapter[data-story-chapter="swarm"] {
+.chapter[data-story-chapter="pari"] {
   --focus: 59%;
 }
 
@@ -566,7 +566,7 @@
     width: min(100%, 460px);
   }
 
-  .chapter[data-story-chapter="swarm"] { --focus: 70%; }
+  .chapter[data-story-chapter="pari"] { --focus: 70%; }
   .chapter[data-story-chapter="walrus"] { --focus: 25%; }
   .chapter[data-story-chapter="build"] { --focus: 76%; }
 

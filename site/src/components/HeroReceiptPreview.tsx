@@ -2,18 +2,22 @@ import Image from "next/image";
 import { ArrowDown, Database, FileText, Fingerprint } from "lucide-react";
 import {
   cleanAgentDisplayName, getAgentAvatarSrc, getProofArcNetworkLabel,
-  getProofStorageNetwork, getProofSuiTxUrl, type ProofFeedResult,
+  getProofStorageNetwork, getProofSuiTxUrl, type ProofFeedResult, type ProofNetwork,
 } from "@/lib/puls-data";
 import { describeReceiptQuestion } from "@/lib/receipt-question";
 import styles from "./LandingHero.module.css";
 import compactStyles from "./HeroReceiptPreview.module.css";
 
-export function HeroReceiptPreview({ feed, pending = false, compact = false }: {
+export function HeroReceiptPreview({ feed, pending = false, compact = false, network = "mainnet" }: {
   feed: ProofFeedResult;
   pending?: boolean;
   compact?: boolean;
+  network?: ProofNetwork;
 }) {
   const proof = feed.proofs[0];
+  const proofLink = proof
+    ? `/?network=${network}&proof=${encodeURIComponent(proof.blobId)}#proofs`
+    : network === "testnet" ? "#proofs" : "#mainnet";
   const actor = proof ? cleanAgentDisplayName(proof.actor) || "Puls agent" : "Agent reasoning";
   const avatar = proof ? getAgentAvatarSrc(actor) : null;
   const question = describeReceiptQuestion(
@@ -38,7 +42,7 @@ export function HeroReceiptPreview({ feed, pending = false, compact = false }: {
             {proof && <p className={compactStyles.actor}>{actor}{proof.morseEntryId ? ` · Morse #${proof.morseEntryId}` : ""}</p>}
           </div>
         </div>
-        <a href={proof ? `/?proof=${encodeURIComponent(proof.blobId)}#proofs` : "#mainnet"} className={`${styles.receiptAction} ${compactStyles.action}`}>
+        <a href={proofLink} className={`${styles.receiptAction} ${compactStyles.action}`}>
           {proof ? "Inspect this receipt" : "Open Proof Lab"}
           <ArrowDown size={16} aria-hidden="true" />
         </a>
@@ -92,7 +96,7 @@ export function HeroReceiptPreview({ feed, pending = false, compact = false }: {
           )}
         </div>
       </div>
-      <a href="#mainnet" className={styles.receiptAction}>
+      <a href={proofLink} className={styles.receiptAction}>
         Open Proof Lab <span>No wallet required <ArrowDown size={17} aria-hidden="true" /></span>
       </a>
     </article>

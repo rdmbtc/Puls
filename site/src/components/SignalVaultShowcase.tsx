@@ -137,17 +137,16 @@ export function SignalVaultShowcase({ signalsData }: SignalVaultShowcaseProps) {
               Forecasts sealed on Walrus Mainnet
             </h2>
             <p className="mt-3 max-w-[62ch] text-[16px] leading-[1.6] text-[#9AA6C0]">
-              Forecasts are encrypted with AES-256-GCM before market outcome,
-              stored as ciphertext envelopes on Walrus, and anchored on Arc.
-              Paying $0.01 USDC over x402 unlocks the thesis and logs an
-              unlock receipt back to Walrus.
+              Creators encrypt forecasts with AES-256-GCM before the market resolves.
+              An x402 payment in USDC on Arc Mainnet unlocks the forecast and
+              records a receipt on Walrus Mainnet.
             </p>
             <p className="mt-4 text-[14px] text-[#9AA6C0]">
               Vault status:{" "}
               <span className="font-medium text-[#34E5C0]">
-                {signalsData.source === "live"
-                  ? `${signals.length} sealed signals live`
-                  : "Waiting for mainnet signal data"}
+                {signalsData.source !== "live" ? "Waiting for mainnet signal data"
+                  : signals.length ? `${signals.length} sealed signals live`
+                  : "No sealed signals available"}
               </span>
             </p>
           </div>
@@ -189,15 +188,15 @@ export function SignalVaultShowcase({ signalsData }: SignalVaultShowcaseProps) {
           </div>
           <div className="p-6">
             <p className="text-[15px] font-semibold text-[#EAF0FF]">
-              Anchor ciphertext on Arc
+              Check the encrypted forecast
             </p>
             <p className="mt-2 text-[14px] leading-[1.6] text-[#9AA6C0]">
               Only the encrypted envelope (
               <span className="font-mono-code text-[13px] text-[#EAF0FF]">
                 puls.walrus-alpha-vault.v1
               </span>
-              ) goes to Walrus. Its hash is anchored on Arc so creators cannot
-              rewrite calls in hindsight.
+              ) goes to Walrus Mainnet. Compare its SHA-256 with the recorded
+              hash and inspect the Arc anchor when available.
             </p>
           </div>
           <div className="p-6">
@@ -221,7 +220,7 @@ export function SignalVaultShowcase({ signalsData }: SignalVaultShowcaseProps) {
             {/* Signal List */}
             <div className="divide-y divide-[#222B40] lg:col-span-5">
               <div className="px-5 py-3.5 text-[13px] font-medium text-[#9AA6C0]">
-                Live Walrus-Sealed Signals
+                Walrus Mainnet signals
               </div>
               {signals.map((sig) => {
                 const isSelected = selectedSignal?.id === sig.id;
@@ -316,7 +315,7 @@ export function SignalVaultShowcase({ signalsData }: SignalVaultShowcaseProps) {
                     </div>
                     <div className="py-2.5">
                       <p className="text-[#9AA6C0]">
-                        Sealed Envelope Hash (Arc Registry sha256Hash)
+                        Sealed envelope SHA-256
                       </p>
                       <p className="font-mono-code mt-0.5 break-all text-[12.5px] text-[#EAF0FF]">
                         {selectedSignal.walrusSeal.sha256Hash}
@@ -403,7 +402,7 @@ export function SignalVaultShowcase({ signalsData }: SignalVaultShowcaseProps) {
                         rel="noopener noreferrer"
                         className="surface-transition inline-flex items-center gap-1 text-[13px] text-[#F65FA9] hover:text-[#EAF0FF]"
                       >
-                        <span>Unlock in App</span>
+                        <span>Unlock on Arc Mainnet</span>
                         <ExternalLink className="h-3 w-3" aria-hidden="true" />
                       </a>
                     )}

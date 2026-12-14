@@ -1,16 +1,14 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import { connection } from "next/server";
+import { LandingHero } from "@/components/LandingHero";
 import { SmoothScrollProvider } from "@/components/SmoothScrollProvider";
 import { Navbar } from "@/components/Navbar";
 import { HeroReceiptPreview } from "@/components/HeroReceiptPreview";
 import { ScrollStoryStage } from "@/components/ScrollStoryStage";
 import { MainnetProofJourney } from "@/components/MainnetProofJourney";
-import { AgentEconomySection } from "@/components/AgentEconomySection";
+import { AgentEconomySection, MainnetOverview } from "@/components/AgentEconomySection";
 import { TractionAndProofs } from "@/components/TractionAndProofs";
-import { WalrusMemoryEvalSection } from "@/components/WalrusMemoryEvalSection";
 import { MainnetAgentMemory } from "@/components/MainnetAgentMemory";
-import VegaCollectiveMemory from "@/components/VegaCollectiveMemory";
 import { fetchProductionProofFeed, loadMainnetMemoryRun } from "@/lib/mainnet-memory.server";
 import { SignalVaultShowcase } from "@/components/SignalVaultShowcase";
 import { DeveloperSection } from "@/components/DeveloperSection";
@@ -18,24 +16,19 @@ import { FaqSection } from "@/components/FaqSection";
 import { Footer } from "@/components/Footer";
 import { SiteStructuredData } from "@/components/SiteStructuredData";
 import {
-  ARCSCAN_BASE,
-  BASELINE_AGENT_PNL,
-  BASELINE_AGENT_ROSTER,
+  BASELINE_PROOF_FEED,
   EMPTY_LIVE_SIGNALS,
-  EMPTY_MEMORY_EVAL_STATS,
-  MORSE_PUBLICATION_SLUG,
   PENDING_STATS,
-  fetchAgentPnl,
   fetchAgentRoster,
   fetchLiveSignals,
-  fetchMemoryEvalStats,
+  fetchProofFeed,
   fetchPulsStats,
   formatPulsStatsUpdatedAt,
-  type ProofFeedResult,
+  type ProofNetwork,
   type PulsStats,
 } from "@/lib/puls-data";
 
-export const metadata: Metadata = {
+const mainnetMetadata: Metadata = {
   alternates: { canonical: "/" },
   robots: {
     index: true,
@@ -50,158 +43,189 @@ export const metadata: Metadata = {
   },
 };
 
-const BASELINE_PROOF_FEED: ProofFeedResult = {
-  ok: false,
-  totalProofs: 0,
-  registryAddress: "",
-  publicationSlug: MORSE_PUBLICATION_SLUG,
-  explorerUrl: ARCSCAN_BASE,
-  proofs: [],
-  source: "baseline",
-};
+type NetworkProps = { network: ProofNetwork };
+type HomeProps = { searchParams: Promise<{ network?: string | string[] }> };
 
-function HeroMetricsLine({ stats }: { stats: PulsStats }) {
+export async function generateMetadata({ searchParams }: HomeProps): Promise<Metadata> {
+  if ((await searchParams).network !== "testnet") return mainnetMetadata;
+  const title = "Puls — Agent forecasts on Arc Testnet";
+  const description = "Explore Arc Testnet agent decisions, verify proofs and compare forecasts.";
+  return {
+    title,
+    description,
+    alternates: { canonical: "/?network=testnet" },
+    openGraph: { title, description, url: "/?network=testnet" },
+    twitter: { title, description },
+  };
+}
+
+function HeroMetricsLine({ stats, network }: NetworkProps & { stats: PulsStats }) {
+  const live = stats.source === "live";
+  const mainnet = network === "mainnet";
+  const metrics: [string, number | undefined][] = mainnet
+    ? [
+        ["Pari markets", stats.mainnetPariMarketsCount],
+        ["x402 payments", stats.mainnetX402Count],
+        ["Walrus proofs", stats.mainnetWalrusProofsCount],
+      ]
+    : [["Testnet agents", stats.testnetAgentsCount]];
+  const pariStatus = (stats.mainnetPariMarketsCount ?? 0) > 0 ? "Pari markets active" : "Pari factory deployed";
   return (
     <>
       <dl>
-        <div><dt>Total trades</dt><dd>{stats.totalTrades?.toLocaleString("en-US") ?? "—"}</dd></div>
-        <div>
-          <dt>USDC volume</dt>
-          <dd>
-            {stats.totalVolumeUsdc?.toLocaleString("en-US", { style: "currency", currency: "USD" }) ?? "—"}
-          </dd>
-        </div>
-        <div><dt>x402 payments</dt><dd>{stats.nanopaymentsCount?.toLocaleString("en-US") ?? "—"}</dd></div>
+        {metrics.map(([label, count]) => (
+          <div key={label}><dt>{label}</dt><dd>{count?.toLocaleString("en-US") ?? "—"}</dd></div>
+        ))}
       </dl>
       <p>
-        {stats.source === "pending"
-          ? "Loading protocol activity…"
-          : stats.source === "baseline"
-            ? "Historical protocol snapshot"
-          : formatPulsStatsUpdatedAt(stats.updatedAt) ?? "Latest reported protocol activity"}
+        {stats.source === "pending" ? "Checking network activity…"
+          : !live ? "Network activity unavailable"
+          : mainnet ? pariStatus
+          : formatPulsStatsUpdatedAt(stats.updatedAt) ?? "Arc Testnet"}
       </p>
     </>
   );
 }
 
-async function LiveHeroMetrics() {
-  await connection();
-  const stats = await fetchPulsStats();
-  return <HeroMetricsLine stats={stats} />;
+async function activityStats() {
+  const [stats, run] = await Promise.all([fetchPulsStats(), loadMainnetMemoryRun()]);
+  if (!run) return stats;
+  return {
+    ...stats,
+    mainnetWalrusProofsCount: Math.max(stats.mainnetWalrusProofsCount ?? 0, run.proofs.length),
+  };
 }
 
-async function LiveStoryReceipt() {
-  await connection();
-  const feed = await fetchProductionProofFeed(8);
-  return <HeroReceiptPreview feed={feed} compact />;
+async function LiveHeroMetrics() {
+  return <HeroMetricsLine network="mainnet" stats={await activityStats()} />;
+}
+
+function proofFeedFor(network: ProofNetwork) {
+  return network === "testnet" ? fetchProofFeed(8, network) : fetchProductionProofFeed(8);
+}
+
+async function LiveStoryReceipt({ network }: NetworkProps) {
+  return <HeroReceiptPreview feed={await proofFeedFor(network)} compact={network === "mainnet"} network={network} />;
+}
+
+async function TestnetHero() {
+  const [stats, roster] = await Promise.all([fetchPulsStats(), fetchAgentRoster()]);
+  return (
+    <LandingHero
+      network="testnet"
+      networkStats={stats}
+      hasLiveRoster={roster.enabled && roster.source === "live" && roster.agents.length > 0}
+      receiptSlot={
+        <Suspense fallback={<HeroReceiptPreview feed={BASELINE_PROOF_FEED} pending network="testnet" />}>
+          <LiveStoryReceipt network="testnet" />
+        </Suspense>
+      }
+      metricsSlot={<HeroMetricsLine network="testnet" stats={stats} />}
+    />
+  );
 }
 
 async function LiveProofJourney() {
-  await connection();
-  const feed = await fetchProductionProofFeed(8);
-  return <MainnetProofJourney feed={feed} />;
+  return <MainnetProofJourney feed={await fetchProductionProofFeed(8)} />;
 }
 
 async function LiveAgentEconomy() {
-  await connection();
-  const [stats, roster, pnl] = await Promise.all([
-    fetchPulsStats(),
-    fetchAgentRoster(),
-    fetchAgentPnl("all"),
-  ]);
-  return <AgentEconomySection stats={stats} roster={roster} pnl={pnl} />;
+  const [stats, roster] = await Promise.all([fetchPulsStats(), fetchAgentRoster()]);
+  return <AgentEconomySection stats={stats} roster={roster} />;
 }
 
-async function LiveTractionAndProofs() {
-  await connection();
-  const [stats, proofFeed] = await Promise.all([
-    fetchPulsStats(),
-    fetchProductionProofFeed(8),
-  ]);
-  return <TractionAndProofs stats={stats} proofFeed={proofFeed} />;
+async function LiveTractionAndProofs({ network }: NetworkProps) {
+  const [stats, proofFeed] = await Promise.all([activityStats(), proofFeedFor(network)]);
+  return <TractionAndProofs network={network} stats={stats} proofFeed={proofFeed} />;
 }
 
 async function LiveSignalVault() {
-  await connection();
-  const signalsData = await fetchLiveSignals(6);
-  return <SignalVaultShowcase signalsData={signalsData} />;
+  return <SignalVaultShowcase signalsData={await fetchLiveSignals(6)} />;
 }
 
 async function LiveMemoryEval() {
-  await connection();
   const run = await loadMainnetMemoryRun();
   if (run) return <MainnetAgentMemory run={run} />;
-  const memoryStats = await fetchMemoryEvalStats();
-  return <WalrusMemoryEvalSection initialStats={memoryStats} />;
+  return (
+    <section id="memory" className="mx-auto max-w-6xl scroll-mt-20 px-6 py-12">
+      <h2 className="font-display text-2xl font-bold">Mainnet agent memory</h2>
+      <p className="mt-3 text-[#9AA6C0]">The two Mainnet receipts are currently unavailable.</p>
+    </section>
+  );
 }
 
-export default function Home() {
+async function NetworkHome({ searchParams }: HomeProps) {
+  const network = (await searchParams).network === "testnet" ? "testnet" : "mainnet";
+  const mainnet = network === "mainnet";
+
   return (
     <SmoothScrollProvider>
       <div className="min-h-screen bg-[#0A0E1A] text-[#EAF0FF]">
-        <Navbar />
-        <SiteStructuredData />
+        <Navbar network={network} />
+        {mainnet && <SiteStructuredData />}
         <main id="main-content">
-          <ScrollStoryStage
-            receiptSlot={
-              <Suspense fallback={<HeroReceiptPreview feed={BASELINE_PROOF_FEED} pending compact />}>
-                <LiveStoryReceipt />
-              </Suspense>
-            }
-            metricsSlot={
-              <Suspense
-                fallback={
-                  <HeroMetricsLine stats={PENDING_STATS} />
+          {mainnet ? (
+            <>
+              <ScrollStoryStage
+                receiptSlot={
+                  <Suspense fallback={<HeroReceiptPreview feed={BASELINE_PROOF_FEED} pending compact />}>
+                    <LiveStoryReceipt network={network} />
+                  </Suspense>
                 }
-              >
-                <LiveHeroMetrics />
+                metricsSlot={
+                  <Suspense fallback={<HeroMetricsLine network={network} stats={PENDING_STATS} />}>
+                    <LiveHeroMetrics />
+                  </Suspense>
+                }
+              />
+              <Suspense fallback={<MainnetProofJourney feed={BASELINE_PROOF_FEED} />}>
+                <LiveProofJourney />
               </Suspense>
-            }
-          />
-          <Suspense fallback={<MainnetProofJourney feed={BASELINE_PROOF_FEED} />}>
-            <LiveProofJourney />
+              <MainnetOverview />
+            </>
+          ) : (
+            <>
+              <Suspense fallback={
+                <LandingHero
+                  network="testnet"
+                  networkStats={PENDING_STATS}
+                  metricsSlot={<HeroMetricsLine network={network} stats={PENDING_STATS} />}
+                  receiptSlot={<HeroReceiptPreview feed={BASELINE_PROOF_FEED} pending network={network} />}
+                />
+              }>
+                <TestnetHero />
+              </Suspense>
+              <Suspense fallback={<AgentEconomySection stats={PENDING_STATS} />}>
+                <LiveAgentEconomy />
+              </Suspense>
+            </>
+          )}
+          <Suspense fallback={<TractionAndProofs network={network} stats={PENDING_STATS} proofFeed={BASELINE_PROOF_FEED} />}>
+            <LiveTractionAndProofs network={network} />
           </Suspense>
-          <Suspense
-            fallback={
-              <AgentEconomySection
-                stats={PENDING_STATS}
-                roster={BASELINE_AGENT_ROSTER}
-                pnl={BASELINE_AGENT_PNL}
-              />
-            }
-          >
-            <LiveAgentEconomy />
-          </Suspense>
-          <Suspense
-            fallback={
-              <TractionAndProofs
-                stats={PENDING_STATS}
-                proofFeed={BASELINE_PROOF_FEED}
-              />
-            }
-          >
-            <LiveTractionAndProofs />
-          </Suspense>
-          <Suspense
-            fallback={
-              <WalrusMemoryEvalSection
-                initialStats={EMPTY_MEMORY_EVAL_STATS}
-              />
-            }
-          >
-            <LiveMemoryEval />
-          </Suspense>
-          <VegaCollectiveMemory />
-          <Suspense
-            fallback={<SignalVaultShowcase signalsData={EMPTY_LIVE_SIGNALS} />}
-          >
-            <LiveSignalVault />
-          </Suspense>
-          <DeveloperSection />
-          <FaqSection />
+          {mainnet && (
+            <>
+              <Suspense fallback={null}>
+                <LiveMemoryEval />
+              </Suspense>
+              <Suspense fallback={<SignalVaultShowcase signalsData={EMPTY_LIVE_SIGNALS} />}>
+                <LiveSignalVault />
+              </Suspense>
+              <DeveloperSection />
+              <FaqSection />
+            </>
+          )}
         </main>
-        <Footer />
+        <Footer network={network} />
       </div>
     </SmoothScrollProvider>
+  );
+}
+
+export default function Home({ searchParams }: HomeProps) {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-[#0A0E1A]" aria-busy="true" />}>
+      <NetworkHome searchParams={searchParams} />
+    </Suspense>
   );
 }

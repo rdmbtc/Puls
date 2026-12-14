@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import '../../core/config.dart' show backendUrl;
+import '../../core/network/arc_network.dart';
 import 'pari_config.dart';
 import 'pari_models.dart';
 import 'pari_rpc_reader.dart';
@@ -19,11 +20,11 @@ class PariApiClient {
   bool _deploymentVerified = false;
 
   bool _deploymentMismatch(Map<String, dynamic> reply) {
-    final factory = reply['factory'];
-    final chain = reply['chainId'];
-    return (factory != null &&
-            factory.toString().toLowerCase() != config.trustedFactory) ||
-        (chain != null && chain.toString() != config.chainId.toString());
+    final network = config.isTestnet ? ArcNetwork.testnet : ArcNetwork.mainnet;
+    return !network.matches(reply) ||
+        ['factory', 'factoryAddress'].any((key) =>
+            reply[key] != null &&
+            reply[key].toString().toLowerCase() != config.trustedFactory);
   }
 
   Future<Map<String, dynamic>> _rpcFallback(

@@ -9,6 +9,8 @@ import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/config.dart';
+import '../../core/network/arc_network.dart';
+import '../../data/pari/pari_config.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/gradient_text.dart';
@@ -90,11 +92,17 @@ class _X402PaymentsState extends State<X402Payments> {
           .timeout(const Duration(seconds: 15));
       if (res.statusCode != 200) throw Exception('bad status');
       final body = jsonDecode(res.body) as Map<String, dynamic>;
+      if (body['network'] != 'mainnet' || body['chainId'] != 5042 ||
+          !ArcNetwork.mainnet.matches(body)) {
+        throw const FormatException('Unexpected x402 network');
+      }
       final list = <_Receipt>[];
       int a2aCount = 0;
       double a2aUsdc = 0;
       for (final raw in (body['payments'] as List? ?? const [])) {
         final p = raw as Map<String, dynamic>;
+        if (p['network'] != 'mainnet' || p['chainId'] != 5042 ||
+            !ArcNetwork.mainnet.matches(p)) continue;
         final endpoint = p['endpoint'] as String? ?? '—';
         final amt = (p['amountUsdc'] as num?)?.toDouble() ?? 0;
         if (endpoint == 'agent_to_agent') { a2aCount++; a2aUsdc += amt; }
@@ -113,14 +121,18 @@ class _X402PaymentsState extends State<X402Payments> {
               DateTime.now(),
         ));
       }
-      final totals = body['totals'] as Map<String, dynamic>? ?? const {};
       if (!mounted) return;
       setState(() {
         _receipts = list;
-        _seller = body['seller'] as String?;
-        _sellerUrl = body['sellerExplorerUrl'] as String?;
-        _totalUsdc = (totals['usdc'] as num?)?.toDouble() ?? 0;
-        _count = (totals['count'] as num?)?.toInt() ?? list.length;
+        final seller = body['seller'] as String?;
+        final explorer = 'https://explorer.arc.io/address/$seller';
+        _seller = seller != null && PariConfig.isEvmAddress(seller) &&
+                body['sellerExplorerUrl'] == explorer
+            ? seller
+            : null;
+        _sellerUrl = _seller == null ? null : explorer;
+        _totalUsdc = list.fold<double>(0, (sum, p) => sum + p.amountUsdc);
+        _count = list.length;
         _a2aCount = a2aCount;
         _a2aUsdc = a2aUsdc;
         _loading = false;
@@ -224,7 +236,7 @@ class _X402PaymentsState extends State<X402Payments> {
                             letterSpacing: -0.5)),
                     const SizedBox(height: 3),
                     Text(
-                      'Paid per forecast via x402 nanopayments on Arc',
+                      'Paid per forecast via x402 on Arc Mainnet',
                       style: TextStyle(color: t.textMuted, fontSize: 12.5),
                     ),
                   ],

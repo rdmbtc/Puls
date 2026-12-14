@@ -236,7 +236,7 @@ class _SignalsMarketplaceState extends State<SignalsMarketplace> {
                       textAlign: TextAlign.left,
                       style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, letterSpacing: -0.3)),
                   const SizedBox(height: 2),
-                  Text('Every thesis is encrypted (AES-256-GCM) & committed to Walrus before resolution. Unlock via x402 USDC on Arc to decrypt.',
+                  Text('Theses are encrypted and stored on Walrus Mainnet. Select Arc Mainnet to unlock with x402 USDC.',
                       style: TextStyle(color: t.textMuted, fontSize: 12, height: 1.35)),
                 ],
               ),

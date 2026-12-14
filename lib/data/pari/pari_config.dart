@@ -25,7 +25,8 @@ class PariConfig {
     }
     final address =
         factoryAddress.isEmpty && isTestnet ? testnetFactory : factoryAddress;
-    if (!isEvmAddress(address) ||
+    if (address.toLowerCase() == (isTestnet ? mainnetFactory : testnetFactory) ||
+        !isEvmAddress(address) ||
         address.toLowerCase() == zeroAddress ||
         address.toLowerCase() == legacyTestnetFactory ||
         address.toLowerCase() == '0x92c2fd35c0f1a501993be8e0fdae7caa34a8b80b') {

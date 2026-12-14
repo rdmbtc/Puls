@@ -101,6 +101,9 @@ test("Arc metadata is independent from Walrus and conflicting chains stay unknow
   assert.equal(data.getProofArcNetwork({ arcChainId: 5042, arcNetwork: "testnet" }), undefined);
   assert.equal(data.getProofArcTxUrl({ arcChainId: 5042002, anchorTxHash: `0x${"a".repeat(64)}` }), `https://testnet.arcscan.app/tx/0x${"a".repeat(64)}`);
   assert.equal(data.getProofArcVerificationContext({ arcChainId: 5042 }), undefined);
+  const registryAddress = data.PULS_WALRUS_REGISTRY_ADDRESS;
+  assert.equal(data.getProofArcVerificationContext({ arcNetwork: "testnet", registryAddress }), undefined);
+  assert.equal(data.getProofArcVerificationContext({ arcChainId: 5042, registryAddress }), undefined);
 });
 
 test("mapping feed records preserves the recorded anchor network without relabeling storage", () => {
@@ -128,9 +131,9 @@ test("the production feed excludes Testnet and resolves Sui publication independ
       assert.match(JSON.parse(options.body).query, /transaction\(digest:/);
       return Response.json({ data: { tx0: { digest } } });
     }
-    return Response.json({ ok: true, totalProofs: 9000,
-      registryAddress: "0x50cbe4a7803797fec7e6a3542f38de2ed5bb81f6",
-      explorerUrl: "https://testnet.arcscan.app/address/0x50cbe4a7803797fec7e6a3542f38de2ed5bb81f6",
+    return Response.json({ ok: true, totalProofs: 9000, arcChainId: 5042, arcNetwork: "mainnet",
+      registryAddress: "0x70fb914d87d066908e7d3a968e6a420e65dca883",
+      explorerUrl: "https://explorer.arc.io/address/0x70fb914d87d066908e7d3a968e6a420e65dca883",
       proofs: [
         { walrusBlobId: "currentblob", suiTxDigest: digest, walrusViewUrl: "https://aggregator.walrus-mainnet.walrus.space/v1/blobs/currentblob", side: "SEALED" },
         { walrusBlobId: "oldblob", walrusNetwork: "testnet" },
@@ -144,8 +147,101 @@ test("the production feed excludes Testnet and resolves Sui publication independ
   assert.equal(feed.proofs[0].side, "SEALED");
   assert.equal(feed.proofs[0].amountUsdc, "");
   assert.equal(feed.proofs[0].suiNetwork, "mainnet");
-  assert.equal(feed.proofs[0].arcNetwork, "testnet");
+  assert.equal(feed.proofs[0].arcNetwork, "mainnet");
   assert.match(requests[0], /network=mainnet/);
+});
+
+test("a Testnet registry response cannot populate the Mainnet feed, even with Mainnet storage", async () => {
+  const fresh = loadTypescript("./puls-data.ts", { react: {} });
+  globalThis.fetch = async () => Response.json({
+    explorerUrl: "https://testnet.arcscan.app/address/0x50cbe4a7803797fec7e6a3542f38de2ed5bb81f6",
+    proofs: [{ walrusBlobId: "historical", walrusNetwork: "mainnet" }],
+  });
+  assert.deepEqual(await fresh.fetchProofFeed(), fresh.BASELINE_PROOF_FEED);
+});
+
+test("concurrent Arc feeds use separate URLs, caches, registries and chain filters", async () => {
+  const fresh = loadTypescript("./puls-data.ts", { react: {} });
+  const requests = [];
+  const main = { network: "mainnet", arcChainId: 5042, registryAddress: "0x70fb914d87d066908e7d3a968e6a420e65dca883" };
+  const testnet = { network: "testnet", arcChainId: 5042002, registryAddress: fresh.PULS_WALRUS_REGISTRY_ADDRESS };
+  globalThis.fetch = async (url) => {
+    const query = new URL(url).searchParams;
+    requests.push(query.toString());
+    const scope = query.get("network") === "testnet" ? testnet : main;
+    return Response.json({
+      ...scope,
+      proofs: [
+        { ...main, walrusNetwork: "mainnet", blobId: "main" },
+        { ...testnet, walrusNetwork: "mainnet", blobId: "agent" },
+        { ...main, chainId: 5042002, walrusNetwork: "mainnet", blobId: "conflict" },
+        { ...main, chain_id: 5042002, walrusNetwork: "mainnet", blobId: "conflicting-id" },
+        { ...main, registryAddress: testnet.registryAddress, walrusNetwork: "mainnet", blobId: "test-registry" },
+        { ...main, walrus_network: "testnet", walrusNetwork: "mainnet", blobId: "conflicting-storage" },
+        { ...testnet, walrusNetwork: "testnet", blobId: "old-testnet-storage" },
+        { ...testnet, walrusNetwork: "mainnet", suiNetwork: "testnet", blobId: "old-testnet-publication" },
+        { ...testnet, factory: fresh.ARC_MAINNET_FACTORY_ADDRESS, walrusNetwork: "mainnet", blobId: "main-factory" },
+        { ...main, walrusNetwork: "mainnet", suiNetwork: "testnet", blobId: "wrong-publication" },
+      ],
+    });
+  };
+  const [mainFeed, testFeed] = await Promise.all([fresh.fetchProofFeed(), fresh.fetchProofFeed(8, "testnet")]);
+  assert.deepEqual(mainFeed.proofs.map((p) => p.blobId), ["main"]);
+  assert.deepEqual(testFeed.proofs.map((p) => p.blobId), ["agent"]);
+  assert.deepEqual(fresh.getProofArcVerificationContext(mainFeed.proofs[0]),
+    { chainId: 5042, rpcUrl: "https://rpc.mainnet.arc.io", registryAddress: main.registryAddress });
+  assert.deepEqual(fresh.getProofArcVerificationContext(testFeed.proofs[0]),
+    { chainId: 5042002, rpcUrl: "https://rpc.testnet.arc.io", registryAddress: testnet.registryAddress });
+  assert.deepEqual(await fresh.fetchProofFeed(), mainFeed);
+  assert.deepEqual(requests, ["network=mainnet&chainId=5042", "network=testnet&chainId=5042002"]);
+});
+
+test("a mainnet seal with no Arc anchor stays separate from Testnet anchors and payments", async () => {
+  const fresh = loadTypescript("./puls-data.ts", { react: {} });
+  const seal = {
+    walrusNetwork: "mainnet", suiNetwork: "mainnet", arcChainId: null, paymentChainId: 5042,
+    walrusBlobId: "sampleblob", sha256Hash: "a".repeat(64),
+  };
+  globalThis.fetch = async () => Response.json({ signals: [
+    { id: "stored", walrusSeal: seal, marketLink: "https://app.pulsmarket.tech/m/pari-1" },
+    { id: "other-chain", walrusSeal: { ...seal, arcChainId: 5042002 } },
+    { id: "wrong-payment", walrusSeal: { ...seal, paymentChainId: 5042002 } },
+    { id: "wrong-payment-label", walrusSeal: { ...seal, payment_network: "eip155:5042002" } },
+    { id: "wrong-storage", walrusSeal: { ...seal, suiNetwork: "testnet" } },
+  ] });
+  const { signals } = await fresh.fetchLiveSignals();
+  assert.deepEqual(signals.map(({ id }) => id), ["stored"]);
+  assert.equal(fresh.getProofArcNetwork(signals[0].walrusSeal), undefined);
+  assert.equal(signals[0].marketLink, "https://app.pulsmarket.tech/m/pari-1?network=mainnet");
+});
+
+test("the public pair renders from disk even when the API is down and a missing run stays empty", async () => {
+  const fresh = loadTypescript("./puls-data.ts", { react: {} });
+  const { readFile } = require("node:fs/promises");
+  const deps = {
+    react: { cache: (fn) => fn },
+    "node:fs/promises": { readFile },
+    "node:path": { default: require("node:path") },
+    "./mainnet-memory": loadTypescript("./mainnet-memory.ts"),
+    "./puls-data": fresh,
+  };
+  const getServer = () => loadTypescript("./mainnet-memory.server.ts", deps);
+  globalThis.fetch = async () => new Response("offline", { status: 503 });
+  const feed = await getServer().fetchProductionProofFeed(1);
+  assert.equal(feed.totalProofs, 2);
+  assert.equal(feed.proofs.length, 2);
+  for (const proof of feed.proofs) {
+    assert.equal(proof.marketId, "1");
+    assert.equal(proof.arcChainId, 5042);
+    assert.equal(proof.registryAddress, feed.registryAddress);
+    assert.match(proof.sha256Hash, /^0x[a-f0-9]{64}$/);
+    assert.match(proof.anchorTxHash, /^0x[a-f0-9]{64}$/);
+  }
+  deps["./puls-data"] = { ...fresh, fetchProofFeed: async () => feed };
+  for (const readFile of [async () => { throw new Error("ENOENT"); }, async () => "{", async () => "{}"]) {
+    deps["node:fs/promises"] = { readFile };
+    assert.deepEqual(await getServer().fetchProductionProofFeed(), fresh.BASELINE_PROOF_FEED);
+  }
 });
 
 test("an unavailable production proof feed stays empty instead of showing historical fixtures", async () => {

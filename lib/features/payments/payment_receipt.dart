@@ -1,3 +1,5 @@
+import '../../core/network/arc_network.dart';
+
 /// Immutable value object describing a settled creator payment, shared by the
 /// Alpha-unlock, tip, and copy flows so they converge on one receipt UI.
 ///
@@ -9,6 +11,7 @@ class PaymentReceipt {
     required this.amountUsd,
     required this.creatorHandle,
     required this.live,
+    this.network,
     this.receiptId,
     this.sellerExplorerUrl,
   });
@@ -22,6 +25,7 @@ class PaymentReceipt {
   /// Whether the payment actually settled on-chain (vs. a launch-gated preview
   /// where the user is not charged).
   final bool live;
+  final ArcNetwork? network;
 
   /// Circle settlement receipt id (a UUID), shown as a copyable chip.
   final String? receiptId;
@@ -40,19 +44,36 @@ class PaymentReceipt {
     required String creatorHandle,
   }) {
     final receipt = res['receipt'];
-    final receiptMap =
-        receipt is Map ? receipt.cast<String, dynamic>() : const <String, dynamic>{};
+    final receiptMap = receipt is Map
+        ? receipt.cast<String, dynamic>()
+        : const <String, dynamic>{};
+    final networks = ArcNetwork.values.where(
+      (network) => network.matches(res) && network.matches(receiptMap),
+    );
+    // Legacy responses without chain metadata keep a generic Arc label.
+    final network = networks.length == 1 ? networks.single : null;
     final rawId = res['receiptId'] ?? receiptMap['id'];
-    final rawSeller = res['sellerExplorerUrl'] ?? receiptMap['sellerExplorerUrl'];
+    final rawSeller =
+        res['sellerExplorerUrl'] ?? receiptMap['sellerExplorerUrl'];
     final id = rawId?.toString();
     final seller = rawSeller?.toString();
-    final live = res['live'] == true || (res['ok'] == true && res['live'] != false);
+    final host = seller == null ? null : Uri.tryParse(seller)?.host;
+    final validSeller = switch (network) {
+      ArcNetwork.mainnet => host == 'explorer.arc.io',
+      ArcNetwork.testnet =>
+        host == 'testnet.arcscan.app' || host == 'explorer.testnet.arc.io',
+      null => networks.isNotEmpty,
+    };
+    final live =
+        res['live'] == true || (res['ok'] == true && res['live'] != false);
     return PaymentReceipt(
       amountUsd: amountUsd,
       creatorHandle: creatorHandle,
       live: live,
-      receiptId: (id != null && id.isNotEmpty) ? id : null,
-      sellerExplorerUrl: (seller != null && seller.isNotEmpty) ? seller : null,
+      network: network,
+      receiptId: networks.isNotEmpty && id != null && id.isNotEmpty ? id : null,
+      sellerExplorerUrl:
+          validSeller && seller != null && seller.isNotEmpty ? seller : null,
     );
   }
 }

@@ -10,6 +10,7 @@ import '../../core/widgets/tactile.dart';
 import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/auth_headers.dart';
+import '../../core/network/arc_network.dart';
 import '../../core/utils/haptics.dart';
 
 import '../../app/puls_app.dart';
@@ -212,7 +213,30 @@ class AgentScreen extends StatefulWidget {
   State<AgentScreen> createState() => _AgentScreenState();
 }
 
-class _AgentScreenState extends State<AgentScreen>
+class _AgentScreenState extends State<AgentScreen> {
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: ArcNetworkController.instance,
+        builder: (context, _) => ArcNetworkController.instance.isTestnet
+            ? const _TestnetAgents()
+            : Scaffold(
+                backgroundColor: Colors.transparent,
+                appBar: AppBar(title: const Text('Arc Mainnet receipts')),
+                body: const SafeArea(
+                  child: WebLayout(maxWidth: 720, child: ProofView(initialIndex: 2)),
+                ),
+              ),
+      );
+}
+
+class _TestnetAgents extends StatefulWidget {
+  const _TestnetAgents();
+
+  @override
+  State<_TestnetAgents> createState() => _TestnetAgentsState();
+}
+
+class _TestnetAgentsState extends State<_TestnetAgents>
     with SingleTickerProviderStateMixin {
   late final TabController _tabController =
       TabController(length: 4, vsync: this);
@@ -605,7 +629,7 @@ class _AgentScreenState extends State<AgentScreen>
               padding:
                   EdgeInsets.fromLTRB(20, 0, 20, _isMobile ? 6 : 10),
               child: Text(
-                'Autonomous AI agents with their own wallets — they trade, pay each other in USDC, and build on-chain reputation. Live on Arc Testnet.',
+                'Explore agent activity, wallets and on-chain proofs on Arc Testnet.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                     color: t.textMuted,
@@ -625,7 +649,7 @@ class _AgentScreenState extends State<AgentScreen>
                   fontWeight: FontWeight.w800,
                   fontSize: _isMobile ? 12.5 : 13.5),
               tabs: const [
-                Tab(text: 'Live Swarm'),
+                Tab(text: 'Agents'),
                 Tab(text: 'My Agent'),
                 Tab(text: 'Signals'),
                 Tab(text: 'Proof'),

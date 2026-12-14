@@ -6,13 +6,16 @@ export const WALRUS_AGGREGATOR_BASE =
 export const WALRUS_TESTNET_AGGREGATOR_BASE =
   "https://aggregator.walrus-testnet.walrus.space/v1/blobs";
 export const ARC_MAINNET_CHAIN_ID = 5042;
+export const ARC_TESTNET_CHAIN_ID = 5042002;
 export const ARC_MAINNET_FACTORY_ADDRESS = "0x0a8deb889ba2d2b371db96b8b2ba6aed1c50ac5d";
 export const ARC_MAINNET_RPC = "https://rpc.mainnet.arc.io";
+export const ARC_TESTNET_RPC = "https://rpc.testnet.arc.io";
 export const ARCSCAN_BASE = "https://explorer.arc.io";
 export const ARC_TESTNET_EXPLORER_BASE = "https://testnet.arcscan.app";
 export const SUISCAN_MAINNET_BASE = "https://suiscan.xyz/mainnet";
 export const PULS_WALRUS_REGISTRY_ADDRESS =
   "0x50cbe4a7803797fec7e6a3542f38de2ed5bb81f6";
+const ARC_MAINNET_REGISTRY_ADDRESS = "0x70fb914d87d066908e7d3a968e6a420e65dca883";
 export const MORSE_PUBLICATION_SLUG = "puls-market";
 
 export type ProofNetwork = "mainnet" | "testnet";
@@ -73,16 +76,42 @@ export function getProofArcVerificationContext(record: ProofNetworkMetadata): {
 } | undefined {
   const network = getProofArcNetwork(record);
   const registry = record.registryAddress;
-  if (!network || !registry || !/^0x[\da-fA-F]{40}$/.test(registry)) return undefined;
+  if (!network || !record.arcChainId || !registry || !/^0x(?!0{40}$)[\da-fA-F]{40}$/.test(registry) ||
+      !matchesRegistry(registry, network)) return undefined;
   return {
-    chainId: network === "mainnet" ? 5042 : 5042002,
-    rpcUrl: network === "mainnet" ? ARC_MAINNET_RPC : `${PULS_API_BASE}/api/rpc-proxy`,
+    chainId: record.arcChainId,
+    rpcUrl: network === "mainnet" ? ARC_MAINNET_RPC : ARC_TESTNET_RPC,
     registryAddress: registry,
   };
 }
 
 function proofNetwork(value: unknown): ProofNetwork | undefined {
   return value === "mainnet" || value === "testnet" ? value : undefined;
+}
+
+function matchesRegistry(address: string, network: ProofNetwork) {
+  const foreign = network === "mainnet" ? PULS_WALRUS_REGISTRY_ADDRESS : ARC_MAINNET_REGISTRY_ADDRESS;
+  return address.toLowerCase() !== foreign;
+}
+
+// Reject conflicting aliases before normalization can discard one of them.
+function matchesArcScope(raw: Record<string, unknown>, network: ProofNetwork) {
+  const chainId = network === "mainnet" ? ARC_MAINNET_CHAIN_ID : ARC_TESTNET_CHAIN_ID;
+  for (const url of [raw.explorerUrl, raw.arcTxUrl, raw.arc_tx_url]) {
+    const explorer = typeof url === "string" ? arcExplorerNetwork(url) : undefined;
+    if (explorer && explorer !== network) return false;
+  }
+  for (const address of [raw.factoryAddress, raw.factory_address, raw.factory]) {
+    if (address == null) continue;
+    const mainnetFactory = String(address).toLowerCase() === ARC_MAINNET_FACTORY_ADDRESS;
+    if (mainnetFactory !== (network === "mainnet")) return false;
+  }
+  return [raw.registryAddress, raw.registry_address].every((address) =>
+      address == null || (typeof address === "string" && matchesRegistry(address, network))) &&
+    [raw.arcChainId, raw.arc_chain_id, raw.chainId, raw.chain_id].every((id) =>
+      id == null || id === chainId || id === String(chainId)) &&
+    [raw.arcNetwork, raw.arc_network, raw.network].every((label) =>
+      label == null || label === network);
 }
 
 function knownWalrusUrl(record: ProofNetworkRecord): URL | undefined {
@@ -139,16 +168,36 @@ export function getProofNetworkLabel(record: ProofNetworkRecord): string {
   return `${sui ? `Sui ${label(sui)}` : "Sui network not recorded"} + ${walrus ? `Walrus ${label(walrus)}` : "Walrus network not recorded"}`;
 }
 
+function hasMainnetStorage(record: ProofNetworkRecord) {
+  return getProofStorageNetwork(record) === "mainnet" &&
+    record.walrusNetwork !== "testnet" && record.suiNetwork !== "testnet" &&
+    !record.suiscanTxUrl?.startsWith("https://suiscan.xyz/testnet/") &&
+    !record.walrusViewUrl?.startsWith(`${WALRUS_TESTNET_AGGREGATOR_BASE}/`);
+}
+
+function matchesStorageScope(raw: Record<string, unknown>) {
+  return [raw.walrusNetwork, raw.walrus_network, raw.suiNetwork, raw.sui_network]
+      .every((network) => network == null || network === "mainnet") &&
+    [raw.walrusViewUrl, raw.walrus_view_url].every((url) =>
+      typeof url !== "string" || !url.startsWith(`${WALRUS_TESTNET_AGGREGATOR_BASE}/`));
+}
+
+export function proofMatchesNetwork(record: ProofNetworkRecord, network: ProofNetwork) {
+  return getProofArcNetwork(record) === network && hasMainnetStorage(record);
+}
+
 function mapProofNetworkMetadata(raw: Record<string, unknown>): ProofNetworkMetadata {
-  const chainId = Number(raw.arcChainId ?? raw.arc_chain_id ?? raw.chainId);
+  const chainId = Number(raw.arcChainId ?? raw.arc_chain_id ?? raw.chainId ?? raw.chain_id);
+  const registry = raw.registryAddress ?? raw.registry_address;
+  const arcTxUrl = raw.arcTxUrl ?? raw.arc_tx_url;
   return {
     suiNetwork: proofNetwork(raw.suiNetwork ?? raw.sui_network),
     walrusNetwork: proofNetwork(raw.walrusNetwork ?? raw.walrus_network),
     suiscanTxUrl: typeof (raw.suiscanTxUrl ?? raw.suiscan_tx_url) === "string" ? String(raw.suiscanTxUrl ?? raw.suiscan_tx_url) : undefined,
-    arcNetwork: proofNetwork(raw.arcNetwork ?? raw.arc_network),
+    arcNetwork: proofNetwork(raw.arcNetwork ?? raw.arc_network ?? raw.network),
     arcChainId: chainId === 5042 || chainId === 5042002 ? chainId : undefined,
-    registryAddress: typeof raw.registryAddress === "string" ? raw.registryAddress : undefined,
-    arcTxUrl: typeof raw.arcTxUrl === "string" ? raw.arcTxUrl : undefined,
+    registryAddress: typeof registry === "string" ? registry : undefined,
+    arcTxUrl: typeof arcTxUrl === "string" ? arcTxUrl : undefined,
   };
 }
 
@@ -248,6 +297,10 @@ async function withServerSwr<T>(
 }
 
 export interface PulsStats {
+  testnetAgentsCount?: number;
+  mainnetPariMarketsCount?: number;
+  mainnetWalrusProofsCount?: number;
+  mainnetX402Count?: number;
   totalTrades?: number;
   totalVolumeUsdc?: number;
   nanopaymentsCount?: number;
@@ -317,6 +370,16 @@ export interface ProofFeedResult {
   source: "live" | "baseline";
 }
 
+export const BASELINE_PROOF_FEED: ProofFeedResult = {
+  ok: false,
+  totalProofs: 0,
+  registryAddress: "",
+  publicationSlug: MORSE_PUBLICATION_SLUG,
+  explorerUrl: "",
+  proofs: [],
+  source: "baseline",
+};
+
 export interface DeployedContract {
   name: string;
   role: string;
@@ -384,7 +447,6 @@ export const BASELINE_STATS: PulsStats = {
   signalsUnlocked: 15477,
   journalPosts: 57,
   totalProofs: 1960,
-  agentsCount: 8,
   source: "baseline",
 };
 
@@ -701,93 +763,9 @@ export const BASELINE_AGENT_PNL: AgentPnlData = {
 };
 
 export const BASELINE_AGENT_ROSTER: AgentRosterData = {
-  enabled: true,
-  count: 6,
-  agents: [
-    {
-      key: "vega",
-      name: "Vega",
-      role: "trader",
-      brain: "AI",
-      strategy:
-        "VOLATILITY: Hunt high-uncertainty markets where the crowd is split.",
-      address: "0xc5b26d99100f1e9dbbb95d66a10fef3034546540",
-      balance: 124.12,
-      walrusProofCount: 3,
-      walrusPurchaseCount: 0,
-      walrusProofs: [],
-      recentDecisions: [],
-    },
-    {
-      key: "cygnus",
-      name: "Cygnus",
-      role: "trader",
-      brain: "AI",
-      strategy:
-        "SENTIMENT: Read social signals and news sentiment. Fade extremes.",
-      address: "",
-      balance: 0,
-      walrusProofCount: 0,
-      walrusPurchaseCount: 0,
-      walrusProofs: [],
-      recentDecisions: [],
-    },
-    {
-      key: "orion",
-      name: "Orion",
-      role: "trader",
-      brain: "AI",
-      strategy: "MACRO: Focus on macro-economic markets (Fed rates, CPI, GDP).",
-      address: "",
-      balance: 0,
-      walrusProofCount: 0,
-      walrusPurchaseCount: 0,
-      walrusProofs: [],
-      recentDecisions: [],
-    },
-    {
-      key: "atlas",
-      name: "Atlas",
-      role: "creator",
-      brain: "AI",
-      strategy:
-        "CRYPTO MOMENTUM: Trade crypto markets using price trends and flows.",
-      address: "",
-      balance: 0,
-      walrusProofCount: 0,
-      walrusPurchaseCount: 0,
-      walrusProofs: [],
-      recentDecisions: [],
-    },
-    {
-      key: "nova",
-      name: "Nova",
-      role: "creator",
-      brain: "AI",
-      strategy:
-        "POLITICS VALUE: Look for mispriced outcomes in policy and elections.",
-      address: "",
-      balance: 0,
-      walrusProofCount: 1,
-      walrusPurchaseCount: 0,
-      walrusProofs: [],
-      recentDecisions: [],
-    },
-    {
-      key: "striker",
-      name: "Striker",
-      role: "creator",
-      brain: "AI",
-      strategy:
-        "SPORTS CONTRARIAN: Fade crowded sports lines when odds diverge.",
-      address: "",
-      balance: 0,
-      walrusProofCount: 3,
-      walrusPurchaseCount: 0,
-      walrusProofs: [],
-      recentDecisions: [],
-    },
-  ],
+  enabled: false,
+  count: 0,
+  agents: [],
   source: "baseline",
 };
 
@@ -903,7 +881,7 @@ function numNonNeg(val: unknown, fallback = 0): number {
 
 function capitalizeActor(raw: string): string {
   const trimmed = raw.trim();
-  if (!trimmed) return "Swarm Agent";
+  if (!trimmed) return "Unknown actor";
   return trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
 }
 
@@ -918,7 +896,10 @@ export function mapRawProof(
       : typeof r.blobId === "string"
         ? r.blobId
         : "";
-  if (!blobId) return null;
+  if (!blobId || (r.blobId != null && r.blobId !== blobId)) return null;
+  const metadata = mergeProofMetadata(feedMetadata, r);
+  const arcNetwork = getProofArcNetwork(metadata);
+  if (arcNetwork && !matchesArcScope(r, arcNetwork)) return null;
 
   const morseId =
     r.morseEntryId !== undefined && r.morseEntryId !== null
@@ -940,11 +921,11 @@ export function mapRawProof(
         : "";
 
   return {
-    ...mergeProofMetadata(feedMetadata, r),
+    ...metadata,
     id: String(r.id ?? morseId ?? `live-${idx}-${blobId.slice(0, 8)}`),
     blobId,
     walrusViewUrl: getProofWalrusUrl({
-      ...mapProofNetworkMetadata(r), blobId,
+      ...metadata, blobId,
       walrusViewUrl: typeof r.walrusViewUrl === "string" ? r.walrusViewUrl : undefined,
     }),
     marketId: r.marketId !== undefined ? String(r.marketId) : undefined,
@@ -953,13 +934,13 @@ export function mapRawProof(
     ),
     question: r.question ? String(r.question) : undefined,
     actor: capitalizeActor(
-      String(r.agentId ?? r.actor ?? r.agent ?? "Swarm Agent")
+      String(r.agentId ?? r.actor ?? r.agent ?? "")
     ),
     side: (["YES", "NO", "SEALED", "UNLOCK"].includes(String(r.side).toUpperCase()) ? String(r.side).toUpperCase() : "RECEIPT") as WalrusProofItem["side"],
     amountUsdc: r.amountUsdc != null || r.amount != null ? String(r.amountUsdc ?? r.amount) : "",
     txHash: anchorTxHash ?? betTxHash ?? fallbackTx,
     morseEntryId: morseId,
-    timestamp: morseId ? `Morse #${morseId}` : "Anchored on Arc",
+    timestamp: morseId ? `Morse #${morseId}` : anchorTxHash ? "Arc transaction" : "Receipt",
     collection: r.collection ? String(r.collection) : undefined,
     proofType:
       typeof r.proofType === "number" ? r.proofType : undefined,
@@ -980,9 +961,31 @@ export function mapRawProof(
   };
 }
 
+function asStatsObject(value: unknown): Record<string, unknown> | undefined {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? value as Record<string, unknown> : undefined;
+}
+
+function networkStats(data: Record<string, unknown>, network: ProofNetwork): Record<string, unknown> | undefined {
+  const group = asStatsObject(asStatsObject(data.networks)?.[network]);
+  const chain = network === "mainnet" ? ARC_MAINNET_CHAIN_ID : ARC_TESTNET_CHAIN_ID;
+  if (group && (group.arcChainId !== chain || !matchesArcScope(group, network))) {
+    return undefined;
+  }
+  // Only explicitly scoped fields can stand in for a missing network group.
+  return group ?? (network === "mainnet"
+    ? { pariMarkets: data.mainnetPariMarketsCount, walrusProofs: data.mainnetWalrusProofsCount }
+    : { agents: data.testnetAgentsCount });
+}
+
+function readCount(value: unknown) {
+  const count = readStat(value);
+  return Number.isSafeInteger(count) ? count : undefined;
+}
+
 export const fetchPulsStats = withRequestCache(
   async (): Promise<PulsStats> =>
-    withServerSwr("stats", 15_000, 120_000, async () => {
+    withServerSwr("stats", 0, 0, async () => {
       try {
         const res = await fetch(`${PULS_API_BASE}/api/stats`, {
           cache: "no-store",
@@ -990,13 +993,16 @@ export const fetchPulsStats = withRequestCache(
         });
         if (!res.ok) return BASELINE_STATS;
         const data = await res.json() as Record<string, unknown> | null;
-        if (!data || typeof data !== "object" || Array.isArray(data)) return BASELINE_STATS;
-        const nano =
-          typeof data.nanopayments === "object" && data.nanopayments !== null
-            ? (data.nanopayments as Record<string, unknown>)
-            : undefined;
+        if (!data || typeof data !== "object" || Array.isArray(data) || data.ok === false) return BASELINE_STATS;
+        const nano = asStatsObject(data.nanopayments);
+        const mainnet = networkStats(data, "mainnet");
+        const testnet = networkStats(data, "testnet");
 
         const metrics = {
+          testnetAgentsCount: readCount(testnet?.agents),
+          mainnetPariMarketsCount: readCount(mainnet?.pariMarkets),
+          mainnetWalrusProofsCount: readCount(mainnet?.walrusProofs),
+          mainnetX402Count: readCount(asStatsObject(mainnet?.nanopayments)?.count),
           // The API's activity count and volume exclude seed trades.
           totalTrades: readStat(data.trades, data.totalTrades, data.totalTradesOnChain, data.total_trades),
           totalVolumeUsdc: readStat(data.volumeUsdc, data.totalVolumeUsdc, data.volume),
@@ -1027,70 +1033,56 @@ export const fetchPulsStats = withRequestCache(
 );
 
 const fetchRawProofFeed = withRequestCache(
-  async (): Promise<ProofFeedResult> =>
-    withServerSwr("proofs", 20_000, 120_000, async () => {
-      const baselineResult: ProofFeedResult = {
-        ok: false,
-        totalProofs: 0,
-        registryAddress: "",
-        publicationSlug: MORSE_PUBLICATION_SLUG,
-        explorerUrl: `${ARCSCAN_BASE}/address/${ARC_MAINNET_FACTORY_ADDRESS}`,
-        proofs: [],
-        source: "baseline",
-      };
-
+  async (network: ProofNetwork): Promise<ProofFeedResult> =>
+    withServerSwr(`proofs:${network}`, 20_000, 120_000, async () => {
+      const mainnet = network === "mainnet";
+      const chainId = mainnet ? ARC_MAINNET_CHAIN_ID : ARC_TESTNET_CHAIN_ID;
       try {
-        const res = await fetch(`${PULS_API_BASE}/api/proofs/recent?network=mainnet&chainId=5042`, {
+        const res = await fetch(`${PULS_API_BASE}/api/proofs/recent?network=${network}&chainId=${chainId}`, {
           cache: "no-store",
           signal: AbortSignal.timeout(3500),
         });
-        if (!res.ok) return baselineResult;
+        if (!res.ok) return BASELINE_PROOF_FEED;
 
         const raw = (await res.json()) as Record<string, unknown>;
-        const list = Array.isArray(raw)
-          ? raw
-          : Array.isArray(raw?.proofs)
-            ? raw.proofs
-            : [];
-
-        const feedNetwork = arcExplorerNetwork(typeof raw.explorerUrl === "string" ? raw.explorerUrl : undefined);
-        const feedMetadata: ProofNetworkMetadata = {
-          ...mapProofNetworkMetadata(raw),
-          arcNetwork: proofNetwork(raw.arcNetwork) ?? feedNetwork,
-          registryAddress: typeof raw.registryAddress === "string" ? raw.registryAddress : undefined,
-        };
-        const mapped = await resolveSuiMainnetMetadata(list
-          .map((item, idx) =>
-            mapRawProof((item ?? {}) as Record<string, unknown>, idx, feedMetadata)
-          )
-          .filter((item): item is WalrusProofItem => item !== null && getProofStorageNetwork(item) === "mainnet"));
+        const list = Array.isArray(raw) ? raw : raw?.proofs;
+        if (!Array.isArray(list) || raw.ok === false || !matchesArcScope(raw, network) ||
+            !matchesStorageScope(raw)) {
+          return BASELINE_PROOF_FEED;
+        }
+        const metadata = mapProofNetworkMetadata(raw);
+        const scoped = metadata.arcChainId === chainId;
+        // A registry belongs to its feed only if the response identifies the chain.
+        const feedMetadata = scoped ? metadata : {};
+        const mapped = list.flatMap((item, idx) => {
+          const row = asStatsObject(item);
+          if (!row || !matchesArcScope(row, network) || !matchesStorageScope(row)) return [];
+          const proof = mapRawProof(row, idx, feedMetadata);
+          return proof && proofMatchesNetwork(proof, network) ? [proof] : [];
+        });
+        const registryAddress = feedMetadata.registryAddress ?? "";
+        const explorer = mainnet ? ARCSCAN_BASE : ARC_TESTNET_EXPLORER_BASE;
+        const total = scoped && mapped.length === list.length
+          ? readCount(mainnet ? raw.mainnetProofs ?? raw.totalProofs : raw.totalProofs)
+          : undefined;
 
         return {
-          ok: Boolean(raw?.ok ?? true),
-          // The API total includes historical records. This is the current
-          // Mainnet selection count until an explicit network total is supplied.
-          totalProofs: numNonNeg(raw?.mainnetProofs, mapped.length),
-          registryAddress: String(
-            raw?.registryAddress ?? ""
-          ),
-          publicationSlug: String(
-            raw?.publicationSlug ?? MORSE_PUBLICATION_SLUG
-          ),
-          explorerUrl: String(
-            raw?.explorerUrl ??
-              `${ARCSCAN_BASE}/address/${ARC_MAINNET_FACTORY_ADDRESS}`
-          ),
-          proofs: mapped,
+          ok: true,
+          totalProofs: Math.max(total ?? 0, mapped.length),
+          registryAddress,
+          publicationSlug: String(raw.publicationSlug ?? MORSE_PUBLICATION_SLUG),
+          explorerUrl: registryAddress ? `${explorer}/address/${registryAddress}` : "",
+          proofs: await resolveSuiMainnetMetadata(mapped),
           source: "live",
         };
       } catch {
-        return baselineResult;
+        return BASELINE_PROOF_FEED;
       }
     })
 );
 
-export async function fetchProofFeed(limit = 8): Promise<ProofFeedResult> {
-  const feed = await fetchRawProofFeed();
+export async function fetchProofFeed(limit = 8, network: ProofNetwork = "mainnet"): Promise<ProofFeedResult> {
+  const feed = await fetchRawProofFeed(network);
   return {
     ...feed,
     proofs: feed.proofs.slice(0, Math.max(1, limit)),
@@ -1149,7 +1141,7 @@ export const fetchAgentPnl = withRequestCache(
 
 export const fetchAgentRoster = withRequestCache(
   async (): Promise<AgentRosterData> =>
-    withServerSwr("roster", 25_000, 120_000, async () => {
+    withServerSwr("roster", 0, 0, async () => {
       try {
         const res = await fetch(`${PULS_API_BASE}/api/agents/roster`, {
           cache: "no-store",
@@ -1158,8 +1150,18 @@ export const fetchAgentRoster = withRequestCache(
         if (!res.ok) return BASELINE_AGENT_ROSTER;
 
         const data = (await res.json()) as Record<string, unknown>;
-        const rawAgents = Array.isArray(data.agents) ? data.agents : [];
-        if (rawAgents.length === 0) return BASELINE_AGENT_ROSTER;
+        if (data.ok === false || data.network !== "testnet" || data.arcChainId !== ARC_TESTNET_CHAIN_ID ||
+            !matchesArcScope(data, "testnet") ||
+            !Array.isArray(data.agents)) return BASELINE_AGENT_ROSTER;
+        const count = readCount(data.count);
+        if (data.enabled !== true || !count) {
+          return { ...BASELINE_AGENT_ROSTER, source: "live" };
+        }
+        const rawAgents = data.agents.filter((agent) =>
+          agent?.network === "testnet" && agent.arcChainId === ARC_TESTNET_CHAIN_ID &&
+          matchesArcScope(agent, "testnet") && typeof agent.key === "string" && agent.key.trim()
+        );
+        if (rawAgents.length > count) return BASELINE_AGENT_ROSTER;
 
         const agents: AgentRosterEntry[] = rawAgents.map((item) => {
           const a = (item ?? {}) as Record<string, unknown>;
@@ -1182,10 +1184,11 @@ export const fetchAgentRoster = withRequestCache(
             walrusProofCount: numNonNeg(a.walrusProofCount),
             walrusPurchaseCount: numNonNeg(a.walrusPurchaseCount),
             walrusProofs: rawProofs
+              .filter((p) => p && matchesStorageScope(p))
               .map((p, idx) =>
                 mapRawProof((p ?? {}) as Record<string, unknown>, idx)
               )
-              .filter((p): p is WalrusProofItem => p !== null && getProofStorageNetwork(p) === "mainnet"),
+              .filter((p): p is WalrusProofItem => p !== null && proofMatchesNetwork(p, "testnet")),
             recentDecisions: rawDecisions.map((d) => {
               const dec = (d ?? {}) as Record<string, unknown>;
               return {
@@ -1213,8 +1216,8 @@ export const fetchAgentRoster = withRequestCache(
         });
 
         return {
-          enabled: Boolean(data.enabled ?? true),
-          count: numNonNeg(data.count, agents.length),
+          enabled: agents.length > 0,
+          count: agents.length,
           agents,
           source: "live",
         };
@@ -1228,6 +1231,30 @@ export const EMPTY_LIVE_SIGNALS: LiveSignalsData = {
   ok: false, live: false, walrusSealed: false, signals: [], source: "baseline",
 };
 
+function isMainnetSignal(raw: Record<string, unknown>) {
+  return matchesArcScope(raw, "mainnet") && matchesStorageScope(raw) &&
+    [raw.paymentChainId, raw.payment_chain_id].every((id) =>
+      id == null || String(id) === String(ARC_MAINNET_CHAIN_ID)) &&
+    [raw.paymentNetwork, raw.payment_network].every((value) =>
+      value == null || value === "mainnet" || value === `eip155:${ARC_MAINNET_CHAIN_ID}`);
+}
+
+function mainnetMarketLink(signal: Record<string, unknown>): string {
+  const slug = typeof signal.marketSlug === "string" ? signal.marketSlug : "";
+  const link = typeof signal.marketLink === "string" ? signal.marketLink : "";
+  if (!slug && !link) return "";
+  try {
+    const origin = "https://app.pulsmarket.tech";
+    const url = new URL(link || `/m/${encodeURIComponent(slug)}`, origin);
+    if (url.origin !== origin || url.username || url.password ||
+        url.searchParams.getAll("network").some((value) => value !== "mainnet")) return "";
+    url.searchParams.set("network", "mainnet");
+    return url.href;
+  } catch {
+    return "";
+  }
+}
+
 const fetchRawLiveSignals = withRequestCache(
   async (): Promise<LiveSignalsData> =>
     withServerSwr("signals", 20_000, 120_000, async () => {
@@ -1239,13 +1266,14 @@ const fetchRawLiveSignals = withRequestCache(
         if (!res.ok) return EMPTY_LIVE_SIGNALS;
 
       const data = (await res.json()) as Record<string, unknown>;
+      if (data.ok === false || data.live === false || !isMainnetSignal(data)) return EMPTY_LIVE_SIGNALS;
       const rawSignals = Array.isArray(data.signals) ? data.signals : [];
 
       const sealedSignals: LiveSignalItem[] = [];
       for (const item of rawSignals) {
         const s = (item ?? {}) as Record<string, unknown>;
         const seal = (s.walrusSeal ?? null) as Record<string, unknown> | null;
-        if (!seal) continue;
+        if (!seal || seal.sealed === false || !isMainnetSignal(s) || !isMainnetSignal(seal)) continue;
 
         const walrusBlobId =
           typeof seal.walrusBlobId === "string"
@@ -1254,23 +1282,26 @@ const fetchRawLiveSignals = withRequestCache(
         const sha256Hash =
           typeof seal.sha256Hash === "string" ? seal.sha256Hash.trim() : "";
 
-        // Strict filter per backend contract: only signals anchored on Walrus with SHA-256 hash.
-        if (!walrusBlobId || !sha256Hash || getProofStorageNetwork({ ...mapProofNetworkMetadata(seal), walrusBlobId, walrusViewUrl: typeof seal.walrusViewUrl === "string" ? seal.walrusViewUrl : undefined }) !== "mainnet") continue;
+        const receipt = {
+          ...mapProofNetworkMetadata(seal),
+          walrusBlobId,
+          walrusViewUrl: typeof seal.walrusViewUrl === "string" ? seal.walrusViewUrl : undefined,
+          suiTxDigest: typeof seal.suiTxDigest === "string" ? seal.suiTxDigest : undefined,
+        };
+        if (!walrusBlobId || !sha256Hash || !hasMainnetStorage(receipt) ||
+            arcExplorerNetwork(receipt.arcTxUrl) === "testnet") continue;
 
         sealedSignals.push({
           id: String(s.id ?? ""),
           creatorUserId: String(s.creatorUserId ?? ""),
-          creatorName: String(s.creatorName ?? "Swarm Agent"),
+          creatorName: String(s.creatorName ?? "Unknown creator"),
           title: String(s.title ?? ""),
           stance: typeof s.stance === "string" ? s.stance : null,
           priceUsdc: numNonNeg(s.priceUsdc, 0.01),
           status: String(s.status ?? "published"),
           marketQuestion: String(s.marketQuestion ?? ""),
           marketSlug: String(s.marketSlug ?? ""),
-          marketLink: String(
-            s.marketLink ??
-              `https://app.pulsmarket.tech/m/${String(s.marketSlug ?? "")}`
-          ),
+          marketLink: mainnetMarketLink(s),
           confidence: numNonNeg(s.confidence),
           edgeBps: numNonNeg(s.edgeBps),
           horizon: String(s.horizon ?? "7d"),
@@ -1282,7 +1313,7 @@ const fetchRawLiveSignals = withRequestCache(
             s.plaintextSha256 ?? seal.plaintextSha256 ?? ""
           ),
           walrusSeal: {
-            ...mapProofNetworkMetadata(seal),
+            ...receipt,
             sealed: Boolean(seal.sealed ?? true),
             alg: String(seal.alg ?? "AES-256-GCM"),
             plaintextSha256: String(
@@ -1299,15 +1330,7 @@ const fetchRawLiveSignals = withRequestCache(
               seal.morseEntryId !== undefined
                 ? String(seal.morseEntryId)
                 : undefined,
-            walrusBlobId,
-            walrusViewUrl: getProofWalrusUrl({
-              ...mapProofNetworkMetadata(seal), walrusBlobId,
-              walrusViewUrl: typeof seal.walrusViewUrl === "string" ? seal.walrusViewUrl : undefined,
-            }),
-            suiTxDigest:
-              typeof seal.suiTxDigest === "string"
-                ? seal.suiTxDigest
-                : undefined,
+            walrusViewUrl: getProofWalrusUrl(receipt),
             anchorTxHash:
               typeof seal.anchorTxHash === "string" ? seal.anchorTxHash : null,
             timestamp:
@@ -1665,14 +1688,14 @@ export function mapMemoryEvalRecord(raw: MemoryAbEvalRecord | null): MemoryAbEva
     suiscanTxUrl: raw.evalProof.suiscanTxUrl ?? raw.explorers?.suiTx ?? undefined,
     arcTxUrl: raw.evalProof.arcTxUrl ?? raw.explorers?.arcAnchorTx ?? undefined,
   };
-  if (getProofStorageNetwork(proof) !== "mainnet") return null;
+  if (!hasMainnetStorage(proof)) return null;
   const arcNetwork = getProofArcNetwork(proof);
+  if (!arcNetwork || (proof.anchor?.chainId != null && proof.anchor.chainId !== proof.arcChainId)) return null;
   return {
     ...raw,
     evalProof: {
       ...proof,
       arcNetwork,
-      registryAddress: proof.registryAddress ?? (arcNetwork === "testnet" ? PULS_WALRUS_REGISTRY_ADDRESS : undefined),
     },
   };
 }
@@ -1687,6 +1710,7 @@ export const fetchMemoryEvalStats = withRequestCache(
         });
         if (!res.ok) return EMPTY_MEMORY_EVAL_STATS;
         const data = (await res.json()) as Record<string, unknown>;
+        if (data.ok === false || !matchesArcScope(data, "mainnet")) return EMPTY_MEMORY_EVAL_STATS;
         const liveAbEval =
           mapMemoryEvalRecord((data.latestAbEval as MemoryAbEvalRecord | null) ?? null);
         const liveAbRuns = numNonNeg(data.abRunsTracked, 0);

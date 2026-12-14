@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
+import '../../core/network/arc_network.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/motion.dart';
 
@@ -26,14 +27,7 @@ class _TickerItem {
 
 class _LiveMarketTickerState extends State<LiveMarketTicker>
     with TickerProviderStateMixin {
-  List<_TickerItem> _items = const [
-    _TickerItem('Federal Reserve benchmark rate cut in Sep 2026?', 0.68, 0.04, ''),
-    _TickerItem('Bitcoin surpasses \$120,000 before Q4?', 0.74, 0.06, ''),
-    _TickerItem('Arc Network daily txs exceed 2.5M?', 0.81, 0.02, ''),
-    _TickerItem('Anthropic Claude achieves frontier ARC-AGI?', 0.54, -0.03, ''),
-    _TickerItem('US Core CPI deceleration below 2.4%?', 0.41, -0.05, ''),
-    _TickerItem('Autonomous AI agent volume reaches \$50M?', 0.62, 0.08, ''),
-  ];
+  List<_TickerItem> _items = const [];
   Widget? _tape;          // the [row,row] tape, built ONCE per data load
   double _total = 0;      // width of a single row (px)
   double _chipW = 330;
@@ -89,8 +83,8 @@ class _LiveMarketTickerState extends State<LiveMarketTicker>
       if (res.statusCode != 200) return;
       final list = json.decode(res.body) as List<dynamic>;
       final all = <_TickerItem>[];
-      for (final raw in list) {
-        final j = raw as Map<String, dynamic>;
+      for (final j in list.whereType<Map<String, dynamic>>()) {
+        if (!ArcNetwork.testnet.matches(j)) continue;
         final q = j['question'] as String? ?? '';
         if (q.isEmpty) continue;
         final yes = (j['yesPrice'] as num?)?.toDouble() ?? 0.5;
@@ -119,7 +113,14 @@ class _LiveMarketTickerState extends State<LiveMarketTicker>
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: ArcNetworkController.instance,
+        builder: (context, _) => ArcNetworkController.instance.isTestnet
+            ? _buildTicker(context)
+            : const SizedBox.shrink(),
+      );
+
+  Widget _buildTicker(BuildContext context) {
     if (_items.isEmpty) return const SizedBox.shrink();
     final t = context.puls;
     final w = MediaQuery.sizeOf(context).width;
@@ -168,7 +169,7 @@ class _LiveMarketTickerState extends State<LiveMarketTicker>
               ),
               const SizedBox(width: 8),
               Text(
-                'LIVE FROM THE FLOOR',
+                'LIVE · ARC TESTNET',
                 style: TextStyle(
                   color: t.textMuted,
                   fontSize: 11,

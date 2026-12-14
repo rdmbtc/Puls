@@ -12,7 +12,8 @@ const { checkArcMainnetBetConfirmed, checkArcRegistryAnchored, checkArcTransacti
   await import(`data:text/javascript;base64,${Buffer.from(javascript).toString("base64")}`);
 
 const transactionHash = `0x${"a".repeat(64)}`;
-const registryAddress = "0x50cbe4a7803797fec7e6a3542f38de2ed5bb81f6";
+const registryAddress = "0x70fb914d87d066908e7d3a968e6a420e65dca883";
+const testnetRegistryAddress = "0x50cbe4a7803797fec7e6a3542f38de2ed5bb81f6";
 const anchored = { status: "anchored", anchored: true };
 const confirmed = { status: "confirmed", receiptStatus: "0x1" };
 const successReceipt = { status: "0x1", transactionHash, to: registryAddress };
@@ -42,7 +43,7 @@ test("Arc confirmation requires hash match, registry match, and a successful tra
 
 test("Arc receipt accepts exact successful status for the recorded registry transaction", async () => {
   mockRpc(successReceipt);
-  assert.deepEqual(await checkArcTransactionConfirmed(transactionHash), {
+  assert.deepEqual(await checkArcTransactionConfirmed(transactionHash, registryAddress), {
     status: "confirmed", transactionHash, receiptStatus: "0x1",
   });
 });
@@ -58,7 +59,7 @@ test("reverted, pending, malformed, mismatched, and missing receipts never confi
     ["0x1", "unavailable"],
   ]) {
     mockRpc(receipt);
-    const result = await checkArcTransactionConfirmed(transactionHash);
+    const result = await checkArcTransactionConfirmed(transactionHash, registryAddress);
     assert.equal(result.status, expected);
     assert.equal(isArcProofConfirmed(true, anchored, result), false);
   }
@@ -80,7 +81,7 @@ test("an omitted anchor transaction is reported as missing without contacting RP
 test("network errors, RPC errors, and an Arc Testnet proxy cannot confirm Mainnet records", async () => {
   for (const options of [{ throw: true }, { httpError: true }, { rpcError: true }, { chainId: `0x${(5042002).toString(16)}` }]) {
     mockRpc(successReceipt, options);
-    const result = await checkArcTransactionConfirmed(transactionHash);
+    const result = await checkArcTransactionConfirmed(transactionHash, registryAddress);
     assert.equal(result.status, "unavailable");
     assert.equal(isArcProofConfirmed(true, anchored, result), false);
   }
@@ -95,10 +96,24 @@ test("registry lookup accepts only a valid ABI boolean and RPC errors stay unava
     ["0x", "unavailable"],
   ]) {
     globalThis.fetch = async (_url, request) => Response.json({ result: JSON.parse(request.body).method === "eth_chainId" ? "0x13b2" : result });
-    assert.equal((await checkArcRegistryAnchored("1", `0x${"c".repeat(64)}`)).status, expected);
+    assert.equal((await checkArcRegistryAnchored("1", `0x${"c".repeat(64)}`, registryAddress)).status, expected);
   }
   globalThis.fetch = async () => Response.json({ error: { message: "offline" } });
-  assert.equal((await checkArcRegistryAnchored("1", `0x${"c".repeat(64)}`)).status, "unavailable");
+  assert.equal((await checkArcRegistryAnchored("1", `0x${"c".repeat(64)}`, registryAddress)).status, "unavailable");
+});
+
+test("missing and malformed registry addresses never trigger a fallback RPC", async () => {
+  let requests = 0;
+  globalThis.fetch = async () => { requests++; throw new Error("Unexpected RPC request"); };
+  for (const address of [undefined, "", "0x1234", `0x${"0".repeat(40)}`]) {
+    const anchor = await checkArcRegistryAnchored("1", transactionHash, address, { chainId: 5042 });
+    const receipt = await checkArcTransactionConfirmed(transactionHash, address, { chainId: 5042 });
+    assert.equal(anchor.status, "unavailable");
+    assert.equal(receipt.status, "unavailable");
+  }
+  const missingTestnetRpc = await checkArcTransactionConfirmed(transactionHash, testnetRegistryAddress, { chainId: 5042002 });
+  assert.equal(missingTestnetRpc.status, "unavailable");
+  assert.equal(requests, 0);
 });
 
 test("tamper and restore keep local hash comparison independent of unavailable Arc RPC", async () => {
@@ -116,9 +131,9 @@ test("historical Arc checks require an explicit matching chain and endpoint", as
   globalThis.fetch = async (url, request) => {
     calls.push(url);
     const { method } = JSON.parse(request.body);
-    return Response.json({ result: method === "eth_chainId" ? `0x${(5042002).toString(16)}` : successReceipt });
+    return Response.json({ result: method === "eth_chainId" ? `0x${(5042002).toString(16)}` : { ...successReceipt, to: testnetRegistryAddress } });
   };
-  const result = await checkArcTransactionConfirmed(transactionHash, registryAddress, { chainId: 5042002, rpcUrl: "https://example.com/testnet" });
+  const result = await checkArcTransactionConfirmed(transactionHash, testnetRegistryAddress, { chainId: 5042002, rpcUrl: "https://example.com/testnet" });
   assert.equal(result.status, "confirmed");
   assert.deepEqual(calls, ["https://example.com/testnet", "https://example.com/testnet"]);
 });
@@ -129,7 +144,7 @@ test("registry lookup checks chain identity before querying the contract", async
     methods.push(JSON.parse(request.body).method);
     return Response.json({ result: `0x${(5042002).toString(16)}` });
   };
-  assert.equal((await checkArcRegistryAnchored("1", `0x${"c".repeat(64)}`)).status, "unavailable");
+  assert.equal((await checkArcRegistryAnchored("1", `0x${"c".repeat(64)}`, registryAddress)).status, "unavailable");
   assert.deepEqual(methods, ["eth_chainId"]);
 });
 

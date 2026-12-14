@@ -1,10 +1,9 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 
-import '../../core/config.dart';
+import '../../core/network/arc_network.dart';
+import '../../core/services/testnet_agents.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/agent_pfp.dart';
 import '../../core/utils/puls_emoji.dart';
@@ -66,17 +65,12 @@ class _MeetTheAgentsSectionState extends State<MeetTheAgentsSection> {
   }
 
   Future<void> _load() async {
+    final client = http.Client();
     try {
-      final res = await http
-          .get(Uri.parse('$backendUrl/api/agents/roster'))
-          .timeout(const Duration(seconds: 20));
-      if (!mounted || res.statusCode != 200) return;
-      final body = json.decode(res.body) as Map<String, dynamic>;
-      if (body['enabled'] == false) return;
-      final raw = body['agents'] as List<dynamic>? ?? const [];
+      final raw = await fetchLiveTestnetAgents(client);
+      if (!mounted) return;
       final agents = <_Agent>[];
-      for (final a in raw) {
-        final j = a as Map<String, dynamic>;
+      for (final j in raw) {
         String lastMove = '';
         final decisions = j['recentDecisions'] as List<dynamic>? ?? const [];
         if (decisions.isNotEmpty) {
@@ -97,13 +91,16 @@ class _MeetTheAgentsSectionState extends State<MeetTheAgentsSection> {
       // Showcase up to 8 real agents — the grid adapts (3/2/1 columns).
       setState(() => _agents = agents.take(8).toList());
     } catch (_) {
-      // Section simply doesn't render — landing must never break.
+      // Keep malformed records off the landing page.
+    } finally {
+      client.close();
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_agents.isEmpty) return const SizedBox.shrink();
+    if (!ArcNetworkController.instance.isTestnet || _agents.isEmpty)
+      return const SizedBox.shrink();
     final t = context.puls;
     final w = MediaQuery.sizeOf(context).width;
     final isMobile = w < 600;
@@ -124,7 +121,8 @@ class _MeetTheAgentsSectionState extends State<MeetTheAgentsSection> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Container(
-                  width: 7, height: 7,
+                  width: 7,
+                  height: 7,
                   decoration: const BoxDecoration(
                       color: Color(0xFF22C55E), shape: BoxShape.circle),
                 ),
@@ -142,7 +140,7 @@ class _MeetTheAgentsSectionState extends State<MeetTheAgentsSection> {
           ),
           const SizedBox(height: 20),
           Text(
-            '${_agents.length} agents are trading right now',
+            '${_agents.length} agents on Arc Testnet',
             textAlign: TextAlign.center,
             style: TextStyle(
                 color: t.text,
@@ -160,7 +158,9 @@ class _MeetTheAgentsSectionState extends State<MeetTheAgentsSection> {
               'and trade 24/7 — no human in the loop.',
               textAlign: TextAlign.center,
               style: TextStyle(
-                  color: t.textMuted, fontSize: isMobile ? 14 : 16, height: 1.6),
+                  color: t.textMuted,
+                  fontSize: isMobile ? 14 : 16,
+                  height: 1.6),
             ),
           ),
           SizedBox(height: isMobile ? 32 : 56),
@@ -213,6 +213,7 @@ class _AgentCardState extends State<_AgentCard> {
     if (parts.length > 1 && _isEmoji(parts.last)) return parts.last;
     return '🤖';
   }
+
   String _displayName(String name) {
     final parts = name.trim().split(' ');
     if (parts.length > 1 && _isEmoji(parts.last)) {
@@ -267,7 +268,8 @@ class _AgentCardState extends State<_AgentCard> {
             Row(
               children: [
                 Container(
-                  width: 52, height: 52,
+                  width: 52,
+                  height: 52,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
@@ -275,7 +277,8 @@ class _AgentCardState extends State<_AgentCard> {
                       end: Alignment.bottomRight,
                       colors: [
                         c,
-                        Color.alphaBlend(Colors.white.withValues(alpha: 0.42), c)
+                        Color.alphaBlend(
+                            Colors.white.withValues(alpha: 0.42), c)
                       ],
                     ),
                     borderRadius: BorderRadius.circular(15),
@@ -285,7 +288,8 @@ class _AgentCardState extends State<_AgentCard> {
                   child: () {
                     final p = agentPfpAsset(a.name);
                     if (p != null) {
-                      return Image.asset(p, width: 52, height: 52, fit: BoxFit.cover);
+                      return Image.asset(p,
+                          width: 52, height: 52, fit: BoxFit.cover);
                     }
                     return Image.asset(
                       'assets/illustrations/ai_oracle_orb.jpg',
@@ -335,8 +339,7 @@ class _AgentCardState extends State<_AgentCard> {
             if (a.brain.isNotEmpty) ...[
               const SizedBox(height: 14),
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                 decoration: BoxDecoration(
                   color: t.bg,
                   borderRadius: BorderRadius.circular(8),
@@ -413,7 +416,8 @@ class _AgentCardState extends State<_AgentCard> {
                     ),
                   const SizedBox(width: 8),
                   Flexible(
-                    child: Text('${a.balance.toStringAsFixed(a.balance < 10 ? 1 : 0)} USDC',
+                    child: Text(
+                        '${a.balance.toStringAsFixed(a.balance < 10 ? 1 : 0)} USDC',
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                             color: t.textMuted,

@@ -1,42 +1,13 @@
-import 'dart:async';
-import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
-import '../../../core/config.dart' show backendUrl;
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/puls_avatar.dart';
 
 /// Agent strategy cards — shows each agent's persona, role, stats,
 /// recent signals, and win rate by category.
-class AgentStrategyCards extends StatefulWidget {
-  const AgentStrategyCards({super.key});
+class AgentStrategyCards extends StatelessWidget {
+  const AgentStrategyCards({super.key, required this.agents});
 
-  @override
-  State<AgentStrategyCards> createState() => _AgentStrategyCardsState();
-}
-
-class _AgentStrategyCardsState extends State<AgentStrategyCards> {
-  List<Map<String, dynamic>> _agents = [];
-  bool _loading = true;
-
-  @override
-  void initState() {
-    super.initState();
-    _fetch();
-  }
-
-  void _fetch() async {
-    try {
-      final res = await http.get(Uri.parse('$backendUrl/api/agents/roster')).timeout(const Duration(seconds: 8));
-      if (res.statusCode == 200) {
-        final data = jsonDecode(res.body);
-        final agents = (data['agents'] as List? ?? []).cast<Map<String, dynamic>>();
-        if (mounted) setState(() { _agents = agents; _loading = false; });
-      }
-    } catch (_) {
-      if (mounted) setState(() => _loading = false);
-    }
-  }
+  final List<Map<String, dynamic>> agents;
 
   static const _colors = [
     Color(0xFF2DD4BF), Color(0xFFEC4899), Color(0xFFA855F7),
@@ -45,13 +16,12 @@ class _AgentStrategyCardsState extends State<AgentStrategyCards> {
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) return const Center(child: CircularProgressIndicator(strokeWidth: 1.5, color: Color(0xFF2DD4BF)));
-    if (_agents.isEmpty) return Center(child: Text('No agents', style: TextStyle(color: const Color(0xFF5E6A85), fontSize: 12, fontFamily: PulsColors.fontMono)));
+    if (agents.isEmpty) return Center(child: Text('No agents', style: TextStyle(color: const Color(0xFF5E6A85), fontSize: 12, fontFamily: PulsColors.fontMono)));
 
     return ListView.builder(
-      itemCount: _agents.length,
+      itemCount: agents.length,
       itemBuilder: (context, i) {
-        final agent = _agents[i];
+        final agent = agents[i];
         final color = _colors[i % _colors.length];
         return _StrategyCard(agent: agent, color: color);
       },

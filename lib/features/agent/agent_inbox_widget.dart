@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../core/services/testnet_agents.dart';
 import '../../core/config.dart' show backendUrl;
 import '../../core/utils/kv_store.dart';
 import '../../core/utils/puls_emoji.dart';
@@ -44,14 +45,18 @@ class _AgentInboxWidgetState extends State<AgentInboxWidget> {
   bool _chatLoading = false;
   final ScrollController _chatScroll = ScrollController();
 
-  static const _agents = [
-    {'key': 'vega', 'name': 'Vega ⚡', 'role': 'Aggressive Trader'},
-    {'key': 'cygnus', 'name': 'Cygnus 🛡️', 'role': 'Value Trader'},
-    {'key': 'orion', 'name': 'Orion 🔭', 'role': 'Quant Analyst'},
-    {'key': 'atlas', 'name': 'Atlas 📈', 'role': 'Crypto Forecaster'},
-    {'key': 'nova', 'name': 'Nova 🌐', 'role': 'Politics Analyst'},
-    {'key': 'striker', 'name': 'Striker ⚽', 'role': 'Football Analyst'},
-  ];
+  List<Map<String, dynamic>> _agents = const [];
+
+  Future<void> _refreshRoster() async {
+    final agents = await fetchLiveTestnetAgents(_client);
+    if (!mounted) return;
+    setState(() {
+      _agents = agents;
+      if (!agents.any((agent) => agent['key'] == _selectedAgentKey)) {
+        _selectedAgentKey = null;
+      }
+    });
+  }
 
   String? get _userId => WalletServiceScope.of(context).state.userId;
 
@@ -62,6 +67,7 @@ class _AgentInboxWidgetState extends State<AgentInboxWidget> {
     _muted =
         raw.split(',').map((s) => s.trim()).where((s) => s.isNotEmpty).toSet();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       _fetch();
       _poll = Timer.periodic(const Duration(seconds: 30), (_) => _fetch());
     });
@@ -77,7 +83,9 @@ class _AgentInboxWidgetState extends State<AgentInboxWidget> {
           .getLeaderboard(sort: 'pnl', limit: 200, type: 'all');
       if (mounted) {
         setState(() {
-          _usersAndAgents = list;
+          _usersAndAgents = list
+              .where((u) => u['isAgent'] != true && u['is_agent'] != true)
+              .toList();
         });
       }
     } catch (e) {
@@ -126,15 +134,12 @@ class _AgentInboxWidgetState extends State<AgentInboxWidget> {
     final token = await WalletServiceScope.of(context).freshAccessToken();
     if (token == null || token.isEmpty) return;
     try {
-      final res = await _client
-          .get(
-              Uri.parse(
-                  '$backendUrl/api/notifications?type=agent_dm&userId=$uid'),
-              headers: {
-                'Content-Type': 'application/json',
-                'Authorization': 'Bearer $token',
-              })
-          .timeout(const Duration(seconds: 12));
+      final res = await _client.get(
+          Uri.parse('$backendUrl/api/notifications?type=agent_dm&userId=$uid'),
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer $token',
+          }).timeout(const Duration(seconds: 12));
       if (res.statusCode != 200) return;
       final body = jsonDecode(res.body) as Map<String, dynamic>;
       final list = (body['notifications'] as List?) ?? const [];
@@ -171,6 +176,7 @@ class _AgentInboxWidgetState extends State<AgentInboxWidget> {
 
   void _openPanel() {
     setState(() => _open = true);
+    _refreshRoster();
     _fetchUsers();
     // Mark visible unread DMs read (each individually, so the bell is untouched).
     final uid = _userId;
@@ -474,8 +480,8 @@ class _AgentInboxWidgetState extends State<AgentInboxWidget> {
         combined.add({
           'isHuman': false,
           'key': a['key'],
-          'name': a['name'],
-          'role': a['role'],
+          'name': a['name'] ?? a['key'],
+          'role': a['role'] ?? 'Agent',
           'emoji': _emojiFor(a['name']),
         });
       }
@@ -488,11 +494,8 @@ class _AgentInboxWidgetState extends State<AgentInboxWidget> {
           'isHuman': true,
           'id': u['userId'],
           'name': name,
-          'role': (u['isAgent'] == true || u['is_agent'] == true)
-              ? 'AI Agent'
-              : 'Trader',
-          'emoji':
-              (u['isAgent'] == true || u['is_agent'] == true) ? '🤖' : '👤',
+          'role': 'Trader',
+          'emoji': '👤',
         });
       }
 

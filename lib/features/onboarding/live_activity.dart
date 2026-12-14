@@ -5,10 +5,11 @@ import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/config.dart';
+import '../../core/network/arc_network.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 
-/// "Live from the chain" — real recent trades with Arcscan proof links and
+/// "Live from Arc Testnet" — real recent trades with Arcscan proof links and
 /// real protocol stats. Renders nothing if the backend is unreachable.
 class LiveActivitySection extends StatefulWidget {
   const LiveActivitySection({super.key});
@@ -38,6 +39,7 @@ class _LiveActivitySectionState extends State<LiveActivitySection> {
 
   Future<void> _load() async {
     try {
+      if (!ArcNetworkController.instance.isTestnet) return;
       final results = await Future.wait([
         http
             .get(Uri.parse('$backendUrl/api/trade/recent?limit=20'))
@@ -53,7 +55,9 @@ class _LiveActivitySectionState extends State<LiveActivitySection> {
         final seen = <String>{};
         for (final raw in json.decode(results[0].body) as List<dynamic>) {
           final j = raw as Map<String, dynamic>;
-          if (j['state'] != 'COMPLETE') continue;
+          if (!ArcNetwork.testnet.matches(j) || j['state'] != 'COMPLETE') {
+            continue;
+          }
           final q = j['question'] as String? ?? '';
           final tx = j['tx_hash'] as String? ?? '';
           if (q.isEmpty || tx.isEmpty || !seen.add(tx)) continue;
@@ -71,7 +75,11 @@ class _LiveActivitySectionState extends State<LiveActivitySection> {
       setState(() {
         _trades = trades;
         if (results[1].statusCode == 200) {
-          _stats = json.decode(results[1].body) as Map<String, dynamic>;
+          final stats = json.decode(results[1].body)['networks']?['testnet'];
+          if (stats is Map<String, dynamic> &&
+              stats['arcChainId'] == ArcNetwork.testnet.chainId) {
+            _stats = stats;
+          }
         }
       });
     } catch (_) {
@@ -85,7 +93,8 @@ class _LiveActivitySectionState extends State<LiveActivitySection> {
 
   @override
   Widget build(BuildContext context) {
-    if (_trades.isEmpty) return const SizedBox.shrink();
+    if (!ArcNetworkController.instance.isTestnet || _trades.isEmpty)
+      return const SizedBox.shrink();
     final t = context.puls;
     final w = MediaQuery.sizeOf(context).width;
     final isMobile = w < 600;
@@ -101,7 +110,7 @@ class _LiveActivitySectionState extends State<LiveActivitySection> {
           child: Column(
             children: [
               Text(
-                'Live from the chain',
+                'Live from Arc Testnet',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                     color: t.text,
@@ -187,9 +196,7 @@ class _TradeRowState extends State<_TradeRow> {
           duration: const Duration(milliseconds: 120),
           padding: EdgeInsets.symmetric(
               horizontal: widget.isMobile ? 14 : 20, vertical: 14),
-          color: _hover
-              ? t.brand.withValues(alpha: 0.04)
-              : Colors.transparent,
+          color: _hover ? t.brand.withValues(alpha: 0.04) : Colors.transparent,
           child: Row(
             children: [
               Container(
@@ -224,9 +231,7 @@ class _TradeRowState extends State<_TradeRow> {
               Text(
                 '\$${tr.amount.toStringAsFixed(tr.amount == tr.amount.roundToDouble() ? 0 : 2)}',
                 style: TextStyle(
-                    color: t.text,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700),
+                    color: t.text, fontSize: 13, fontWeight: FontWeight.w700),
               ),
               if (!widget.isMobile) ...[
                 const SizedBox(width: 16),

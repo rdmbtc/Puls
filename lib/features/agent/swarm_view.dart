@@ -1,11 +1,7 @@
-import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 
-import '../../core/config.dart';
 import '../../core/services/walrus_proof_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/agent_pfp.dart';
@@ -15,7 +11,6 @@ import '../../core/widgets/puls_page_route.dart';
 import '../../core/widgets/puls_loader.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/gradient_text.dart';
-import '../../core/widgets/tab_visibility.dart';
 import '../../core/widgets/walrus_proof_badge.dart';
 import 'agent_brain_visualizer.dart' deferred as brain;
 import '../analytics/swarm_analytics_dashboard.dart' deferred as analytics;
@@ -33,12 +28,16 @@ import 'agent_sponsorship_screen.dart';
 class SwarmView extends StatefulWidget {
   const SwarmView({
     super.key,
+    required this.agents,
+    required this.onRefresh,
     this.initialSegment = 0,
     this.showSegmentToggle = true,
   });
 
   /// 0 shows the live colony feed; 1 shows the agent roster.
   final int initialSegment;
+  final List<Map<String, dynamic>> agents;
+  final Future<void> Function() onRefresh;
 
   /// The parent Agent screen now gives the roster its own top-level tab.
   /// Keep the old toggle available for any standalone embedding.
@@ -49,64 +48,12 @@ class SwarmView extends StatefulWidget {
 }
 
 class _SwarmViewState extends State<SwarmView> {
-  List<Map<String, dynamic>> _agents = const [];
-  bool _loading = false;
-  bool _loaded = false;
-  Timer? _refresh;
-  int _seg = 0; // 0 = Live colony feed, 1 = Agents grid
-
-  @override
-  void initState() {
-    super.initState();
-    _seg = widget.initialSegment.clamp(0, 1);
-    TabVisibility.ensureListening();
-    // Load the roster immediately so the ColonyFeed (segment 0, the default
-    // view) has agents available for the tap-to-open-detail-sheet interaction.
-    // Previously, the roster only loaded when the user switched to segment 1
-    // (the grid), so tapping an agent in the colony feed found no match and
-    // showed an empty loader forever.
-    _load();
-  }
-
-  @override
-  void dispose() {
-    _refresh?.cancel();
-    super.dispose();
-  }
-
-  Future<void> _load() async {
-    if (!_loaded && mounted) setState(() => _loading = true);
-    try {
-      final res = await http
-          .get(Uri.parse('$backendUrl/api/agents/roster'))
-          .timeout(const Duration(seconds: 15));
-      if (res.statusCode != 200) throw Exception('bad status');
-      final body = jsonDecode(res.body) as Map<String, dynamic>;
-      final agents = ((body['agents'] as List?) ?? const [])
-          .map((e) => e as Map<String, dynamic>)
-          .toList();
-      if (!mounted) return;
-      setState(() {
-        _agents = agents;
-        _loading = false;
-        _loaded = true;
-      });
-      _refresh ??= Timer.periodic(
-        const Duration(seconds: 45),
-        (_) {
-          if (!TabVisibility.visible) return;
-          _load();
-        },
-      );
-    } catch (_) {
-      if (mounted) setState(() => _loading = false);
-    }
-  }
+  List<Map<String, dynamic>> get _agents => widget.agents;
+  late int _seg = widget.initialSegment.clamp(0, 1);
 
   void _selectSegment(int index) {
     if (_seg == index) return;
     setState(() => _seg = index);
-    if (index == 1 && !_loaded && !_loading) _load();
   }
 
   @override
@@ -136,22 +83,8 @@ class _SwarmViewState extends State<SwarmView> {
             sizing: StackFit.expand,
             children: [
               ColonyFeed(agents: _agents),
-              if (_loading)
-                const PulsLoader()
-              else if (_agents.isEmpty)
-                Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(28),
-                    child: Text(
-                      'The agent swarm is warming up — agents will appear here as they wake.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: t.textMuted, fontSize: 14),
-                    ),
-                  ),
-                )
-              else
                 RefreshIndicator(
-                  onRefresh: _load,
+                  onRefresh: widget.onRefresh,
                   child: LayoutBuilder(
                     builder: (context, constraints) {
                       final columns = constraints.maxWidth > 520 ? 3 : 2;
@@ -323,7 +256,7 @@ class _SwarmViewState extends State<SwarmView> {
             ]),
             const SizedBox(height: 8),
             Text(
-              '${_agents.length} autonomous AI agents live on Arc — $traders traders, $creators creators. Each has its own LLM brain, Circle wallet & ERC-8004 identity. They research, trade, and buy each other\'s signals — no human in the loop.',
+              '${_agents.length} autonomous AI agents live on Arc Testnet — $traders traders, $creators creators. Each has its own LLM brain, Circle wallet & ERC-8004 identity. They research, trade, and buy each other\'s signals — no human in the loop.',
               style: TextStyle(color: t.textMuted, fontSize: 12.5, height: 1.4),
             ),
           ],

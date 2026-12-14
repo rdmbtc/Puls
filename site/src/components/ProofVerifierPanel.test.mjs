@@ -23,6 +23,8 @@ function harness(options = {}) {
   let pendingFetch;
   const arcCalls = [];
   const effects = [];
+  const network = options.network ?? "mainnet";
+  const testnet = network === "testnet";
   const anchored = { status: "anchored", anchored: true, rpcLatencyMs: 1 };
   const unavailable = { status: "unavailable", anchored: null, rpcLatencyMs: 1 };
   const proofs = ["a", "b"].map((id) => ({
@@ -55,9 +57,10 @@ function harness(options = {}) {
     "@/lib/puls-data": {
       cleanAgentDisplayName: (name) => name,
       getAgentAvatarSrc: () => undefined,
-      getProofArcNetworkLabel: () => "Arc Mainnet (5042)",
+      getProofArcNetwork: () => options.unknownNetwork ? undefined : network,
+      getProofArcNetworkLabel: () => testnet ? "Arc Testnet (5042002)" : "Arc Mainnet (5042)",
       getProofArcTxUrl: () => undefined,
-      getProofArcVerificationContext: () => options.unknownNetwork ? undefined : ({ chainId: 5042, rpcUrl: "https://example.com", registryAddress: "registry" }),
+      getProofArcVerificationContext: () => options.unknownNetwork ? undefined : ({ chainId: testnet ? 5042002 : 5042, rpcUrl: "https://example.com", registryAddress: "registry" }),
       getProofNetworkLabel: () => "Sui Mainnet + Walrus Mainnet",
       getProofStorageNetwork: () => "mainnet",
       getProofSuiTxUrl: () => undefined,
@@ -97,7 +100,7 @@ function harness(options = {}) {
   const render = () => {
     cursor = 0;
     globalThis.window = { location: { href: `https://example.com/?proof=${options.linkedBlob ?? "blob-a"}#proofs` }, addEventListener() {}, removeEventListener() {} };
-    const tree = compiledModule.exports.ProofVerifierPanel({ initialFeed: { proofs, totalProofs: 2, registryAddress: "registry" } });
+    const tree = compiledModule.exports.ProofVerifierPanel({ network, initialFeed: { proofs, totalProofs: 2, registryAddress: "registry" } });
     while (effects.length) effects.shift()();
     return tree;
   };
@@ -151,6 +154,7 @@ test("a late restore for receipt A cannot confirm or overwrite receipt B", async
   assert.match(final, /hash-b/);
   assert.doesNotMatch(final, /hash-a|Arc confirmed/);
   assert.match(final, /Not confirmed · Arc RPC unavailable/);
+  assert.doesNotMatch(final, /isAnchored\(\)/);
 });
 
 test("a stale verification failure cannot clear the newer receipt result", async () => {
@@ -170,8 +174,45 @@ test("a stale verification failure cannot clear the newer receipt result", async
 test("verification passes the receipt chain to Arc checks", async () => {
   const app = harness();
   await verifyRow(app, 0);
+  assert.match(text(app.render()), /Mainnet verification/);
   assert.equal(app.arcCalls[0].context.chainId, 5042);
   assert.equal(app.arcCalls[0].registry, "registry");
+});
+
+test("testnet proof selection, demo and shared link keep the testnet network", async (t) => {
+  const app = harness({ network: "testnet" });
+  const tree = app.render();
+  assert.match(text(tree), /Testnet verification/);
+  assert.match(text(tree), /Arc Testnet \(5042002\)/);
+  assert.doesNotMatch(text(tree), /Mainnet receipts|Mainnet factory|Inspect Mainnet Factory|Mainnet verification/);
+  assert.equal(elements(tree, (node) => node.type === "DemoVideoModal")[0].props.network, "testnet");
+  button(tree, "Verify latest proof").props.onClick();
+  await new Promise(setImmediate);
+  assert.equal(app.arcCalls[0].context.chainId, 5042002);
+  let link;
+  const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  Object.defineProperty(globalThis, "navigator", {
+    configurable: true, value: { clipboard: { writeText: (url) => { link = new URL(url); } } },
+  });
+  t.after(() => {
+    if (originalNavigator) Object.defineProperty(globalThis, "navigator", originalNavigator);
+    else delete globalThis.navigator;
+  });
+  button(app.render(), "Copy proof link").props.onClick();
+  assert.equal(link.searchParams.get("network"), "testnet");
+  assert.equal(link.searchParams.get("proof"), "blob-a");
+});
+
+test("unavailable Walrus bytes leave no verification result", async () => {
+  const app = harness();
+  const fetch = app.holdFetch();
+  await verifyRow(app, 0);
+  fetch.reject(new Error("Walrus offline"));
+  await new Promise(setImmediate);
+  const result = text(app.render());
+  assert.match(result, /Walrus offline/);
+  assert.doesNotMatch(result, /HASH MATCH|isAnchored\(\)|Confirmed on chain/);
+  assert.equal(app.arcCalls.length, 0);
 });
 
 test("missing Arc network keeps a local hash match independent and unconfirmed", async () => {
@@ -210,6 +251,7 @@ test("a receipt RPC failure stays unavailable even when the registry anchor exis
   const result = text(app.render());
   assert.match(result, /SHA-256 matches/);
   assert.match(result, /RPC unavailable/);
+  assert.doesNotMatch(result, /isAnchored\(\) = false/);
   assert.doesNotMatch(result, /Anchor found|Arc confirmed|Confirmed on chain/);
 });
 

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/services/walrus_proof_service.dart';
+import '../../core/network/arc_network.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/agent_pfp.dart';
 import '../../core/utils/formatters.dart';
@@ -38,12 +39,14 @@ class _WalrusProofsFeedState extends State<WalrusProofsFeed> {
   String? _storageNetwork = 'mainnet';
   bool _loadFailed = false;
   bool _fetching = false;
+  int _request = 0;
   bool _loading = true;
   Timer? _refresh;
 
   @override
   void initState() {
     super.initState();
+    ArcNetworkController.instance.addListener(_changeNetwork);
     TabVisibility.ensureListening();
     _load();
     _refresh = Timer.periodic(const Duration(seconds: 30), (_) {
@@ -54,27 +57,53 @@ class _WalrusProofsFeedState extends State<WalrusProofsFeed> {
 
   @override
   void dispose() {
+    ArcNetworkController.instance.removeListener(_changeNetwork);
     _refresh?.cancel();
     super.dispose();
+  }
+
+  void _changeNetwork() {
+    setState(() {
+      _loading = true;
+      _fetching = false;
+      _proofs = const [];
+      _totalProofs = 0;
+      _registryAddress = null;
+      _explorerUrl = null;
+      _storageNetwork = 'mainnet';
+    });
+    _load();
   }
 
   Future<void> _load() async {
     if (_fetching) return;
     _fetching = true;
-    final data =
-        await (widget.loadProofs ?? WalrusProofService.fetchRecentProofs)();
+    final request = ++_request;
+    final chainId = ArcNetworkController.instance.chainId;
+    Map<String, dynamic> data;
+    try {
+      data =
+          await (widget.loadProofs ?? WalrusProofService.fetchRecentProofs)();
+    } catch (_) {
+      data = const {};
+    }
+    if (!mounted || request != _request) return;
     _fetching = false;
-    if (!mounted) return;
-    final list = (data['proofs'] as List<WalrusProofRecord>?) ?? const [];
+    final raw = (data['proofs'] as List<WalrusProofRecord>?) ?? const [];
+    final list = raw.where((p) => p.arcChainId == chainId).toList();
     setState(() {
-      if (data.isNotEmpty) {
+      _loadFailed = data.isEmpty ||
+          data['unavailable'] == true ||
+          data['arcChainId'] != chainId;
+      if (!_loadFailed) {
         _proofs = list;
-        _totalProofs = (data['totalProofs'] as int?) ?? list.length;
+        _totalProofs = list.length == raw.length
+            ? (data['totalProofs'] as int?) ?? list.length
+            : list.length;
         _registryAddress = data['registryAddress'] as String?;
         _explorerUrl = data['explorerUrl'] as String?;
         _arcChainId = data['arcChainId'] as int?;
       }
-      _loadFailed = data.isEmpty;
       _loading = false;
     });
   }
@@ -92,14 +121,7 @@ class _WalrusProofsFeedState extends State<WalrusProofsFeed> {
     final visibleProofs = _proofs
         .where((p) =>
             _storageNetwork == null || p.storageNetwork == _storageNetwork)
-        .toList()
-      ..sort((a, b) {
-        final mainnetOrder = (b.arcChainId == 5042 ? 1 : 0)
-            .compareTo(a.arcChainId == 5042 ? 1 : 0);
-        return mainnetOrder != 0
-            ? mainnetOrder
-            : (b.timestamp ?? 0).compareTo(a.timestamp ?? 0);
-      });
+        .toList();
     if (_loading) {
       return const PulsLoader();
     }
@@ -118,7 +140,9 @@ class _WalrusProofsFeedState extends State<WalrusProofsFeed> {
           ] else
             const SizedBox(height: 6),
           Text(
-            'Walrus + Morse proofs',
+            ArcNetworkController.instance.isTestnet
+                ? 'Arc Testnet proofs'
+                : 'Arc Mainnet receipts',
             style: TextStyle(
                 color: t.text, fontWeight: FontWeight.w900, fontSize: 17),
           ),
@@ -128,28 +152,30 @@ class _WalrusProofsFeedState extends State<WalrusProofsFeed> {
             style: TextStyle(color: t.textMuted, fontSize: 13),
           ),
           const SizedBox(height: 14),
-          Wrap(
-            spacing: 8,
-            children: [
-              for (final option in const [
-                ('mainnet', 'Mainnet'),
-                ('testnet', 'Testnet history'),
-                (null, 'All'),
-              ])
-                ChoiceChip(
-                  label: Text(option.$2),
-                  selected: _storageNetwork == option.$1,
-                  selectedColor: t.brandSubtle,
-                  backgroundColor: t.surface,
-                  labelStyle: TextStyle(
-                    color: _storageNetwork == option.$1 ? t.brand : t.textMuted,
-                    fontWeight: FontWeight.w700,
+          if (ArcNetworkController.instance.isTestnet)
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final option in const [
+                  ('mainnet', 'Mainnet'),
+                  ('testnet', 'Testnet history'),
+                  (null, 'All'),
+                ])
+                  ChoiceChip(
+                    label: Text(option.$2),
+                    selected: _storageNetwork == option.$1,
+                    selectedColor: t.brandSubtle,
+                    backgroundColor: t.surface,
+                    labelStyle: TextStyle(
+                      color:
+                          _storageNetwork == option.$1 ? t.brand : t.textMuted,
+                      fontWeight: FontWeight.w700,
+                    ),
+                    onSelected: (_) =>
+                        setState(() => _storageNetwork = option.$1),
                   ),
-                  onSelected: (_) =>
-                      setState(() => _storageNetwork = option.$1),
-                ),
-            ],
-          ),
+              ],
+            ),
           const SizedBox(height: 14),
           if (_loadFailed) ...[
             Text(
@@ -234,7 +260,7 @@ class _WalrusProofsFeedState extends State<WalrusProofsFeed> {
           ),
           const SizedBox(height: 4),
           Text(
-            'Mainnet storage is independent of the selected Arc trading network.',
+            ArcNetworkController.instance.networkLabel,
             style: TextStyle(color: t.textMuted, fontSize: 12),
           ),
           const SizedBox(height: 18),
@@ -514,7 +540,9 @@ class _WalrusProofsFeedState extends State<WalrusProofsFeed> {
           ),
           const SizedBox(height: 4),
           Text(
-            'Pull down to refresh, or select All to inspect receipts from other storage networks.',
+            ArcNetworkController.instance.isTestnet
+                ? 'Pull down to refresh, or select All to inspect receipts from other storage networks.'
+                : 'Pull down to refresh Arc Mainnet receipts.',
             textAlign: TextAlign.center,
             style: TextStyle(color: t.textMuted, fontSize: 12),
           ),

@@ -19,6 +19,7 @@ import {
 import {
   ARCSCAN_BASE,
   ARC_MAINNET_FACTORY_ADDRESS,
+  getProofArcNetwork,
   getProofArcNetworkLabel,
   getProofArcTxUrl,
   getProofArcVerificationContext,
@@ -30,6 +31,7 @@ import {
   getProofSuiTxUrl,
   getProofWalrusUrl,
   type ProofFeedResult,
+  type ProofNetwork,
   type WalrusProofItem,
 } from "@/lib/puls-data";
 import { DemoVideoModal } from "@/components/DemoVideoModal";
@@ -49,10 +51,11 @@ import {
 
 interface ProofVerifierPanelProps {
   initialFeed: ProofFeedResult;
+  network?: ProofNetwork;
 }
 
 interface VerificationState {
-  status: "idle" | "verifying" | "verified" | "error";
+  status: "idle" | "verifying" | "verified" | "unavailable";
   phase?: "fetching" | "hashing" | "anchoring";
   blobId: string;
   marketId?: string;
@@ -76,6 +79,7 @@ interface VerificationState {
   schema?: string;
   parentMemoryBlobs?: Array<{
     blobId: string;
+    walrusNetwork?: ProofNetwork;
     morseEntryId?: string;
     used?: boolean;
   }>;
@@ -86,9 +90,12 @@ function isEvmTxHash(value?: string | null): value is string {
   return typeof value === "string" && /^0x[0-9a-fA-F]{64}$/.test(value.trim());
 }
 
-export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
+export function ProofVerifierPanel({ initialFeed, network: selectedNetwork }: ProofVerifierPanelProps) {
   const proofs = initialFeed.proofs;
   const totalProofs = initialFeed.totalProofs;
+  const network = selectedNetwork ?? getProofArcNetwork(proofs[0] ?? {}) ?? "mainnet";
+  const mainnet = network === "mainnet";
+  const feedLabel = mainnet ? "Mainnet receipts" : "Testnet proofs";
   const [selectedId, setSelectedId] = useState<string>(
     initialFeed.proofs[0]?.id ?? ""
   );
@@ -118,7 +125,7 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
       setSelectedId(proof.id);
       if (!proof.sha256Hash) {
         setVerification({
-          status: "error",
+          status: "unavailable",
           blobId: proof.blobId,
           error:
             "This proof item has no committed SHA-256 hash in the feed, so browser comparison is disabled.",
@@ -162,6 +169,8 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
           )
           .map((item) => ({
             blobId: typeof item.blobId === "string" ? item.blobId : "",
+            walrusNetwork: item.walrusNetwork === "mainnet" || item.walrusNetwork === "testnet"
+              ? item.walrusNetwork : getProofStorageNetwork(proof),
             morseEntryId:
               typeof item.morseEntryId === "string"
                 ? item.morseEntryId
@@ -204,7 +213,7 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
       } catch (err) {
         if (requestId !== verificationRequestRef.current) return;
         setVerification({
-          status: "error",
+          status: "unavailable",
           blobId: proof.blobId,
           marketId: proof.marketId,
           expectedSha256: normalizeHexHash(proof.sha256Hash),
@@ -285,15 +294,13 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
     return () => window.removeEventListener("hashchange", selectLinkedProof);
   }, [proofs]);
 
-  const verifyLatestMainnetProof = async () => {
-    const latest = proofs.find((proof) => getProofStorageNetwork(proof) === "mainnet");
-    if (latest) await verifyProof(latest);
-  };
+  const latest = proofs.find((proof) => getProofArcNetwork(proof) === network && proof.sha256Hash);
 
   const copyProofLink = async () => {
     if (!selectedProof) return;
     try {
       const url = new URL(window.location.href);
+      url.searchParams.set("network", network);
       url.searchParams.set("proof", selectedProof.blobId);
       url.hash = "proofs";
       await navigator.clipboard.writeText(url.href);
@@ -310,11 +317,15 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
     : null;
   const isCurrentVerification = Boolean(selectedProof && verification.blobId === selectedProof.blobId);
   const currentVerification = isCurrentVerification ? verification : undefined;
-  const arcConfirmed = isCurrentVerification && !verification.tamperBusy && isArcProofConfirmed(
-    verification.matched,
-    verification.onChainCheck,
-    verification.transactionCheck
-  );
+  const arcConfirmed = isCurrentVerification && verification.status !== "unavailable" &&
+    !verification.tamperBusy && isArcProofConfirmed(
+      verification.matched,
+      verification.onChainCheck,
+      verification.transactionCheck
+    );
+  const inspectorState = currentVerification?.status !== "verified"
+    ? currentVerification?.status
+    : arcConfirmed ? "verified" : currentVerification.matched ? "unconfirmed" : "mismatch";
   const selectedSuiTxUrl = selectedProof ? getProofSuiTxUrl(selectedProof) : undefined;
   const isVerifying = currentVerification?.status === "verifying";
   const isHashChecking = isVerifying && currentVerification?.phase === "hashing";
@@ -335,8 +346,8 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
   const stages = [
     {
       label: "Stored bytes", icon: Database,
-      value: bytesReady ? `${currentVerification?.byteLength?.toLocaleString("en-US")} bytes read` : isVerifying ? "Reading Walrus…" : currentVerification?.status === "error" ? "Read failed" : "Ready to read",
-      state: bytesReady ? "success" : currentVerification?.status === "error" ? "unavailable" : "idle",
+      value: bytesReady ? `${currentVerification?.byteLength?.toLocaleString("en-US")} bytes read` : isVerifying ? "Reading Walrus…" : currentVerification?.status === "unavailable" ? "Read failed" : "Ready to read",
+      state: bytesReady ? "success" : currentVerification?.status === "unavailable" ? "unavailable" : "idle",
       busy: isVerifying && !bytesReady,
     },
     {
@@ -358,12 +369,11 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
       <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
         <div>
           <h2 className="font-display text-[clamp(1.75rem,3vw,2.5rem)] font-bold leading-[1.15] tracking-[-0.02em] text-[#EAF0FF]">
-            Mainnet receipts. Verify the bytes.
+            {feedLabel}
           </h2>
           <p className="mt-3 max-w-[64ch] text-[16px] leading-[1.6] text-[#9AA6C0]">
-            Inspect live Walrus Mainnet receipts, recompute SHA-256 in your browser,
-            and open their Sui publication and Arc transaction records. Each check uses
-            the network recorded by that receipt.
+            Recompute SHA-256 from the original Walrus bytes and check the registry
+            and anchor transaction on {mainnet ? "Arc Mainnet" : "Arc Testnet"}.
           </p>
         </div>
 
@@ -376,7 +386,7 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
             <Play className="h-3.5 w-3.5 text-[#34E5C0]" aria-hidden="true" />
             <span>Watch Product Demo</span>
           </button>
-          <a
+          {mainnet && <a
             href={`${ARCSCAN_BASE}/address/${ARC_MAINNET_FACTORY_ADDRESS}`}
             target="_blank"
             rel="noopener noreferrer"
@@ -384,7 +394,7 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
           >
             <span>Inspect Mainnet Factory</span>
             <ExternalLink className="h-3.5 w-3.5 text-[#9AA6C0]" aria-hidden="true" />
-          </a>
+          </a>}
         </div>
       </div>
 
@@ -393,17 +403,16 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
           The shared receipt is no longer in the recent feed. Select a current receipt below to inspect it.
         </p>
       )}
-      {/* Mainnet Evidence Metadata + Browser Verification */}
       <div className="puls-panel mt-8 overflow-hidden rounded-2xl border border-[#222B40] bg-[#121829]">
         <div className="flex flex-col justify-between gap-5 border-b border-[#222B40] p-6 lg:flex-row lg:items-center">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 sm:gap-8">
+          <div className={mainnet ? "grid grid-cols-1 gap-4 sm:grid-cols-3 sm:gap-8" : undefined}>
             <div>
-              <p className="text-[13px] text-[#9AA6C0]">Mainnet receipts in this feed</p>
+              <p className="text-[13px] text-[#9AA6C0]">{feedLabel} in this feed</p>
               <p className="tabular-nums mt-1 text-[22px] font-bold text-[#EAF0FF]">
                 {totalProofs.toLocaleString("en-US")}
               </p>
             </div>
-            <div>
+            {mainnet && <div>
               <p className="text-[13px] text-[#9AA6C0]">Arc Mainnet factory</p>
               <a
                 href={`${ARCSCAN_BASE}/address/${ARC_MAINNET_FACTORY_ADDRESS}`}
@@ -417,20 +426,20 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
                   8
                 )}
               </a>
-            </div>
-            <div>
+            </div>}
+            {mainnet && <div>
               <p className="text-[13px] text-[#9AA6C0]">Morse publication</p>
               <p className="font-mono-code mt-1 text-[13.5px] text-[#EAF0FF]">
                 {initialFeed.publicationSlug || MORSE_PUBLICATION_SLUG}
               </p>
-            </div>
+            </div>}
           </div>
 
           <div className="flex min-w-0 flex-col items-stretch gap-2 sm:flex-row sm:items-center">
             <button
               type="button"
-              onClick={() => void verifyLatestMainnetProof()}
-              disabled={proofs.length === 0 || verification.status === "verifying"}
+              onClick={() => latest && void verifyProof(latest)}
+              disabled={!latest || verification.status === "verifying"}
               className="cta-neon inline-flex min-h-11 min-w-0 items-center justify-center gap-2 rounded-xl bg-[#34E5C0] px-4 py-3 text-[13px] font-semibold text-[#0A0E1A] hover:bg-[#52EBD0] disabled:cursor-not-allowed disabled:opacity-65 sm:px-5 sm:text-[14px]"
             >
               {verification.status === "verifying" ? (
@@ -453,7 +462,7 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
           {/* Proof Feed Table */}
           <div className="min-w-0 lg:col-span-7">
             <table className="w-full table-fixed border-collapse text-left">
-              <caption className="sr-only">Recent Walrus Mainnet receipts. Select a row to inspect it, or Verify to check its original bytes.</caption>
+              <caption className="sr-only">{feedLabel}. Select a row to inspect it, or Verify to check its original bytes.</caption>
               <thead>
                 <tr className="border-b border-[#222B40] text-[12.5px] font-medium text-[#9AA6C0]">
                   <th scope="col" className="py-3 pl-3 pr-2 sm:w-[30%] sm:pl-5 sm:pr-3">Actor</th>
@@ -562,13 +571,13 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
           </div>
 
           {/* Browser-Side WebCrypto SHA-256 Inspector */}
-          <div data-state={currentVerification?.status === "verified" ? currentVerification.matched ? "verified" : "mismatch" : currentVerification?.status} aria-busy={isVerifying} className="puls-inspector flex min-w-0 flex-col justify-between p-4 sm:p-6 lg:col-span-5">
+          <div data-state={inspectorState} aria-busy={isVerifying} className="puls-inspector flex min-w-0 flex-col justify-between p-4 sm:p-6 lg:col-span-5">
             {selectedProof ? (
               <div>
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
                     <p className="text-[13px] font-medium text-[#9AA6C0]">
-                      Browser WebCrypto SHA-256 Inspector
+                      {mainnet ? "Mainnet verification" : "Testnet verification"}
                     </p>
                     <h3 className="mt-1 break-words text-[16px] font-semibold text-[#EAF0FF]">
                       {cleanAgentDisplayName(selectedProof.actor) || selectedProof.actor} · {selectedProof.timestamp}
@@ -602,7 +611,7 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
                 </div>
 
                 <p className="mt-3 text-[12.5px] text-[#9AA6C0]">
-                  This record: {getProofArcNetworkLabel(selectedProof)} · {getProofNetworkLabel(selectedProof)}
+                  {getProofArcNetworkLabel(selectedProof)} · {getProofNetworkLabel(selectedProof)}
                 </p>
 
                 <ol aria-label="Verification steps" className="mt-5 grid grid-cols-3 gap-2 rounded-xl border border-[#222B40] bg-[#0A0E1A] p-3">
@@ -626,7 +635,7 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
                     ? "This receipt has no committed hash. You can still inspect its original storage record."
                     : isVerifying
                       ? currentVerification?.phase === "fetching" ? "Reading original bytes from Walrus. No wallet signature is needed." : currentVerification?.phase === "hashing" ? "Computing the file hash locally in your browser." : "Hash computed. Checking the recorded Arc registry and anchor transaction."
-                      : currentVerification?.status === "error"
+                      : currentVerification?.status === "unavailable"
                         ? "The check could not finish. Retry or open the original receipt below."
                         : currentVerification?.status === "verified"
                           ? currentVerification.matched ? "Original bytes match the commitment. Arc confirmation is a separate check." : "These bytes differ from the commitment. Restore the original to check again."
@@ -670,7 +679,7 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
                           </p>
                         </div>
 
-                        {verification.onChainCheck && (
+                        {verification.onChainCheck && verification.onChainCheck.status !== "unavailable" && (
                           <div className="py-2.5">
                             <div className="flex items-center justify-between gap-2">
                               <p className="text-[#9AA6C0]">
@@ -690,20 +699,10 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
                                 className={
                                   verification.onChainCheck.status === "anchored"
                                     ? "font-semibold text-[#EAF0FF]"
-                                    : verification.onChainCheck.status ===
-                                        "not_anchored"
-                                      ? "font-semibold text-[#F87171]"
-                                      : "text-[#9AA6C0]"
+                                    : "font-semibold text-[#F87171]"
                                 }
                               >
-                                {verification.onChainCheck.status === "anchored"
-                                  ? "true"
-                                  : verification.onChainCheck.status ===
-                                      "not_anchored"
-                                    ? "false"
-                                    : anchorMetadataMissing
-                                      ? "Network or registry missing"
-                                      : "RPC unavailable"}
+                                {verification.onChainCheck.status === "anchored" ? "true" : "false"}
                               </span>
                             </p>
                           </div>
@@ -751,7 +750,7 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
                                 {verification.parentMemoryBlobs.map((p) => (
                                   <a
                                     key={p.blobId}
-                                    href={getProofWalrusUrl({ blobId: p.blobId })}
+                                    href={getProofWalrusUrl(p)}
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono-code text-[11px] transition ${
@@ -886,7 +885,7 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
                   </a>
                 </div>
 
-                {verification.status === "error" &&
+                {verification.status === "unavailable" &&
                   verification.blobId === selectedProof.blobId && (
                     <p
                       role="alert"
@@ -941,7 +940,7 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
               </div>
             ) : (
               <p className="text-[14px] text-[#9AA6C0]">
-                No Walrus Mainnet receipts are available right now. Refresh to try again.
+                No {feedLabel} are available right now. Refresh to try again.
               </p>
             )}
 
@@ -958,6 +957,7 @@ export function ProofVerifierPanel({ initialFeed }: ProofVerifierPanelProps) {
       <DemoVideoModal
         open={videoModalOpen}
         onClose={() => setVideoModalOpen(false)}
+        network={network}
       />
     </div>
   );

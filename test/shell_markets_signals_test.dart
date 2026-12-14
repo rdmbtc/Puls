@@ -65,7 +65,8 @@ void main() {
     await tester.pumpWidget(_host(const AgentScreen()));
     await tester.pump(const Duration(milliseconds: 300));
 
-    for (final label in ['Live Swarm', 'My Agent', 'Signals', 'Proof']) {
+    expect(find.textContaining('Live Swarm'), findsNothing);
+    for (final label in ['Agents', 'My Agent', 'Signals', 'Proof']) {
       expect(find.widgetWithText(Tab, label), findsOneWidget);
     }
     await tester.tap(find.text('Arc + Walrus Proofs · Inspect Blob IDs & Arcscan tx'));

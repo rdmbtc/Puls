@@ -147,6 +147,9 @@ export interface ArcVerificationOptions {
 }
 
 async function arcRpcRequest(method: string, params: unknown[], options: ArcVerificationOptions, signal: AbortSignal): Promise<Response> {
+  if (options.chainId === 5042002 && !options.rpcUrl) {
+    throw new Error("Arc Testnet RPC URL is missing");
+  }
   return fetch(options.rpcUrl ?? DEFAULT_ARC_RPC_PROXY, {
     method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store",
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }), signal,
@@ -161,16 +164,29 @@ async function requireArcChain(options: ArcVerificationOptions, signal: AbortSig
     throw new Error(`Arc RPC did not confirm ${expected === 5042 ? "Arc Mainnet" : "Arc Testnet"} (${expected})`);
   }
 }
-const DEFAULT_REGISTRY_ADDRESS = "0x50cbe4a7803797fec7e6a3542f38de2ed5bb81f6";
+
+function isRegistryAddress(address: string | undefined): address is string {
+  return typeof address === "string" && /^0x[0-9a-fA-F]{40}$/.test(address) && !/^0x0{40}$/.test(address);
+}
 
 export async function checkArcRegistryAnchored(
   marketId: string | undefined,
   sha256Hex: string,
-  registryAddress: string = DEFAULT_REGISTRY_ADDRESS,
+  registryAddress: string | undefined,
   options: ArcVerificationOptions = {}
 ): Promise<ArcRegistryCheckResult> {
   const cleanMarketId = (marketId ?? "").trim();
   const cleanHash = normalizeHexHash(sha256Hex).replace(/^0x/, "");
+
+  if (!isRegistryAddress(registryAddress)) {
+    return {
+      status: "unavailable",
+      anchored: null,
+      rpcLatencyMs: 0,
+      marketId: cleanMarketId,
+      error: "Missing or invalid Arc registry address",
+    };
+  }
 
   if (!/^\d+$/.test(cleanMarketId) || !/^[0-9a-f]{64}$/.test(cleanHash)) {
     return {
@@ -192,7 +208,7 @@ export async function checkArcRegistryAnchored(
     let res: Response;
     try {
       await requireArcChain(options, controller.signal);
-      res = await arcRpcRequest("eth_call", [{ to: registryAddress || DEFAULT_REGISTRY_ADDRESS, data: callData }, "latest"], options, controller.signal);
+      res = await arcRpcRequest("eth_call", [{ to: registryAddress, data: callData }, "latest"], options, controller.signal);
     } finally { window.clearTimeout(timer); }
 
     const rpcLatencyMs = Math.max(1, Math.round(performance.now() - started));
@@ -252,7 +268,7 @@ export interface ArcTransactionCheckResult {
 
 export async function checkArcTransactionConfirmed(
   transactionHash: string | null | undefined,
-  registryAddress: string = DEFAULT_REGISTRY_ADDRESS,
+  registryAddress: string | undefined,
   options: ArcVerificationOptions = {}
 ): Promise<ArcTransactionCheckResult> {
   const cleanHash = transactionHash?.trim();
@@ -261,6 +277,9 @@ export async function checkArcTransactionConfirmed(
   }
   if (!/^0x[0-9a-fA-F]{64}$/.test(cleanHash)) {
     return { status: "unavailable", error: "Invalid Arc anchor transaction hash" };
+  }
+  if (!isRegistryAddress(registryAddress)) {
+    return { status: "unavailable", error: "Missing or invalid Arc registry address" };
   }
 
   try {

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../core/network/arc_network.dart';
 import 'live_swarm_view.dart' show AgentSegToggle;
 import 'x402_payments.dart';
 import 'economy_feed.dart';
@@ -68,24 +69,36 @@ class _ProofViewState extends State<ProofView> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: ArcNetworkController.instance,
+        builder: (context, _) => _buildTabs(context),
+      );
+
+  Widget _buildTabs(BuildContext context) {
     final t = context.puls;
+    final testnet = ArcNetworkController.instance.isTestnet;
+    final tabs = [if (!testnet) 'Nanopayments', 'Economy', 'Walrus'];
+    final selected = testnet ? (_i == 1 ? 0 : 1) : _i;
     return Column(
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
           child: AgentSegToggle(
             t: t,
-            index: _i,
-            labels: const ['Nanopayments', 'Economy', 'Walrus'],
-            onChanged: _select,
+            index: selected,
+            labels: tabs,
+            onChanged: (i) => _select(testnet ? i + 1 : i),
           ),
         ),
         Expanded(
           child: IndexedStack(
-            index: _i,
+            index: selected,
             sizing: StackFit.expand,
-            children: const [X402Payments(), EconomyFeed(), WalrusProofsFeed()],
+            children: [
+              if (!testnet) const X402Payments(),
+              EconomyFeed(key: ValueKey(testnet)),
+              const WalrusProofsFeed(),
+            ],
           ),
         ),
       ],

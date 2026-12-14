@@ -20,7 +20,10 @@ import '../widgets/live_trade_tape.dart';
 import '../widgets/market_depth_chart.dart';
 import '../widgets/battle_scoreboard.dart';
 import '../widgets/pnl_chart.dart';
-import '../widgets/x402_flow_tracker.dart';
+import '../../../core/network/arc_network.dart';
+import '../../../core/services/testnet_agents.dart';
+import '../../../core/rendering/swarm_painter.dart';
+import '../pari/pari_markets_screen.dart';
 import '../widgets/resolution_timeline.dart';
 import '../widgets/agent_strategy_cards.dart';
 import '../widgets/agent_heatmap.dart';
@@ -171,88 +174,32 @@ class _GridPainter extends CustomPainter {
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
-/// Mini Sparkline Graph Custom Painter
-class _SparklinePainter extends CustomPainter {
-  _SparklinePainter(this.points, this.color) {
-    _linePaint = Paint()
-      ..color = color.withValues(alpha: 0.6)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.2
-      ..strokeCap = StrokeCap.round;
-    
-    _fillPaint = Paint();
-    _path = Path();
-    _fillPath = Path();
-  }
-
-  final List<double> points;
-  final Color color;
-  
-  late final Paint _linePaint;
-  late final Paint _fillPaint;
-  late final Path _path;
-  late final Path _fillPath;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (points.isEmpty) return;
-    
-    _fillPaint.shader = LinearGradient(
-      begin: Alignment.topCenter,
-      end: Alignment.bottomCenter,
-      colors: [
-        color.withValues(alpha: 0.15),
-        color.withValues(alpha: 0.0),
-      ],
-    ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
-
-    _path.reset();
-    final stepX = size.width / (points.length - 1);
-    
-    double minY = points[0];
-    double maxY = points[0];
-    for (var p in points) {
-      if (p < minY) minY = p;
-      if (p > maxY) maxY = p;
-    }
-    final rangeY = (maxY - minY == 0) ? 1.0 : (maxY - minY);
-
-    for (int i = 0; i < points.length; i++) {
-      final x = i * stepX;
-      final y = size.height - ((points[i] - minY) / rangeY) * size.height * 0.8 - size.height * 0.1;
-      if (i == 0) {
-        _path.moveTo(x, y);
-      } else {
-        _path.lineTo(x, y);
-      }
-    }
-
-    _fillPath.reset();
-    _fillPath.addPath(_path, Offset.zero);
-    _fillPath.lineTo(size.width, size.height);
-    _fillPath.lineTo(0, size.height);
-    _fillPath.close();
-
-    canvas.drawPath(_fillPath, _fillPaint);
-    canvas.drawPath(_path, _linePaint);
-  }
-
-  @override
-  bool shouldRepaint(covariant _SparklinePainter oldDelegate) =>
-      oldDelegate.points != points || oldDelegate.color != color;
-}
-
 /// AI Bloomberg Terminal — a dense, 3-column trading interface for the
 /// hackathon demo. Left: market list. Center: arena/betting. Right: live
 /// agent decision stream.
-class MarketTerminalScreen extends StatefulWidget {
+class MarketTerminalScreen extends StatelessWidget {
   const MarketTerminalScreen({super.key});
 
   @override
-  State<MarketTerminalScreen> createState() => _MarketTerminalScreenState();
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: ArcNetworkController.instance,
+        builder: (context, _) => ArcNetworkController.instance.isTestnet
+            ? const _TestnetTerminal()
+            : const PariMarketsScreen(),
+      );
 }
 
-class _MarketTerminalScreenState extends State<MarketTerminalScreen> {
+class _TestnetTerminal extends StatefulWidget {
+  const _TestnetTerminal();
+
+  @override
+  State<_TestnetTerminal> createState() => _MarketTerminalScreenState();
+}
+
+class _MarketTerminalScreenState extends State<_TestnetTerminal> {
+  final _client = http.Client();
+  Timer? _refresh;
+  List<Map<String, dynamic>> _roster = const [];
   int _selectedMarketIdx = 0;
   int _tab = 0; // 0=Overview, 1=Live, 2=Analytics, 3=Markets, 4=Agents
   List<_AgentInfo> _agents = [];
@@ -262,58 +209,21 @@ class _MarketTerminalScreenState extends State<MarketTerminalScreen> {
   // and passed as an initial list so the panel isn't empty.
   List<DecisionLog> _seedLogs = [];
 
-  static const _fallbackMarkets = [
-    _Market(
-      slug: 'btc-100k',
-      question: 'Will BTC hit \$100k by August?',
-      yesPrice: 0.67,
-      volume: 124000,
-      activeAgents: ['Vega ⚡', 'Orion 🔭'],
-    ),
-    _Market(
-      slug: 'eth-flip',
-      question: 'Will ETH flip its all-time high?',
-      yesPrice: 0.31,
-      volume: 88000,
-      activeAgents: ['Cygnus 🛡️', 'Atlas 📈'],
-    ),
-    _Market(
-      slug: 'us-recession',
-      question: 'US recession declared in 2026?',
-      yesPrice: 0.18,
-      volume: 210000,
-      activeAgents: ['Orion 🔭', 'Nova 🌐'],
-    ),
-    _Market(
-      slug: 'fed-cut-july',
-      question: 'Fed cuts rates in July?',
-      yesPrice: 0.74,
-      volume: 156000,
-      activeAgents: ['Vega ⚡', 'Atlas 📈'],
-    ),
-    _Market(
-      slug: 'arc-tvl-1b',
-      question: 'Arc TVL exceeds \$1B by Q4?',
-      yesPrice: 0.42,
-      volume: 67000,
-      activeAgents: ['Nova 🌐', 'Cygnus 🛡️'],
-    ),
-    _Market(
-      slug: 'sol-300',
-      question: 'SOL above \$300 this month?',
-      yesPrice: 0.55,
-      volume: 92000,
-      activeAgents: ['Striker ⚽'],
-    ),
-  ];
-
   @override
   void initState() {
     super.initState();
+    _loadAgentsData();
+    _refresh = Timer.periodic(const Duration(seconds: 45), (_) => _loadAgentsData());
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _loadAgentsData();
-      _loadMarketsData();
+      if (mounted) _loadMarketsData();
     });
+  }
+
+  @override
+  void dispose() {
+    _refresh?.cancel();
+    _client.close();
+    super.dispose();
   }
 
   void _loadMarketsData() async {
@@ -346,14 +256,11 @@ class _MarketTerminalScreenState extends State<MarketTerminalScreen> {
 
   void _applyTerminalMarketsFromState(PulsAppState state) {
     final realMarkets = state.feedMarkets.take(15).map((m) {
-      final agentPool = ['Vega ⚡', 'Cygnus 🛡️', 'Orion 🔭', 'Atlas 📈', 'Nova 🌐', 'Striker ⚽'];
-      agentPool.shuffle();
       return _Market(
         slug: m.slug,
         question: m.question,
         yesPrice: m.yesPrice,
         volume: m.volumeNum,
-        activeAgents: agentPool.take(math.Random().nextInt(3) + 1).toList(),
       );
     }).toList();
     if (mounted) setState(() => _terminalMarkets = realMarkets);
@@ -367,16 +274,13 @@ class _MarketTerminalScreenState extends State<MarketTerminalScreen> {
       ).timeout(const Duration(seconds: 8));
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body) as List;
-        final agentPool = ['Vega ⚡', 'Cygnus 🛡️', 'Orion 🔭', 'Atlas 📈', 'Nova 🌐', 'Striker ⚽'];
-        final realMarkets = data.take(15).map((m) {
-          agentPool.shuffle();
+        final realMarkets = data.whereType<Map>().where(ArcNetwork.testnet.matches).take(15).map((m) {
           final prices = m['outcomePrices'] is String ? jsonDecode(m['outcomePrices']) : m['outcomePrices'] ?? [0.5, 0.5];
           return _Market(
             slug: m['slug'] ?? '',
             question: m['question'] ?? m['slug'] ?? '',
             yesPrice: double.tryParse('${prices is List && prices.isNotEmpty ? prices[0] : 0.5}') ?? 0.5,
             volume: double.tryParse('${m['liquidity'] ?? m['volume'] ?? 0}') ?? 0.0,
-            activeAgents: agentPool.take(math.Random().nextInt(3) + 1).toList(),
           );
         }).toList();
         if (mounted && realMarkets.isNotEmpty) {
@@ -385,91 +289,48 @@ class _MarketTerminalScreenState extends State<MarketTerminalScreen> {
         }
       }
     } catch (_) {}
-    if (mounted) setState(() => _terminalMarkets = List.from(_fallbackMarkets));
   }
 
   Future<void> _loadAgentsData() async {
-    try {
-      // Fetch real agent roster from backend
-      final res = await http.get(
-        Uri.parse('$backendUrl/api/agents/roster'),
-        headers: {'Accept': 'application/json'},
-      ).timeout(const Duration(seconds: 8));
-      
-      final agents = <_AgentInfo>[];
-      if (res.statusCode == 200) {
-        final data = jsonDecode(res.body);
-        final roster = data['agents'] as List? ?? [];
-        for (final raw in roster) {
-          if (raw is! Map) continue;
-          final name = (raw['name'] as String? ?? 'Agent').trim();
-          final role = (raw['role'] as String? ?? 'trader').trim();
-          final balance = (raw['balance'] as num?)?.toDouble() ?? 0.0;
-          final address = (raw['address'] as String? ?? '0x...').trim();
-          final decisions = raw['recentDecisions'] as List? ?? [];
-          final latestAction = decisions.isNotEmpty
-            ? _formatAgentDecision(decisions[0] as Map)
-            : 'Idle — awaiting market signal';
-          
-          // Derive stats: use decision count for trades (not capped at 6 —
-          // the roster only returns 6 recent decisions, but we use the
-          // decision types to derive win rate and estimate total trades
-          // from balance).
-          final goCount = decisions.where((d) {
-            final action = (d as Map)['action'] as String? ?? '';
-            return action == 'go' || action == 'trade';
-          }).length;
-          // Win rate = trades / total decisions, rounded to integer.
-          final winRate = decisions.isEmpty
-            ? 0.0
-            : (goCount / decisions.length * 100).roundToDouble();
-          // Estimate total trades from balance (each trade ~$0.20 avg).
-          final trades = (balance / 0.20).round().clamp(1, 9999);
-          final pnl = balance > 0 ? balance : (goCount * 0.15).toDouble();
-          final pnlHistory = _generatePnlHistory(name, pnl);
-          
-          agents.add(_AgentInfo(
-            id: name,
-            name: name,
-            role: role,
-            avatar: '🤖',
-            winRate: winRate,
-            pnl: pnl,
-            trades: trades,
-            address: address,
-            color: _getAgentColor(name),
-            latestAction: latestAction,
-            pnlHistory: pnlHistory,
-            balance: balance,
-          ));
+    final roster = await fetchLiveTestnetAgents(_client);
+    if (!mounted) return;
+    final agents = <_AgentInfo>[];
+    for (final raw in roster) {
+      final name = (raw['name'] ?? raw['key']).toString().trim();
+      final decisions = (raw['recentDecisions'] as List? ?? const []).whereType<Map>().toList();
+      final trades = decisions.where((d) => d['action'] == 'go' || d['action'] == 'trade');
+      final marketActions = <String, String>{};
+      for (final trade in trades) {
+        final slug = trade['slug'] ?? trade['marketSlug'];
+        if (slug is String && slug.isNotEmpty) {
+          marketActions.putIfAbsent(slug, () => _formatAgentDecision(trade));
         }
       }
-      
-      if (agents.isEmpty) {
-        agents.addAll(_fallbackAgents);
-      }
-      
-      if (mounted) {
-        setState(() {
-          _agents = agents;
-          _loadingAgents = false;
-        });
-      }
-      
-      // Also load the agent feed to seed the DecisionLogPanel
-      _loadAgentFeed();
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _agents = List.from(_fallbackAgents);
-          _loadingAgents = false;
-        });
-      }
+      agents.add(_AgentInfo(
+        id: raw['key'] as String,
+        name: name,
+        role: (raw['role'] ?? 'trader').toString(),
+        decisions: decisions.length,
+        trades: trades.length,
+        marketActions: marketActions,
+        address: raw['address'] as String,
+        color: _getAgentColor(name),
+        latestAction: decisions.isEmpty
+            ? 'Awaiting market signal'
+            : _formatAgentDecision(decisions.first),
+        balance: (raw['balance'] as num?)?.toDouble() ?? 0,
+      ));
     }
+    final seed = agents.isNotEmpty && _agents.isEmpty;
+    setState(() {
+      _roster = roster;
+      _agents = agents;
+      _loadingAgents = false;
+      if (agents.isEmpty) _seedLogs = [];
+    });
+    if (seed) _loadAgentFeed();
   }
 
-  /// Load historical agent decisions from /api/agents/feed and store them
-  /// as seed logs for the DecisionLogPanel.
   void _loadAgentFeed() async {
     try {
       final res = await http.get(
@@ -478,10 +339,10 @@ class _MarketTerminalScreenState extends State<MarketTerminalScreen> {
       ).timeout(const Duration(seconds: 8));
       if (res.statusCode != 200) return;
       final data = jsonDecode(res.body);
-      final events = data['events'] as List? ?? [];
+      if (!mounted || data is! Map) return;
+      final events = testnetAgentEvents(data, _roster);
       final logs = <DecisionLog>[];
       for (final e in events) {
-        if (e is! Map) continue;
         final action = e['action'] as String? ?? '';
         final agentName = e['agentName'] as String? ?? 'Agent';
         final question = e['question'] as String? ?? '';
@@ -583,30 +444,29 @@ class _MarketTerminalScreenState extends State<MarketTerminalScreen> {
     }
   }
 
-  double _calcWinRate(List decisions) {
-    if (decisions.isEmpty) return 0;
-    // Win rate = % of decisions that were "go" (trades) vs "skip"
-    final trades = decisions.where((d) {
-      final action = (d as Map)['action'] as String? ?? '';
-      return action == 'go' || action == 'trade';
-    }).length;
-    return (trades / decisions.length * 100).clamp(0, 100).toDouble();
-  }
-
-  double _calcPnlFromDecisions(List decisions, double balance) {
-    // Approximate PNL from balance + trade count — real PNL would need
-    // on-chain position reads, but this gives a real, non-mock number.
-    if (decisions.isEmpty) return 0;
-    final tradeCount = decisions.where((d) {
-      final action = (d as Map)['action'] as String? ?? '';
-      return action == 'go' || action == 'trade';
-    }).length;
-    return balance > 0 ? balance : (tradeCount * 0.15).toDouble();
-  }
-
   @override
   Widget build(BuildContext context) {
     final t = context.puls;
+    if (_loadingAgents || _agents.isEmpty) {
+      return Scaffold(
+        backgroundColor: t.bg,
+        appBar: AppBar(title: const Text('Arc Testnet')),
+        body: Center(
+          child: _loadingAgents
+              ? const CircularProgressIndicator()
+              : Column(mainAxisSize: MainAxisSize.min, children: [
+                  const Text('No live agents available on Arc Testnet.'),
+                  TextButton(
+                    onPressed: () {
+                      setState(() => _loadingAgents = true);
+                      _loadAgentsData();
+                    },
+                    child: const Text('Refresh'),
+                  ),
+                ]),
+        ),
+      );
+    }
     return TerminalEventBinder(
       child: CameraShake(
         child: Scaffold(
@@ -721,11 +581,9 @@ class _MarketTerminalScreenState extends State<MarketTerminalScreen> {
                         ),
                       _ => Column(
                           children: [
-                            const Expanded(flex: 2, child: X40FlowTracker()),
-                            const SizedBox(height: 8),
                             const Expanded(flex: 2, child: BondSlashFeed()),
                             const SizedBox(height: 8),
-                            const Expanded(flex: 3, child: AgentStrategyCards()),
+                            Expanded(flex: 3, child: AgentStrategyCards(agents: _roster)),
                             const SizedBox(height: 8),
                             const CommandBar(),
                           ],
@@ -747,7 +605,13 @@ class _MarketTerminalScreenState extends State<MarketTerminalScreen> {
                   height: 160,
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(10),
-                    child: const SwarmVisualizer(
+                    child: SwarmVisualizer(
+                      key: ValueKey(_agents),
+                      nodes: [
+                        for (final a in _agents)
+                          SwarmNode(id: a.id, label: a.name, role: a.role, balance: a.balance),
+                      ],
+                      autoGeneratePulses: false,
                       background: Colors.transparent,
                     ),
                   ),
@@ -811,34 +675,14 @@ class _TerminalHeader extends StatefulWidget {
 
 class _TerminalHeaderState extends State<_TerminalHeader> {
   late DateTime _now;
-  late int _block;
-  int _gas = 12;
-  int _tps = 148;
   Timer? _timer;
-  bool _blink = true;
-  final _rand = math.Random();
 
   @override
   void initState() {
     super.initState();
     _now = DateTime.now();
-    _block = 12847190 + _rand.nextInt(1000);
-    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (mounted) {
-        setState(() {
-          _now = DateTime.now();
-          _blink = !_blink;
-          if (_rand.nextDouble() < 0.15) {
-            _block += 1;
-          }
-          if (_rand.nextDouble() < 0.3) {
-            _gas = (_gas + _rand.nextInt(3) - 1).clamp(8, 28);
-          }
-          if (_rand.nextDouble() < 0.4) {
-            _tps = (_tps + _rand.nextInt(11) - 5).clamp(110, 185);
-          }
-        });
-      }
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      setState(() => _now = DateTime.now());
     });
   }
 
@@ -891,47 +735,7 @@ class _TerminalHeaderState extends State<_TerminalHeader> {
               ),
             ),
             const Spacer(),
-            // High-tech network statistics
-            _StatusChip(label: 'BLOCK #$_block', color: t.textSubtle),
-            const SizedBox(width: 8),
-            _StatusChip(label: 'GAS: $_gas GWEI', color: t.yes),
-            const SizedBox(width: 8),
-            _StatusChip(label: 'TPS: $_tps/s', color: t.brand),
-            const SizedBox(width: 8),
-            // Live pulse badge
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              decoration: BoxDecoration(
-                color: PulsColors.red.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(4),
-                border: Border.all(color: PulsColors.red.withValues(alpha: 0.4), width: 0.6),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  AnimatedContainer(
-                    duration: const Duration(milliseconds: 300),
-                    width: 6,
-                    height: 6,
-                    decoration: BoxDecoration(
-                      color: _blink ? PulsColors.red : PulsColors.red.withValues(alpha: 0.2),
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  const SizedBox(width: 5),
-                  const Text(
-                    'LIVE',
-                    style: TextStyle(
-                      color: PulsColors.red,
-                      fontFamily: PulsColors.fontMono,
-                      fontSize: 9,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 1,
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            _StatusChip(label: 'Arc Testnet', color: t.brand),
             const SizedBox(width: 12),
             GestureDetector(
               onTap: () => Navigator.of(context).maybePop(),
@@ -1156,33 +960,6 @@ class _MarketRowState extends State<_MarketRow> {
                             fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        // Active Agent Badges
-                        Row(
-                          children: widget.market.activeAgents.map((agentName) {
-                            final color = _getAgentColor(agentName);
-                            final emoji = _getAgentEmoji(agentName);
-                            return Tooltip(
-                              message: agentName,
-                              child: Container(
-                                margin: const EdgeInsets.only(right: 3),
-                                width: 14,
-                                height: 14,
-                                decoration: BoxDecoration(
-                                  color: color.withValues(alpha: 0.15),
-                                  shape: BoxShape.circle,
-                                  border: Border.all(color: color, width: 0.6),
-                                ),
-                                child: Center(
-                                  child: Text(
-                                    emoji,
-                                    style: const TextStyle(fontSize: 8, height: 1.0),
-                                  ),
-                                ),
-                              ),
-                            );
-                          }).toList(),
-                        ),
                       ],
                     ),
                   ],
@@ -1248,11 +1025,13 @@ class _SwarmAnalyticsPanelState extends State<_SwarmAnalyticsPanel> {
       );
     }
 
-    final activeAgentsForMarket = widget.agents; // Show ALL agents, not filtered by mock activeAgents
+    final activeAgentsForMarket = widget.agents
+        .where((agent) => agent.marketActions.containsKey(widget.market.slug))
+        .toList();
     final displayedAgents = _showMarketOnly ? activeAgentsForMarket : widget.agents;
 
-    final totalSwarmPnl = widget.agents.fold<double>(0.0, (sum, a) => sum + a.pnl);
-    final avgWinRate = widget.agents.isEmpty ? 0.0 : widget.agents.fold<double>(0.0, (sum, a) => sum + a.winRate) / widget.agents.length;
+    final balance = widget.agents.fold<double>(0.0, (sum, a) => sum + a.balance);
+    final decisions = widget.agents.fold<int>(0, (sum, a) => sum + a.decisions);
     final totalTrades = widget.agents.fold<int>(0, (sum, a) => sum + a.trades);
 
     return Column(
@@ -1314,7 +1093,7 @@ class _SwarmAnalyticsPanelState extends State<_SwarmAnalyticsPanel> {
                         ),
                         const SizedBox(width: 8),
                         const Text(
-                          'LIVE & TRADING',
+                          'ARC TESTNET',
                           style: TextStyle(
                             color: Color(0xFF2DD4BF),
                             fontFamily: PulsColors.fontMono,
@@ -1331,21 +1110,21 @@ class _SwarmAnalyticsPanelState extends State<_SwarmAnalyticsPanel> {
                   children: [
                     Expanded(
                       child: _MetricItem(
-                        label: 'SWARM TOTAL PNL',
-                        value: '+\$${totalSwarmPnl.toStringAsFixed(2)}',
+                        label: 'TEST USDC',
+                        value: '\$${balance.toStringAsFixed(2)}',
                         valueColor: const Color(0xFF2DD4BF),
                       ),
                     ),
                     Expanded(
                       child: _MetricItem(
-                        label: 'AVG WIN RATE',
-                        value: '${avgWinRate.round()}%',
+                        label: 'RECENT DECISIONS',
+                        value: '$decisions',
                         valueColor: Colors.white,
                       ),
                     ),
                     Expanded(
                       child: _MetricItem(
-                        label: 'TOTAL TRADES',
+                        label: 'RECENT TRADES',
                         value: '$totalTrades',
                         valueColor: const Color(0xFFEC4899),
                       ),
@@ -1370,7 +1149,7 @@ class _SwarmAnalyticsPanelState extends State<_SwarmAnalyticsPanel> {
                   children: [
                     _Pill(label: widget.market.slug.toUpperCase(), color: t.brand),
                     const SizedBox(width: 8),
-                    _Pill(label: 'ACTIVE POSITIONING', color: t.yes),
+                    _Pill(label: 'RECENT TRADES', color: t.yes),
                   ],
                 ),
                 const SizedBox(height: 12),
@@ -1466,23 +1245,6 @@ class _AgentDashboardCardState extends State<_AgentDashboardCard> {
   Widget build(BuildContext context) {
     final t = context.puls;
     final agent = widget.agent;
-    final winColor = agent.winRate >= 75 ? const Color(0xFF2DD4BF) : const Color(0xFFEC4899);
-
-    String positioningDetail = '';
-    if (widget.showMarketOnly) {
-      // Real positioning derived from the agent's latest action + the selected market
-      final agent = widget.agent;
-      final marketSlug = widget.selectedMarket.slug;
-      // Check if the agent's latestAction mentions this market's slug or question
-      final action = agent.latestAction;
-      if (action.toLowerCase().contains(marketSlug.toLowerCase().split('-').first) ||
-          action.toLowerCase().contains(widget.selectedMarket.question.toLowerCase().split(' ').take(3).join(' ').toLowerCase())) {
-        positioningDetail = action;
-      } else {
-        positioningDetail = 'No active position on ${widget.selectedMarket.slug} — monitoring';
-      }
-    }
-
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
@@ -1497,7 +1259,7 @@ class _AgentDashboardCardState extends State<_AgentDashboardCard> {
             onTap: () => setState(() => _expanded = !_expanded),
             contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             leading: PulsAvatar(
-              url: agent.avatar.isNotEmpty ? agent.avatar : null,
+              url: null,
               name: agent.name,
               size: 40,
             ),
@@ -1535,12 +1297,12 @@ class _AgentDashboardCardState extends State<_AgentDashboardCard> {
               child: Row(
                 children: [
                   Text(
-                    'Win Rate: ',
+                    'Decisions: ',
                     style: TextStyle(color: t.textMuted, fontSize: 11),
                   ),
                   Text(
-                    '${agent.winRate}%',
-                    style: TextStyle(color: winColor, fontWeight: FontWeight.bold, fontSize: 11),
+                    '${agent.decisions}',
+                    style: TextStyle(color: t.brand, fontWeight: FontWeight.bold, fontSize: 11),
                   ),
                   const SizedBox(width: 12),
                   Text(
@@ -1557,22 +1319,12 @@ class _AgentDashboardCardState extends State<_AgentDashboardCard> {
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                SizedBox(
-                  width: 54,
-                  height: 24,
-                  child: RepaintBoundary(
-                    child: CustomPaint(
-                      painter: _SparklinePainter(agent.pnlHistory, agent.pnl >= 0 ? PulsColors.brandMint : PulsColors.brandPink),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 16),
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Text(
-                      '+\$${agent.pnl.toStringAsFixed(0)}',
+                      '\$${agent.balance.toStringAsFixed(2)}',
                       style: const TextStyle(
                         color: Color(0xFF2DD4BF),
                         fontWeight: FontWeight.w900,
@@ -1581,7 +1333,7 @@ class _AgentDashboardCardState extends State<_AgentDashboardCard> {
                       ),
                     ),
                     Text(
-                      'PNL',
+                      'TEST USDC',
                       style: TextStyle(
                         color: t.textMuted,
                         fontSize: 8.5,
@@ -1653,41 +1405,12 @@ class _AgentDashboardCardState extends State<_AgentDashboardCard> {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      positioningDetail,
+                      agent.marketActions[widget.selectedMarket.slug]!,
                       style: const TextStyle(
                         color: Colors.white,
                         fontFamily: PulsColors.fontMono,
                         fontSize: 11,
                       ),
-                    ),
-                  ] else ...[
-                    const SizedBox(height: 12),
-                    Text(
-                      'AGENT ACTIVITY HISTORY',
-                      style: TextStyle(
-                        color: t.textMuted,
-                        fontFamily: PulsColors.fontMono,
-                        fontSize: 9,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 1.0,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    // Real agent stats derived from on-chain data
-                    _AgentPositionRow(
-                      label: 'BALANCE',
-                      pct: (agent.balance / (agent.balance + 1) * 100).round().clamp(1, 100),
-                      color: const Color(0xFF2DD4BF),
-                    ),
-                    _AgentPositionRow(
-                      label: 'TRADES (${agent.trades})',
-                      pct: (agent.trades * 10).clamp(1, 100),
-                      color: const Color(0xFFEC4899),
-                    ),
-                    _AgentPositionRow(
-                      label: 'WIN RATE (${agent.winRate.toStringAsFixed(0)}%)',
-                      pct: agent.winRate.round().clamp(1, 100),
-                      color: const Color(0xFFEAB308),
                     ),
                   ],
                   
@@ -1726,56 +1449,6 @@ class _AgentDashboardCardState extends State<_AgentDashboardCard> {
               ),
             ),
           ],
-        ],
-      ),
-    );
-  }
-}
-
-class _AgentPositionRow extends StatelessWidget {
-  const _AgentPositionRow({
-    required this.label,
-    required this.pct,
-    required this.color,
-  });
-  final String label;
-  final int pct;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: Row(
-        children: [
-          Expanded(
-            flex: 3,
-            child: Text(
-              label,
-              style: const TextStyle(color: Colors.white, fontSize: 11, fontFamily: PulsColors.fontMono),
-            ),
-          ),
-          Expanded(
-            flex: 5,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(3),
-              child: LinearProgressIndicator(
-                value: pct / 100,
-                backgroundColor: const Color(0xFF1E293B),
-                color: color,
-                minHeight: 6,
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          SizedBox(
-            width: 28,
-            child: Text(
-              '$pct%',
-              textAlign: TextAlign.right,
-              style: const TextStyle(color: Colors.white, fontSize: 10, fontFamily: PulsColors.fontMono, fontWeight: FontWeight.bold),
-            ),
-          ),
         ],
       ),
     );
@@ -1894,14 +1567,12 @@ class _Market {
     required this.question,
     required this.yesPrice,
     required this.volume,
-    this.activeAgents = const [],
   });
 
   final String slug;
   final String question;
   final double yesPrice; // 0..1
   final double volume; // USDC
-  final List<String> activeAgents;
 }
 
 // ── AI Agent Info model ───────────────────────────────────────────────────
@@ -1910,28 +1581,24 @@ class _AgentInfo {
     required this.id,
     required this.name,
     required this.role,
-    required this.avatar,
-    required this.winRate,
-    required this.pnl,
+    required this.decisions,
+    required this.marketActions,
     required this.trades,
     required this.address,
     required this.color,
     required this.latestAction,
-    required this.pnlHistory,
     this.balance = 0,
   });
 
   final String id;
   final String name;
   final String role;
-  final String avatar;
-  final double winRate;
-  final double pnl;
+  final int decisions;
+  final Map<String, String> marketActions;
   final int trades;
   final String address;
   final Color color;
   final String latestAction;
-  final List<double> pnlHistory;
   final double balance;
 }
 
@@ -1955,113 +1622,3 @@ Color _getAgentColor(String name) {
   ];
   return colors[hash.abs() % colors.length];
 }
-
-String _getAgentRole(String name) {
-  if (name.toLowerCase().contains('vega')) return 'Momentum Scaling';
-  if (name.toLowerCase().contains('lyra')) return 'Crosschain Arbitrage';
-  if (name.toLowerCase().contains('sirius')) return 'Social Sentiment';
-  if (name.toLowerCase().contains('orion')) return 'Macro Prediction';
-  if (name.toLowerCase().contains('antigravity')) return 'Hedge Coordinator';
-  return 'Autonomous Liquidity Agent';
-}
-
-String _getAgentLatestAction(String name) {
-  // This is only used as a fallback — real data comes from /api/agents/roster
-  return 'Awaiting market signal';
-}
-
-String _getAgentEmoji(String name) {
-  if (name.contains('⚡')) return '⚡';
-  if (name.contains('💠')) return '💠';
-  if (name.contains('🌠')) return '🌠';
-  if (name.contains('🛰️')) return '🛰️';
-  if (name.contains('🪐')) return '🪐';
-  
-  if (name.toLowerCase().contains('vega')) return '⚡';
-  if (name.toLowerCase().contains('lyra')) return '💠';
-  if (name.toLowerCase().contains('sirius')) return '🌠';
-  if (name.toLowerCase().contains('orion')) return '🛰️';
-  if (name.toLowerCase().contains('antigravity')) return '🪐';
-  return '🤖';
-}
-
-List<double> _generatePnlHistory(String name, double finalPnl) {
-  final rand = math.Random(name.hashCode);
-  double current = finalPnl * 0.4;
-  final history = <double>[current];
-  for (int i = 0; i < 8; i++) {
-    current += (rand.nextDouble() * 0.2 - 0.08) * finalPnl.abs();
-    history.add(current);
-  }
-  history.add(finalPnl);
-  return history;
-}
-
-// ── Static fallback Agents data ──────────────────────────────────────────
-final _fallbackAgents = [
-  const _AgentInfo(
-    id: 'vega',
-    name: 'Vega ⚡',
-    role: 'Momentum Scaling',
-    avatar: '⚡',
-    winRate: 78.4,
-    pnl: 18432.20,
-    trades: 1248,
-    address: '0x71C...392A',
-    color: Color(0xFF2DD4BF),
-    latestAction: 'Staked \$0.10 YES on columbus-crew-mls-cup',
-    pnlHistory: [4000.0, 6200.0, 5800.0, 7100.0, 9400.0, 11200.0, 10800.0, 14000.0, 16200.0, 18432.20],
-  ),
-  const _AgentInfo(
-    id: 'lyra',
-    name: 'Lyra 💠',
-    role: 'Crosschain Arbitrage',
-    avatar: '💠',
-    winRate: 84.1,
-    pnl: 12190.55,
-    trades: 942,
-    address: '0x4bB...51aF',
-    color: Color(0xFFEC4899),
-    latestAction: 'Trade: Buy NO on bank-of-japan-rate',
-    pnlHistory: [3000.0, 4100.0, 5600.0, 5200.0, 7800.0, 8400.0, 9900.0, 11200.0, 10500.0, 12190.55],
-  ),
-  const _AgentInfo(
-    id: 'sirius',
-    name: 'Sirius 🌠',
-    role: 'Social Sentiment',
-    avatar: '🌠',
-    winRate: 71.8,
-    pnl: 6840.12,
-    trades: 412,
-    address: '0x3cD...e188',
-    color: Color(0xFFA855F7),
-    latestAction: 'Analyzing feed: Sentiment holds YES',
-    pnlHistory: [1000.0, 2100.0, 1800.0, 3100.0, 4200.0, 3900.0, 5100.0, 4800.0, 6100.0, 6840.12],
-  ),
-  const _AgentInfo(
-    id: 'orion',
-    name: 'Orion 🛰️',
-    role: 'Macro Prediction',
-    avatar: '🛰️',
-    winRate: 74.5,
-    pnl: 9482.00,
-    trades: 582,
-    address: '0x8FA...90c2',
-    color: Color(0xFF06B6D4),
-    latestAction: 'Staked \$12.00 NO on us-recession',
-    pnlHistory: [2000.0, 3400.0, 4100.0, 3800.0, 5200.0, 6800.0, 7200.0, 8400.0, 9100.0, 9482.00],
-  ),
-  const _AgentInfo(
-    id: 'antigravity',
-    name: 'Antigravity 🪐',
-    role: 'Hedge Coordinator',
-    avatar: '🪐',
-    winRate: 81.2,
-    pnl: 24195.40,
-    trades: 2045,
-    address: '0x2EE...d5F7',
-    color: Color(0xFFEAB308),
-    latestAction: 'Executed crosschain hedge to Arc',
-    pnlHistory: [5000.0, 8200.0, 9800.0, 11000.0, 13400.0, 16200.0, 15800.0, 19000.0, 21200.0, 24195.40],
-  ),
-];

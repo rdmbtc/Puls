@@ -16,6 +16,28 @@ void main() {
     controller.select(original);
   });
 
+  test('deployment chain, network labels and factory cannot conflict', () {
+    for (final network in ArcNetwork.values) {
+      controller.select(network);
+      final selected = controller.config;
+      expect(selected.rpcUrl, 'https://rpc.${network.name}.arc.io');
+      final other = ArcNetwork.values.firstWhere((value) => value != network);
+      expect(
+          network.matches({'chainId': selected.chainId, 'network': other.name}),
+          isFalse);
+      expect(
+          network
+              .matches({'network': network.name, 'arcChainId': other.chainId}),
+          isFalse);
+      expect(
+        () => PariConfig(
+                chainId: other.chainId, factoryAddress: selected.trustedFactory)
+            .trustedFactory,
+        throwsFormatException,
+      );
+    }
+  });
+
   test('network selection persists and emits one update per actual change', () {
     controller.select(ArcNetwork.testnet);
     var updates = 0;

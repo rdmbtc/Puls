@@ -76,3 +76,53 @@ test("an empty or failed response uses the explicitly historical snapshot", asyn
     assert.equal(BASELINE_STATS.source, "baseline");
   }
 });
+
+test("networked stats keep testnet agents and mainnet activity independent, including zero", async () => {
+  const { fetchPulsStats } = mockStatsApi({
+    agents: 8,
+    marketsDeployed: 900,
+    totalProofs: 800,
+    nanopayments: { count: 700 },
+    networks: {
+      testnet: { arcChainId: 5042002, agents: 0, pariMarkets: 10 },
+      mainnet: { arcChainId: 5042, agents: 11, pariMarkets: 1, walrusProofs: 2, nanopayments: { count: 3 } },
+    },
+  });
+  const stats = await fetchPulsStats();
+  assert.equal(stats.testnetAgentsCount, 0);
+  assert.equal(stats.mainnetPariMarketsCount, 1);
+  assert.equal(stats.mainnetWalrusProofsCount, 2);
+  assert.equal(stats.mainnetX402Count, 3);
+});
+
+test("missing or conflicting chain data cannot promote legacy activity to live counts", async () => {
+  for (const networks of [undefined, {
+    testnet: { arcChainId: 5042, agents: 7 },
+    mainnet: { arcChainId: 5042002, pariMarkets: 2, walrusProofs: 9, nanopayments: { count: 8 } },
+  }]) {
+    const { fetchPulsStats } = mockStatsApi({ agents: 8, marketsDeployed: 5, totalProofs: 10, networks });
+    const stats = await fetchPulsStats();
+    assert.equal(stats.testnetAgentsCount, undefined);
+    assert.equal(stats.mainnetPariMarketsCount, undefined);
+    assert.equal(stats.mainnetWalrusProofsCount, undefined);
+    assert.equal(stats.mainnetX402Count, undefined);
+  }
+});
+
+test("roster drops off-network agents and clears on zero or failed requests", async () => {
+  const arc = { network: "testnet", arcChainId: 5042002 };
+  const agents = [{ ...arc, key: "atlas" }, { ...arc, key: "vega", arcChainId: 5042 }];
+  const responses = [
+    Response.json({ ...arc, enabled: true, count: 2, agents }),
+    Response.json({ ...arc, enabled: false, count: 0, agents }),
+    Response.json({ ...arc, network: "mainnet", enabled: true, count: 1, agents }),
+    new Response("unavailable", { status: 503 }),
+  ];
+  const api = {};
+  instantiate(() => ({}), api, async () => responses.shift());
+  assert.deepEqual((await api.fetchAgentRoster()).agents.map((agent) => agent.key), ["atlas"]);
+  for (const source of ["live", "baseline", "baseline"]) {
+    const roster = await api.fetchAgentRoster();
+    assert.deepEqual(roster, { enabled: false, count: 0, agents: [], source });
+  }
+});

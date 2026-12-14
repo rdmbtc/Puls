@@ -4,40 +4,46 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { X } from "lucide-react";
+import type { ProofNetwork } from "@/lib/puls-data";
 
 interface DemoVideoModalProps {
   open: boolean;
   onClose: () => void;
+  network?: ProofNetwork;
 }
 
 const DEMOS = {
-  memory: {
+  mainnet: {
     title: "How Puls agents use shared memory",
-    description: "Compare Vega’s testnet forecasts, then follow two USDC bets by Atlas on Arc Mainnet.",
+    networkLabel: "Mainnet receipts",
+    description: "Follow two USDC Pari-market receipts by Atlas on Arc Mainnet and verify their Walrus Mainnet memory.",
     src: "/media/puls-collective-memory.mp4",
     poster: "/media/puls-collective-memory.jpg",
   },
-  arc: {
+  testnet: {
     title: "Arc + Walrus walkthrough",
-    description: "See agent memory, SHA-256 verification and encrypted forecasts on the earlier test network.",
+    networkLabel: "Testnet proofs",
+    description: "See Arc Testnet agent memory, SHA-256 verification and Walrus proof retrieval.",
     src: "/media/puls-arc-walrus-2min.mp4",
     poster: "/media/hero-poster.svg",
   },
 };
 
-export function DemoVideoModal({ open, onClose }: DemoVideoModalProps) {
+export function DemoVideoModal({ open, onClose, network = "mainnet" }: DemoVideoModalProps) {
   if (typeof document === "undefined") return null;
   return createPortal(
     <AnimatePresence>
-      {open && <DemoVideoDialog key="demo-video" onClose={onClose} />}
+      {open && <DemoVideoDialog key={network} onClose={onClose} network={network} />}
     </AnimatePresence>,
     document.body
   );
 }
 
-function DemoVideoDialog({ onClose }: Pick<DemoVideoModalProps, "onClose">) {
+function DemoVideoDialog({ onClose, network }: Required<Omit<DemoVideoModalProps, "open">>) {
   const reducedMotion = useReducedMotion();
-  const [selected, setSelected] = useState<keyof typeof DEMOS>("memory");
+  const [selected, setSelected] = useState(network);
+  const alternate = selected === "mainnet" ? "testnet" : "mainnet";
+  const [videoUnavailable, setVideoUnavailable] = useState(false);
   const demo = DEMOS[selected];
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -132,6 +138,9 @@ function DemoVideoDialog({ onClose }: Pick<DemoVideoModalProps, "onClose">) {
             >
               {demo.title}
             </h3>
+            <p className="mt-1 text-[12px] font-medium uppercase tracking-[0.14em] text-[#34E5C0]">
+              {demo.networkLabel}
+            </p>
             <p id="demo-video-modal-description" className="mt-1 max-w-[74ch] text-[13px] leading-relaxed text-[#9AA6C0]">
               {demo.description}
             </p>
@@ -148,35 +157,48 @@ function DemoVideoDialog({ onClose }: Pick<DemoVideoModalProps, "onClose">) {
         </div>
 
         <div className="bg-[#0A0E1A]">
-          <video
-            key={selected}
-            ref={videoRef}
-            controls
-            playsInline
-            preload="metadata"
-            poster={demo.poster}
-            aria-label={demo.title}
-            className="aspect-video w-full bg-[#0A0E1A]"
-          >
-            <source src={demo.src} type="video/mp4" />
-            {selected === "memory" && (
-              <track kind="captions" src="/media/puls-collective-memory.en.vtt" srcLang="en" label="English" />
-            )}
-            <a href={demo.src}>Open the video</a>
-          </video>
+          {videoUnavailable ? (
+            <div className="flex aspect-video flex-col items-center justify-center gap-3 px-6 text-center text-[#9AA6C0]" role="status" aria-live="polite">
+              <p className="text-[15px] font-medium text-[#EAF0FF]">This video is unavailable.</p>
+              <a className="text-sm text-[#75E7CE] hover:underline" onClick={onClose} href={`/?network=${selected}#proofs`}>
+                Explore {demo.networkLabel.toLowerCase()} instead
+              </a>
+            </div>
+          ) : (
+            <video
+              key={selected}
+              ref={videoRef}
+              controls
+              playsInline
+              preload="metadata"
+              poster={demo.poster}
+              aria-label={demo.title}
+              className="aspect-video w-full bg-[#0A0E1A]"
+              onError={() => setVideoUnavailable(true)}
+            >
+              <source src={demo.src} type="video/mp4" onError={() => setVideoUnavailable(true)} />
+              {selected === "mainnet" && (
+                <track kind="captions" src="/media/puls-collective-memory.en.vtt" srcLang="en" label="English" />
+              )}
+              <a href={demo.src}>Open the video</a>
+            </video>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-x-5 border-t border-[#222B40] px-5 py-2 text-[13px] text-[#9AA6C0] sm:px-6">
           <button
             type="button"
             className="min-h-11 cursor-pointer text-[#EAF0FF] hover:underline"
-            onClick={() => setSelected(selected === "memory" ? "arc" : "memory")}
+            onClick={() => {
+              setVideoUnavailable(false);
+              setSelected(alternate);
+            }}
           >
-            {selected === "memory" ? "Watch Arc + Walrus" : "Watch Collective Memory"}
+            Watch {DEMOS[alternate].networkLabel}
           </button>
-          <a href="https://youtu.be/ra6DBCBoWNA" target="_blank" rel="noopener noreferrer"
+          {selected === "mainnet" && <a href="https://youtu.be/ra6DBCBoWNA" target="_blank" rel="noopener noreferrer"
             className="inline-flex min-h-11 items-center text-[#75E7CE] hover:underline">
             Watch Atlas on YouTube ↗
-          </a>
+          </a>}
           <span className="ml-auto hidden items-center gap-2 sm:inline-flex"><kbd className="rounded border border-[#303B54] bg-[#1B2236] px-1.5 py-0.5 font-sans">Esc</kbd> to close</span>
         </div>
       </motion.div>

@@ -2,6 +2,25 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:puls/features/payments/payment_receipt.dart';
 
 void main() {
+  test('x402 receipts use the settlement chain and reject cross-chain links',
+      () {
+    final receipt = PaymentReceipt.fromResponse(
+      {
+        'ok': true,
+        'receipt': {
+          'id': 'rcpt_mainnet',
+          'network': 'eip155:5042',
+          'paymentChainId': 5042,
+          'sellerExplorerUrl': 'https://testnet.arcscan.app/address/0xabc',
+        },
+      },
+      amountUsd: 1,
+      creatorHandle: '@creator',
+    );
+    expect(receipt.network?.label, 'Arc Mainnet');
+    expect(receipt.sellerExplorerUrl, isNull);
+  });
+
   test('parses receipt + seller url when present (nested)', () {
     final r = PaymentReceipt.fromResponse(
       {

@@ -2,6 +2,7 @@ import 'package:puls/core/config.dart';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 
+import '../../core/network/arc_network.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/utils/market_image.dart';
 import '../../core/utils/prefetch_stub.dart'
@@ -147,6 +148,7 @@ class PolymarketRepository {
           .timeout(const Duration(seconds: 10));
       if (res.statusCode == 200) {
         final j = json.decode(res.body) as Map<String, dynamic>;
+        if (!ArcNetwork.testnet.matches(j)) return null;
         return _parse({
           'id': slug,
           'slug': slug,
@@ -216,6 +218,9 @@ class PolymarketRepository {
   }
 
   Market? _parse(Map<String, dynamic> j) {
+    // This feed supplies the legacy Arc Testnet market views, including
+    // cached and prefetched pages. Mainnet uses its own Pari repository.
+    if (!ArcNetwork.testnet.matches(j)) return null;
     try {
       final rawPrices = _array(j['outcomePrices'] ?? const [0.5, 0.5]);
       if (rawPrices == null) return null;

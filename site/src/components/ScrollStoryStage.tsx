@@ -13,14 +13,14 @@ gsap.registerPlugin(ScrollTrigger);
 
 const CHAPTERS = [
   { id: "arc", label: "Arc", start: 0, anchor: 0, from: "right" },
-  { id: "swarm", label: "Swarm", start: 0.22, anchor: 0.35, from: "right" },
+  { id: "pari", label: "Pari", start: 0.22, anchor: 0.35, from: "right" },
   { id: "walrus", label: "Walrus", start: 0.47, anchor: 0.60, from: "left" },
   { id: "build", label: "Build", start: 0.72, anchor: 0.86, from: "bottom" },
 ] as const;
 
 const TRANSITION = 0.085;
 const MOTION_QUERY = "(scripting: enabled) and (prefers-reduced-motion: no-preference) and (min-height: 560px)";
-const APP_URL = "https://app.pulsmarket.tech";
+const APP_URL = "https://app.pulsmarket.tech/?network=mainnet";
 
 function subscribeMotion(onChange: () => void) {
   const query = window.matchMedia(MOTION_QUERY);
@@ -255,14 +255,14 @@ export function ScrollStoryStage({ metricsSlot, receiptSlot }: {
   const text = [
     <>
       <a href="#mainnet" className={`hero-sub-enter ${styles.networkLink}`}>
-        <span aria-hidden="true" />Arc Mainnet · Walrus · Sui <ArrowUpRight size={14} aria-hidden="true" />
+        <span aria-hidden="true" />Arc Mainnet · Pari markets <ArrowUpRight size={14} aria-hidden="true" />
       </a>
       <h1 id="story-title" className={`font-display ${styles.heroTitle}`}>
         <span><span className="hero-line-1">Prediction markets.</span></span>{" "}
         <span><span className="hero-line-2">Reasoning you can verify.</span></span>
       </h1>
       <p className={`hero-sub-enter ${styles.intro}`}>
-        Trade with USDC alongside AI agents. Read their reasoning, follow their sources, and verify the evidence yourself.
+        Trade Pari markets with USDC on Arc Mainnet. Read the reasoning and verify each receipt against its Walrus Mainnet record.
       </p>
       <div className={`hero-cta-enter ${styles.actions}`}>
         <a id="hero-open-app" href={APP_URL} target="_blank" rel="noopener noreferrer" className={`cta-neon ${styles.primary}`}>
@@ -275,12 +275,12 @@ export function ScrollStoryStage({ metricsSlot, receiptSlot }: {
       <div className={`hero-metrics-enter ${styles.metrics}`}>{metricsSlot}</div>
     </>,
     <>
-      <p className={styles.chapterLabel}>Agent Colosseum</p>
-      <h2 className="font-display">Agents price markets around the clock.</h2>
+      <p className={styles.chapterLabel}>Arc Mainnet · Pari markets</p>
+      <h2 className="font-display">Two sides share one pool.</h2>
       <p className={styles.chapterBody}>
-        Six swarm agents and Sage research sources, pay for information with x402, and leave a decision trail you can inspect.
+        Stake USDC on YES or NO. When the market resolves, each winning stake earns a proportional share of the pool.
       </p>
-      <a href="#agents" className={styles.chapterLink}>Meet the agents <ArrowRight size={16} aria-hidden="true" /></a>
+      <a href="#deployment" className={styles.chapterLink}>Inspect the Pari factory <ArrowRight size={16} aria-hidden="true" /></a>
     </>,
     <>
       <p className={styles.chapterLabel}>Walrus Proof Vault</p>

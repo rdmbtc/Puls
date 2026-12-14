@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/config.dart';
+import '../../core/network/arc_network.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/gradient_text.dart';
@@ -51,7 +52,7 @@ class _Event {
 
 class _EconomyFeedState extends State<EconomyFeed> {
   List<_Event> _events = const [];
-  Map<String, dynamic> _metrics = const {};
+
   bool _loading = true;
   Timer? _refresh;
 
@@ -82,30 +83,51 @@ class _EconomyFeedState extends State<EconomyFeed> {
   }
 
   Future<void> _load() async {
+    final network = ArcNetworkController.instance.network;
+    final config = ArcNetworkController.instance.config;
     try {
       final res = await http
-          .get(Uri.parse('$backendUrl/api/economy/feed?limit=200'))
+          .get(Uri.parse(
+              '$backendUrl/api/economy/feed?limit=200&network=${network.name}'))
           .timeout(const Duration(seconds: 15));
       if (res.statusCode != 200) throw Exception('bad status');
       final body = jsonDecode(res.body) as Map<String, dynamic>;
+      if (!network.matches(body)) {
+        throw const FormatException('Unexpected Arc network');
+      }
       final events = <_Event>[];
       for (final raw in (body['feed'] as List? ?? const [])) {
         final e = raw as Map<String, dynamic>;
+        if (!network.matches(e) ||
+            e['network'] != network.name ||
+            e['chainId'] != config.chainId) {
+          continue;
+        }
+        final hash = (e['hash'] ?? e['txHash']) as String? ?? '';
+        _Party party(String field) => e[field] is Map<String, dynamic>
+            ? _party(e[field] as Map<String, dynamic>)
+            : _party({
+                'address': e[field],
+                'label': e['${field}Label'],
+                'role': e['${field}Role']
+              });
         events.add(_Event(
-          hash: e['hash'] as String? ?? '',
-          explorerUrl: e['explorer_url'] as String? ?? '',
+          hash: hash,
+          explorerUrl: RegExp(r'^0x[0-9a-fA-F]{64}$').hasMatch(hash)
+              ? '${config.explorerUrl}/tx/$hash'
+              : '',
           action: e['action'] as String? ?? 'USDC transfer',
-          value: (e['value_usdc'] as num?)?.toDouble() ?? 0,
-          from: _party(e['from'] as Map<String, dynamic>?),
-          to: _party(e['to'] as Map<String, dynamic>?),
+          value:
+              ((e['value_usdc'] ?? e['amountUsdc']) as num?)?.toDouble() ?? 0,
+          from: party('from'),
+          to: party('to'),
           at: DateTime.tryParse(e['timestamp'] as String? ?? '') ??
               DateTime.now(),
         ));
       }
-      if (!mounted) return;
+      if (!mounted || network != ArcNetworkController.instance.network) return;
       setState(() {
         _events = events;
-        _metrics = body['metrics'] as Map<String, dynamic>? ?? const {};
         _loading = false;
       });
     } catch (_) {
@@ -127,12 +149,12 @@ class _EconomyFeedState extends State<EconomyFeed> {
         children: [
           _metricsCard(t),
           const SizedBox(height: 20),
-          Text('Live on-chain activity',
+          Text('Recent transfers',
               style: TextStyle(
                   color: t.text, fontWeight: FontWeight.w900, fontSize: 17)),
           const SizedBox(height: 4),
           Text(
-            'Every USDC movement in the Puls economy — settled on Arc, verifiable on Blockscout. Tap any row for its on-chain proof.',
+            'Open a transaction link to check its settlement on Arc.',
             style: TextStyle(color: t.textMuted, fontSize: 13),
           ),
           const SizedBox(height: 14),
@@ -157,9 +179,9 @@ class _EconomyFeedState extends State<EconomyFeed> {
   }
 
   Widget _metricsCard(PulsThemeColors t) {
-    final vol = (_metrics['total_volume_usdc'] as num?)?.toDouble() ?? 0;
-    final count = (_metrics['tx_count'] as num?)?.toInt() ?? 0;
-    final avg = (_metrics['avg_payment_usdc'] as num?)?.toDouble() ?? 0;
+    final vol = _events.fold<double>(0, (total, event) => total + event.value);
+    final count = _events.length;
+    final avg = count > 0 ? vol / count : 0;
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -200,7 +222,7 @@ class _EconomyFeedState extends State<EconomyFeed> {
                             letterSpacing: -0.5)),
                     const SizedBox(height: 3),
                     Text(
-                      'On-chain proof of the Puls agent economy on Arc',
+                      'USDC activity on ${ArcNetworkController.instance.networkLabel}',
                       style: TextStyle(color: t.textMuted, fontSize: 12.5),
                     ),
                   ],
@@ -308,15 +330,18 @@ class _EconomyFeedState extends State<EconomyFeed> {
                 Text(timeAgo(e.at),
                     style: TextStyle(color: t.textSubtle, fontSize: 11.5)),
                 const Spacer(),
-                Icon(Icons.verified_rounded, size: 13, color: t.brand),
-                const SizedBox(width: 4),
-                Text('Arcscan proof',
-                    style: TextStyle(
-                        color: t.brand,
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700)),
-                const SizedBox(width: 2),
-                Icon(Icons.open_in_new_rounded, size: 11, color: t.textSubtle),
+                if (e.explorerUrl.isNotEmpty) ...[
+                  Icon(Icons.verified_rounded, size: 13, color: t.brand),
+                  const SizedBox(width: 4),
+                  Text('Arcscan proof',
+                      style: TextStyle(
+                          color: t.brand,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700)),
+                  const SizedBox(width: 2),
+                  Icon(Icons.open_in_new_rounded,
+                      size: 11, color: t.textSubtle),
+                ],
               ],
             ),
           ],
@@ -333,7 +358,8 @@ class _EconomyFeedState extends State<EconomyFeed> {
       decoration: BoxDecoration(
         color: known ? t.brandSubtle : t.surfaceRaised,
         borderRadius: BorderRadius.circular(99),
-        border: Border.all(color: known ? t.brand.withValues(alpha: 0.4) : t.border),
+        border: Border.all(
+            color: known ? t.brand.withValues(alpha: 0.4) : t.border),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,

@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/config.dart' show backendUrl;
 import '../../core/network/arc_network.dart';
+import '../../core/services/testnet_agents.dart';
 import '../../core/utils/analytics.dart';
 import '../../core/utils/kv_store.dart';
 import '../../core/utils/web_url.dart';
@@ -1206,10 +1207,16 @@ class WalletService extends ChangeNotifier {
 
   /// The autonomous agent swarm roster (names, brains, balances, decisions).
   Future<Map<String, dynamic>> getAgentRoster() async {
+    if (!ArcNetworkController.instance.isTestnet) {
+      return const {'enabled': false, 'agents': []};
+    }
     return _cachedRead<Map<String, dynamic>>(
       'roster',
       const Duration(seconds: 15),
-      () => _get('/api/agents/roster', const {}, authRequired: false),
+      () async {
+        final agents = await fetchLiveTestnetAgents(_client);
+        return {'enabled': agents.isNotEmpty, 'agents': agents};
+      },
     );
   }
 
@@ -1407,9 +1414,16 @@ class WalletService extends ChangeNotifier {
   /// Unlock a signal via x402 + Walrus — settles USDC on Arc & decrypts the
   /// AES-256-GCM vault. Works for both signed-in users and guest/judge trials.
   Future<Map<String, dynamic>> unlockSignal(String id) async {
+    final selected = ArcNetworkController.instance.network;
+    if (selected != ArcNetwork.mainnet ||
+        (_state.isExternalWallet && _state.balanceChainId != selected.chainId)) {
+      throw StateError('Select Arc Mainnet and connect a Mainnet wallet to pay with x402.');
+    }
     return _post(
       '/api/signals/$id/unlock',
       {
+        'paymentChainId': selected.chainId,
+        'paymentNetwork': selected.name,
         if (_state.userId != null) 'userId': _state.userId!,
         'guestViewerId': guestViewerId,
       },
@@ -1519,7 +1533,10 @@ class WalletService extends ChangeNotifier {
     required double amountUsdc,
   }) async {
     if (_state.userId == null) throw Exception('Not signed in');
+    final network = ArcNetworkController.instance.network;
     return _post('/api/wallet/withdraw', {
+      'network': network.name,
+      'chainId': network.chainId,
       'userId': _state.userId!,
       'to': to,
       'amountUsdc': amountUsdc,
@@ -1537,7 +1554,10 @@ class WalletService extends ChangeNotifier {
     String? context,
   }) async {
     if (_state.userId == null) throw Exception('Not signed in');
+    final network = ArcNetworkController.instance.network;
     return _post('/api/tips', {
+      'network': network.name,
+      'chainId': network.chainId,
       'userId': _state.userId!,
       'amountUsdc': amountUsdc,
       if (toUserId != null) 'toUserId': toUserId,

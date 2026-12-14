@@ -9,6 +9,7 @@ import 'package:http/http.dart' as http;
 
 import '../../core/config.dart';
 import '../../core/motion.dart';
+import '../../core/services/testnet_agents.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/count_up_text.dart';
 
@@ -189,38 +190,23 @@ class _SwarmAnalyticsDashboardState extends State<SwarmAnalyticsDashboard>
   }
 
   Future<void> _loadLive() async {
-    final responses = await Future.wait([
-      _getJson('/api/agents/roster'),
+    final (roster, feed) = await (
+      fetchLiveTestnetAgents(_client),
       _getJson('/api/agents/feed?limit=240'),
-    ]);
+    ).wait;
     if (!mounted) return;
 
-    final roster = responses[0];
-    final feed = responses[1];
-    if (roster == null) {
-      setState(() {
-        _loading = false;
-        _loadFailed = _target.agents.isEmpty;
-      });
-      return;
-    }
-
-    final rawAgents = ((roster['agents'] as List?) ?? const [])
-        .whereType<Map<String, dynamic>>()
-        .take(5)
-        .toList();
+    final rawAgents = roster.take(5).toList();
     if (rawAgents.isEmpty) {
       setState(() {
+        _from = _target = const SwarmAnalyticsSnapshot.empty();
         _loading = false;
-        _loadFailed = _target.agents.isEmpty;
+        _loadFailed = true;
       });
       return;
     }
 
-    final rawEvents =
-        ((feed?['events'] as List?) ?? (feed?['items'] as List?) ?? const [])
-            .whereType<Map<String, dynamic>>()
-            .toList();
+    final rawEvents = testnetAgentEvents(feed ?? const {}, roster);
     final cutoff = DateTime.now().subtract(const Duration(hours: 24));
     final histories = <String, List<double>>{};
     final activity = <String, int>{};

@@ -7,6 +7,16 @@ import 'package:puls/data/polymarket/polymarket_repository.dart';
 
 void main() {
   group('market response parsing', () {
+    test('the testnet cache excludes mainnet and conflicting labels', () {
+      final markets = PolymarketRepository().parseRawMarketsJson(jsonEncode([
+        {'id': 'legacy'},
+        {'id': 'test', 'arcChainId': 5042002, 'network': 'testnet'},
+        {'id': 'main', 'network': 'mainnet'},
+        {'id': 'mixed', 'chainId': 5042, 'network': 'testnet'},
+      ]));
+      expect(markets.map((m) => m.id).toSet(), {'legacy', 'test'});
+    });
+
     for (final encoded in [false, true]) {
       test('accepts ${encoded ? 'encoded' : 'native'} arrays', () {
         final prices = ['0.7', 0.3];

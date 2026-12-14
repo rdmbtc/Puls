@@ -188,8 +188,6 @@ void main() {
   testWidgets(
       'narrow dock keeps full names and tap targets at double text size',
       (tester) async {
-    final semantics = tester.ensureSemantics();
-    addTearDown(semantics.dispose);
     final taps = <int>[];
     tester.view.physicalSize = const Size(320, 640);
     tester.view.devicePixelRatio = 1;

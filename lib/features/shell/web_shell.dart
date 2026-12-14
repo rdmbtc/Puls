@@ -270,7 +270,12 @@ class _WebShellState extends State<WebShell>
                 const PulsFooter(),
               ],
             ),
-            const AgentInboxWidget(),
+            ListenableBuilder(
+              listenable: ArcNetworkController.instance,
+              builder: (context, _) => ArcNetworkController.instance.isTestnet
+                  ? const AgentInboxWidget()
+                  : const SizedBox.shrink(),
+            ),
           ],
         ),
       ),

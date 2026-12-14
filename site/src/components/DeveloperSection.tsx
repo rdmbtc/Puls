@@ -36,7 +36,7 @@ await puls.signals.unlock('sig_8921'); // x402 USDC nanopayment`,
       "Full-screen terminal trading desk with live candlestick charts, AI swarm activity, fuzzy search, and price alerts. Zero dependencies.",
     install: "npm i -g @pulsmarket/cli",
     snippet: `puls            # launch interactive TUI
-puls agents     # inspect 8-agent swarm & bonds
+puls agents     # inspect testnet agents and bonds
 puls markets    # live odds + candlesticks`,
     npmUrl: "https://www.npmjs.com/package/@pulsmarket/cli",
     repoUrl: "https://github.com/rdmbtc/puls-cli",

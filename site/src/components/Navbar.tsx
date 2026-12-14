@@ -2,16 +2,20 @@
 
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import Image from "next/image";
+import type { ProofNetwork } from "@/lib/puls-data";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { Menu, X, ArrowUpRight, Brain, Bot, Code2, Fingerprint, LockKeyhole, ShieldCheck, Terminal, BookOpen } from "lucide-react";
 
-const NAV_ITEMS = [
+const MAINNET_NAV = [
   { id: "mainnet", label: "Proof Lab", href: "#mainnet", icon: ShieldCheck },
-  { id: "agents", label: "Agents", href: "#agents", icon: Bot },
   { id: "proofs", label: "Proofs", href: "#proofs", icon: Fingerprint },
   { id: "memory", label: "Memory", href: "#memory", icon: Brain },
   { id: "signals", label: "Signals", href: "#signals", icon: LockKeyhole },
   { id: "developers", label: "Developers", href: "#developers", icon: Code2 },
+] as const;
+const TESTNET_NAV = [
+  { id: "agents", label: "Agents", href: "#agents", icon: Bot },
+  { id: "proofs", label: "Proofs", href: "#proofs", icon: Fingerprint },
 ] as const;
 
 const ISLAND_SPRING = {
@@ -21,7 +25,15 @@ const ISLAND_SPRING = {
   mass: 0.85,
 };
 
-export function Navbar() {
+export function Navbar({ network = "mainnet" }: { network?: ProofNetwork }) {
+  const mainnet = network === "mainnet";
+  const navItems = mainnet ? MAINNET_NAV : TESTNET_NAV;
+  const switchNetwork = (
+    <a href={mainnet ? "/?network=testnet" : "/?network=mainnet"}
+      className="inline-flex min-h-11 items-center gap-1 px-3 text-sm text-[#75E7CE] hover:underline">
+      {mainnet ? "Arc Testnet" : "Arc Mainnet"} <ArrowUpRight size={14} aria-hidden="true" />
+    </a>
+  );
   const [scrolled, setScrolled] = useState(false);
   const [showAppLink, setShowAppLink] = useState(false);
   const [activeId, setActiveId] = useState<string>("");
@@ -36,7 +48,7 @@ export function Navbar() {
   useEffect(() => {
     let frame = 0;
     const heroAppLink = document.getElementById("hero-open-app");
-    const sections = NAV_ITEMS.map((item) => ({
+    const sections = navItems.map((item) => ({
       id: item.id,
       element: document.getElementById(item.id),
     }));
@@ -76,7 +88,7 @@ export function Navbar() {
       window.removeEventListener("scroll", scheduleUpdate);
       window.removeEventListener("resize", scheduleUpdate);
     };
-  }, []);
+  }, [navItems]);
 
   useEffect(() => {
     if (!mobileOpen) return;
@@ -164,7 +176,7 @@ export function Navbar() {
                     animate={{ opacity: 1, scale: 1 }}
                     exit={{ opacity: 0, scale: 0.6 }}
                     transition={{ duration: 0.2 }}
-                    title="Arc Mainnet"
+                    title={mainnet ? "Arc Mainnet" : "Arc Testnet"}
                     className="hidden h-1.5 w-1.5 rounded-full bg-[#34E5C0] sm:inline-block"
                   />
                 )}
@@ -177,7 +189,7 @@ export function Navbar() {
               onMouseLeave={() => setHoveredId(null)}
               className="hidden items-center gap-0.5 lg:flex"
             >
-              {NAV_ITEMS.map((item) => {
+              {navItems.map((item) => {
                 const isHighlighted = currentHighlight === item.id;
                 return (
                   <a
@@ -204,12 +216,13 @@ export function Navbar() {
                   </a>
                 );
               })}
+              {switchNetwork}
             </nav>
 
             {/* Right CTA + Mobile Toggle */}
             <div className="flex shrink-0 items-center gap-1.5 lg:justify-self-end">
               <a
-                href="https://app.pulsmarket.tech"
+                href={`https://app.pulsmarket.tech/?network=${network}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className={`cta-neon min-h-11 items-center gap-1 rounded-full bg-[#34E5C0] px-3.5 py-1.5 text-[13px] font-semibold text-[#0A0E1A] hover:bg-[#52EBD0] ${showAppLink ? "inline-flex" : "hidden lg:invisible lg:inline-flex"}`}
@@ -248,7 +261,7 @@ export function Navbar() {
                 className="overflow-hidden border-t border-[#222B40] lg:hidden"
               >
                 <nav ref={mobileNavRef} id="mobile-navigation" aria-label="Mobile navigation" data-lenis-prevent className="flex max-h-[calc(100dvh-96px)] flex-col gap-1 overflow-y-auto overscroll-contain px-3 py-3">
-                  {NAV_ITEMS.map((item) => (
+                  {navItems.map((item) => (
                     <a
                       key={item.id}
                       href={item.href}
@@ -265,6 +278,7 @@ export function Navbar() {
                     </a>
                   ))}
 
+                  {switchNetwork}
                   <div className="mt-2 grid grid-cols-2 gap-2 border-t border-[#222B40] pt-3 text-[13px] text-[#9AA6C0]">
                     <a
                       href="https://terminal.pulsmarket.tech"

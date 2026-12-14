@@ -1,9 +1,11 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:puls/core/services/walrus_proof_service.dart';
+import 'package:puls/core/network/arc_network.dart';
 import 'package:puls/data/models/creator_signal.dart';
 
 WalrusProofRecord proof(Map<String, dynamic> fields) =>
@@ -15,6 +17,85 @@ WalrusProofRecord proof(Map<String, dynamic> fields) =>
     });
 
 void main() {
+  setUp(() => ArcNetworkController.instance.select(ArcNetwork.testnet));
+  tearDown(() => ArcNetworkController.instance.select(ArcNetwork.testnet));
+
+  test('mainnet pins both receipts for market 1 and ignores the testnet feed',
+      () async {
+    ArcNetworkController.instance.select(ArcNetwork.mainnet);
+    final run =
+        File('site/public/data/mainnet-memory-run.json').readAsStringSync();
+    final client = MockClient((request) async {
+      if (request.url.path.endsWith('mainnet-memory-run.json')) {
+        return http.Response.bytes(utf8.encode(run), 200);
+      }
+      expect(request.url.queryParameters['network'], 'mainnet');
+      return http.Response(
+          jsonEncode({
+            'arcChainId': 5042002,
+            'totalProofs': 999,
+            'proofs': [
+              {'walrusBlobId': 'wrong'}
+            ],
+          }),
+          200);
+    });
+    final data = await WalrusProofService.fetchRecentProofs(client: client);
+    expect(data['totalProofs'], 2);
+    expect(data['arcChainId'], 5042);
+    final records = data['proofs'] as List<WalrusProofRecord>;
+    expect(records, hasLength(2));
+    expect(
+        records.every(
+            (p) => p.arcChainId == 5042 && p.marketId == '1' && p.hasArcAnchor),
+        isTrue);
+    client.close();
+  });
+
+  test('absent mainnet run and API yield zero receipts', () async {
+    ArcNetworkController.instance.select(ArcNetwork.mainnet);
+    final client = MockClient((request) async => http.Response('', 503));
+    final data = await WalrusProofService.fetchRecentProofs(client: client);
+    expect(data['totalProofs'], 0);
+    expect(data['proofs'], isEmpty);
+    client.close();
+  });
+  test('mixed network fields and storage cannot inflate the mainnet total',
+      () async {
+    ArcNetworkController.instance.select(ArcNetwork.mainnet);
+    final run = jsonDecode(
+        File('site/public/data/mainnet-memory-run.json').readAsStringSync());
+    final a = run['proofs'][0] as Map;
+    final b = run['proofs'][1] as Map;
+    final client = MockClient((request) async {
+      if (request.url.path.endsWith('mainnet-memory-run.json')) {
+        final invalid = jsonDecode(jsonEncode(run));
+        invalid['proofs'][0]['payload']['arcNetwork'] = 'testnet';
+        return http.Response.bytes(utf8.encode(jsonEncode(invalid)), 200);
+      }
+      return http.Response.bytes(
+          utf8.encode(jsonEncode({
+            'arcChainId': 5042,
+            'totalProofs': 4,
+            'proofs': [
+              a,
+              {...b, 'chainId': 5042002},
+              {...b, 'suiNetwork': 'testnet'},
+              {
+                ...b,
+                'walrusViewUrl':
+                    'https://aggregator.walrus-testnet.walrus.space/v1/blobs/${b['blobId']}'
+              },
+            ],
+          })),
+          200);
+    });
+    final data = await WalrusProofService.fetchRecentProofs(client: client);
+    final proofs = data['proofs'] as List<WalrusProofRecord>;
+    expect(proofs.single.walrusBlobId, a['blobId']);
+    expect(data['totalProofs'], 1);
+    client.close();
+  });
   test('record labels distinguish Arc anchors and each storage network', () {
     final record = proof({
       'suiNetwork': 'mainnet',
@@ -93,7 +174,8 @@ void main() {
     });
     final data = await WalrusProofService.fetchRecentProofs(client: client);
     final proofs = data['proofs'] as List<WalrusProofRecord>;
-    expect(requests.length, 4);
+    expect(requests.length, 3);
+    expect(requests.first.queryParameters['network'], 'testnet');
     expect(proofs[0].suiscanTxUrl,
         'https://suiscan.xyz/mainnet/tx/$mainnetDigest');
     expect(proofs[0].storageNetwork, 'testnet');
@@ -111,6 +193,7 @@ void main() {
       if (request.url.path == '/api/proofs/recent') {
         return http.Response(
             jsonEncode({
+              'arcChainId': 5042002,
               'proofs': [
                 {
                   'walrusBlobId': 'unknown',

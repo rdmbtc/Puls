@@ -84,7 +84,7 @@ class PaymentReceiptSheet extends StatelessWidget {
               const SizedBox(height: 6),
               Text(
                 receipt.live
-                    ? 'Settled on Arc · USDC · paid to the creator'
+                    ? 'Settled on ${receipt.network?.label ?? 'Arc'} · USDC · paid to the creator'
                     : 'Activates at launch — you were not charged',
                 textAlign: TextAlign.center,
                 style: TextStyle(
@@ -104,7 +104,9 @@ class PaymentReceiptSheet extends StatelessWidget {
                       mode: LaunchMode.externalApplication,
                     ),
                     child: Text(
-                      'View seller on arcscan  ↗',
+                      receipt.network?.name == 'mainnet'
+                          ? 'View seller on Arc Mainnet  ↗'
+                          : 'View seller on arcscan  ↗',
                       style: TextStyle(
                         fontFamily: PulsColors.fontSans,
                         fontSize: 13,
